@@ -13,13 +13,7 @@ function FieldSkeleton({ wide = false }: { wide?: boolean }) {
 function SectionSkeleton({ fields }: { fields: boolean[] }) {
   return (
     <div className="rounded-xl border bg-card p-4 shadow-card md:p-6">
-      <div className="flex items-center gap-3">
-        <Skeleton className="size-9 rounded-lg" />
-        <div className="space-y-1.5">
-          <Skeleton className="h-4 w-28" />
-          <Skeleton className="hidden h-3 w-44 sm:block" />
-        </div>
-      </div>
+      <Skeleton className="h-5 w-28" />
       <div className="mt-6 grid gap-x-4 gap-y-5 md:grid-cols-2">
         {fields.map((wide, index) => (
           <FieldSkeleton key={index} wide={wide} />

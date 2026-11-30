@@ -55,13 +55,11 @@
     "checking": "Checking…",
     "stillOffline": "Still no connection. Try again in a moment.",
     "autoReload": "This page reloads by itself once you're back online.",
-    "whileOffline": "While you're offline",
     "tipDrafts": "Quotes you were editing are kept as drafts.",
     "tipConnection": "Saving, email and PDFs need a connection.",
     "serverTitle": "Can't reach the server",
     "serverDescription": "The server isn't responding. It may be updating.",
     "serverStill": "The server still isn't responding. Try again in a moment.",
-    "serverAutoRetry": "This page reloads when it's back.",
-    "serverWhile": "In the meantime"
+    "serverAutoRetry": "This page reloads when it's back."
   }
 }

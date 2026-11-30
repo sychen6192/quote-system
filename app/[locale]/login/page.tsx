@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { Globe } from "lucide-react";
 import { Link, routing } from "@/navigation";
 import { LOCALES } from "@/i18n/locales";
 import { safeNextPath } from "@/lib/auth/paths";
@@ -85,12 +84,7 @@ export default async function LoginPage({
   const retryMinutes = Number.isInteger(retry) && retry > 0 && retry <= 60 ? retry : undefined;
 
   return (
-    <div className="relative isolate flex min-h-dvh flex-col overflow-hidden pb-safe-8 pl-safe-4 pr-safe-4 pt-safe-3">
-      {/* A soft wash of the brand colour behind the card. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[28rem] bg-[radial-gradient(ellipse_at_top,hsl(var(--primary)/0.16),transparent_65%)] dark:bg-[radial-gradient(ellipse_at_top,hsl(var(--primary)/0.22),transparent_65%)]"
-      />
+    <div className="flex min-h-dvh flex-col pb-safe-8 pl-safe-4 pr-safe-4 pt-safe-3">
 
       <div className="flex justify-end">
         <ThemeToggle />
@@ -111,23 +105,14 @@ export default async function LoginPage({
                   className="h-10 w-auto max-w-full object-contain"
                 />
               </div>
-              <div className="space-y-1.5">
-                <h1 className="text-2xl font-semibold tracking-tight">{t("heading")}</h1>
-                <p className="text-balance text-sm text-muted-foreground">
-                  {t.rich("description", {
-                    name,
-                    b: (chunks) => <span className="font-medium text-foreground">{chunks}</span>,
-                  })}
-                </p>
-              </div>
+              <h1 className="text-balance text-2xl font-semibold tracking-tight">{t("heading", { name })}</h1>
             </div>
 
             <LoginForm locale={locale} next={next} error={error} retryMinutes={retryMinutes} />
           </div>
 
           <nav aria-label={t("language")} className="mt-6 flex justify-center">
-            <div className="inline-flex items-center gap-1 rounded-full border bg-card/70 p-1 text-sm shadow-card backdrop-blur">
-              <Globe aria-hidden="true" className="ml-2 size-4 text-muted-foreground" />
+            <div className="inline-flex items-center gap-1 rounded-full border bg-card p-1 text-sm shadow-card">
               {LOCALES.map((l) => (
                 <Link
                   key={l}

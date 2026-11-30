@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { useFormContext, useFormState, useWatch } from "react-hook-form";
 import { useTranslations } from "next-intl";
-import { AlertCircle, Check, ChevronDown, type LucideIcon } from "lucide-react";
+import { AlertCircle, Check, ChevronDown } from "lucide-react";
 import type { QuoteFormValues } from "@/lib/schemas/quote";
 import { cn } from "@/lib/utils";
 import {
@@ -80,7 +80,6 @@ const STATE_STYLES: Record<SectionState, string> = {
 
 type SectionCardProps = {
   id: SectionId;
-  icon: LucideIcon;
   title: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -100,7 +99,6 @@ type SectionCardProps = {
  */
 export function SectionCard({
   id,
-  icon: Icon,
   title,
   open,
   onOpenChange,
@@ -130,12 +128,6 @@ export function SectionCard({
             onClick={() => onOpenChange(!open)}
             className="group flex min-h-11 w-full items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card md:min-h-10"
           >
-            <span
-              aria-hidden="true"
-              className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
-            >
-              <Icon className="size-[18px]" />
-            </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2 text-base font-semibold leading-6 tracking-tight">
                 {title}

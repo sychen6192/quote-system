@@ -14,14 +14,12 @@ const KEYS: (keyof OfflinePageText)[] = [
   "checking",
   "stillOffline",
   "autoReload",
-  "whileOffline",
   "tipDrafts",
   "tipConnection",
   "serverTitle",
   "serverDescription",
   "serverStill",
   "serverAutoRetry",
-  "serverWhile",
 ];
 
 const text = (prefix: string) =>
@@ -55,7 +53,6 @@ describe("renderOfflinePage", () => {
       ["description", "serverDescription"],
       ["stillOffline", "serverStill"],
       ["autoReload", "serverAutoRetry"],
-      ["whileOffline", "serverWhile"],
     ];
     for (const [offline, server] of pairs) {
       expect(html).toMatch(

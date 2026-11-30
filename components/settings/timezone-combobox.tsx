@@ -10,7 +10,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Check, ChevronsUpDown, Clock, Search } from "lucide-react";
+import { Check, ChevronsUpDown, Search } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMounted } from "@/hooks/use-mounted";
 import { cn } from "@/lib/utils";
@@ -130,7 +130,6 @@ export const TimeZoneCombobox = forwardRef<HTMLButtonElement, Props>(function Ti
           aria-invalid={aria["aria-invalid"]}
           className="flex h-11 w-full items-center gap-2 rounded-md border border-input bg-transparent px-3 text-left text-sm shadow-sm transition-colors hover:bg-accent/40 focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:border-destructive md:h-9"
         >
-          <Clock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 truncate font-medium">{value || t("timezonePlaceholder")}</span>
           {offset ? (
             <span className="shrink-0 text-xs tabular-nums text-muted-foreground">

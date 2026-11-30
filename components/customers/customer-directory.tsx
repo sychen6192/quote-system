@@ -1,4 +1,3 @@
-import { Mail, Phone, Plus, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/navigation";
 import { Button } from "@/components/ui/button";
@@ -11,7 +10,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { initialOf } from "@/components/app-shell/format";
 import { cn } from "@/lib/utils";
 import { CopyButton, CustomerActionsMenu } from "./customer-actions";
 
@@ -30,20 +28,6 @@ export type CustomerRowView = {
   lastQuoteId: number | null;
 };
 
-function Avatar({ name, className }: { name: string; className?: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-base font-semibold text-accent-foreground",
-        className
-      )}
-    >
-      {initialOf(name)}
-    </span>
-  );
-}
-
 function NewQuoteButton({ name, className }: { name: string; className?: string }) {
   const t = useTranslations("Customers");
   return (
@@ -52,7 +36,6 @@ function NewQuoteButton({ name, className }: { name: string; className?: string 
         href={{ pathname: "/quotes/new", query: { customer: name } }}
         aria-label={t("newQuoteFor", { name })}
       >
-        <Plus aria-hidden="true" />
         {t("newQuote")}
       </Link>
     </Button>
@@ -75,13 +58,11 @@ function ContactLines({ row, compact = false }: { row: CustomerRowView; compact?
     <div className={cn("min-w-0", compact && "max-w-[16rem]")}>
       {row.contactPerson ? (
         <p className={cn(line, "font-medium text-foreground")}>
-          <UserRound aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">{row.contactPerson}</span>
         </p>
       ) : null}
       {row.email ? (
         <p className={cn(line, "group/contact")}>
-          <Mail aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
           <a
             href={`mailto:${row.email}`}
             title={t("emailTo", { email: row.email })}
@@ -99,7 +80,6 @@ function ContactLines({ row, compact = false }: { row: CustomerRowView; compact?
       ) : null}
       {row.phone ? (
         <p className={cn(line, "group/contact")}>
-          <Phone aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
           <a
             href={`tel:${row.phone.replace(/[^\d+#*,;]/g, "")}`}
             title={t("callTo", { phone: row.phone })}
@@ -145,19 +125,14 @@ export function CustomerTable({ rows }: { rows: CustomerRowView[] }) {
             <TableRow key={row.key} className="align-top hover:bg-muted/40">
               {/* w-full + max-w-0: the company column takes the space left and truncates. */}
               <TableCell className="w-full max-w-0 py-4 pl-5">
-                <div className="flex min-w-0 items-center gap-3">
-                  <Avatar name={row.companyName} />
-                  <div className="min-w-0">
-                    <p title={row.companyName} className="truncate font-medium text-foreground">
-                      {row.companyName}
-                    </p>
-                    {row.vatNumber ? (
-                      <p className="text-xs tabular-nums text-muted-foreground">
-                        {t("vat", { vat: row.vatNumber })}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
+                <p title={row.companyName} className="truncate font-medium text-foreground">
+                  {row.companyName}
+                </p>
+                {row.vatNumber ? (
+                  <p className="text-xs tabular-nums text-muted-foreground">
+                    {t("vat", { vat: row.vatNumber })}
+                  </p>
+                ) : null}
               </TableCell>
               <TableCell className="py-4">
                 <ContactLines row={row} compact />
@@ -214,7 +189,6 @@ export function CustomerCards({ rows }: { rows: CustomerRowView[] }) {
       {rows.map((row) => (
         <li key={row.key} className="flex flex-col rounded-xl border bg-card p-4 shadow-card">
           <div className="flex items-center gap-3">
-            <Avatar name={row.companyName} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-base font-semibold leading-snug text-foreground">
                 {row.companyName}

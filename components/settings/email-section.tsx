@@ -2,7 +2,6 @@
 
 import { useCallback, useId, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Mail, MailCheck, MailWarning } from "lucide-react";
 import { MAX_CC_EMAILS, settingsSectionSchemas } from "@/lib/settings/schema";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -72,21 +71,16 @@ export function EmailSection() {
 
   return (
     <section aria-labelledby={headingId} className="space-y-5">
-      <SectionHeading id={headingId} icon={Mail} title={t("title")} />
+      <SectionHeading id={headingId} title={t("title")} />
 
       <p
         className={cn(
-          "flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-semibold",
+          "rounded-xl border px-4 py-3 text-sm font-semibold",
           data.mailEnabled
             ? "border-success/40 bg-success/10 text-success"
             : "border-warning/50 bg-warning/10 text-warning"
         )}
       >
-        {data.mailEnabled ? (
-          <MailCheck aria-hidden="true" className="size-5 shrink-0" />
-        ) : (
-          <MailWarning aria-hidden="true" className="size-5 shrink-0" />
-        )}
         {data.mailEnabled ? t("statusOn") : t("statusOff")}
       </p>
 

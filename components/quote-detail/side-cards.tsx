@@ -1,6 +1,5 @@
 // Detail page side panels. No client state: rendered on the server.
 import type { ReactNode } from "react";
-import { Mail, MapPin, Phone, Search, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { QuoteViewCustomer } from "@/lib/quote-view";
 import { cn } from "@/lib/utils";
@@ -30,14 +29,11 @@ export function SideCard({
   );
 }
 
-function ContactRow({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+function ContactRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 gap-2.5">
-      <span aria-hidden="true" className="mt-0.5 shrink-0 text-muted-foreground [&_svg]:size-4">
-        {icon}
-      </span>
+    <div className="min-w-0">
       <dt className="sr-only">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
+      <dd className="break-words">{children}</dd>
     </div>
   );
 }
@@ -61,26 +57,26 @@ export function CustomerCard({ customer }: { customer: QuoteViewCustomer }) {
       {hasContact ? (
         <dl className="mt-3 space-y-2.5 text-sm">
           {customer.contactPerson ? (
-            <ContactRow icon={<UserRound />} label={t("contact")}>
+            <ContactRow label={t("contact")}>
               {customer.contactPerson}
             </ContactRow>
           ) : null}
           {customer.email ? (
-            <ContactRow icon={<Mail />} label={t("email")}>
+            <ContactRow label={t("email")}>
               <a href={`mailto:${customer.email}`} className={linkClass}>
                 {customer.email}
               </a>
             </ContactRow>
           ) : null}
           {customer.phone ? (
-            <ContactRow icon={<Phone />} label={t("phone")}>
+            <ContactRow label={t("phone")}>
               <a href={`tel:${customer.phone.replace(/[^\d+#*,;]/g, "")}`} className={linkClass}>
                 {customer.phone}
               </a>
             </ContactRow>
           ) : null}
           {customer.address ? (
-            <ContactRow icon={<MapPin />} label={t("address")}>
+            <ContactRow label={t("address")}>
               <span className="whitespace-pre-line text-foreground">{customer.address}</span>
             </ContactRow>
           ) : null}
@@ -92,9 +88,8 @@ export function CustomerCard({ customer }: { customer: QuoteViewCustomer }) {
         <div className="mt-4 border-t pt-3">
           <Link
             href={{ pathname: "/quotes", query: { customer: company } }}
-            className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-8"
+            className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-8"
           >
-            <Search aria-hidden="true" className="size-4" />
             {t("viewQuotes")}
           </Link>
         </div>

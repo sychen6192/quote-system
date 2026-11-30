@@ -1,27 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, FilePlus2, History, Mail, PencilLine, Copy, RefreshCw } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { StatusBadge } from "@/components/quotes/quote-status-badge";
 import { useMounted } from "@/hooks/use-mounted";
-import { cn } from "@/lib/utils";
 import { activityEntries, relativeTime, type ActivityEntry, type QuoteEventRecord } from "./model";
-
-const ICONS: Record<ActivityEntry["kind"], typeof Mail> = {
-  created: FilePlus2,
-  updated: PencilLine,
-  duplicated: Copy,
-  status: RefreshCw,
-  emailed: Mail,
-  unknown: History,
-};
-
-const TONES: Partial<Record<ActivityEntry["kind"], string>> = {
-  created: "bg-primary/10 text-primary",
-  emailed: "bg-info/10 text-info",
-  status: "bg-success/10 text-success",
-};
 
 export function ActivityTimeline({
   events,
@@ -81,38 +65,21 @@ export function ActivityTimeline({
   }
 
   return (
-    <ol aria-labelledby={headingId} className="relative space-y-5">
-      {entries.map((entry, index) => {
-        const Icon = ICONS[entry.kind];
-        return (
-          <li key={entry.id} className="relative flex gap-3">
-            {index < entries.length - 1 ? (
-              <span aria-hidden="true" className="absolute left-4 top-9 -bottom-4 w-px -translate-x-1/2 bg-border" />
-            ) : null}
-            <span
-              aria-hidden="true"
-              className={cn(
-                "relative flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground ring-4 ring-card",
-                TONES[entry.kind]
-              )}
-            >
-              <Icon className="size-4" />
-            </span>
-            <div className="min-w-0 flex-1 pt-1">
-              <div className="text-sm font-medium leading-snug text-foreground">
-                <EntryText entry={entry} />
-              </div>
-              <time
-                dateTime={entry.at}
-                title={mounted ? absolute(entry.at) : undefined}
-                className="mt-0.5 block text-xs tabular-nums text-muted-foreground"
-              >
-                {relative(entry.at)}
-              </time>
-            </div>
-          </li>
-        );
-      })}
+    <ol aria-labelledby={headingId} className="space-y-4">
+      {entries.map((entry) => (
+        <li key={entry.id} className="min-w-0">
+          <div className="text-sm font-medium leading-snug text-foreground">
+            <EntryText entry={entry} />
+          </div>
+          <time
+            dateTime={entry.at}
+            title={mounted ? absolute(entry.at) : undefined}
+            className="mt-0.5 block text-xs tabular-nums text-muted-foreground"
+          >
+            {relative(entry.at)}
+          </time>
+        </li>
+      ))}
     </ol>
   );
 }

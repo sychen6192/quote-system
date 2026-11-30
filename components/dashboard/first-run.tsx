@@ -1,4 +1,3 @@
-import { Check, FilePlus2, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/navigation";
 import { Button } from "@/components/ui/button";
@@ -56,35 +55,17 @@ export function FirstRunHero({
       </div>
 
       <div className="relative max-w-xl xl:max-w-[30rem] 2xl:max-w-xl">
-        <span
-          aria-hidden="true"
-          className="flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-elevated"
-        >
-          <FilePlus2 className="size-7" strokeWidth={1.75} />
-        </span>
-        <p className="mt-6 text-sm font-semibold text-primary">{t("eyebrow")}</p>
-        <h2 id="first-run-title" className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
+        <h2 id="first-run-title" className="text-2xl font-semibold tracking-tight sm:text-3xl">
           {t("title")}
         </h2>
-        <ul className="mt-5 space-y-2">
+        <ul className="mt-4 list-disc space-y-1.5 pl-5 text-sm text-foreground marker:text-muted-foreground">
           {POINTS.map((point) => (
-            <li key={point} className="flex items-center gap-2.5 text-sm text-foreground">
-              <span
-                aria-hidden="true"
-                className="flex size-5 shrink-0 items-center justify-center rounded-full bg-success/10 text-success"
-              >
-                <Check className="size-3" strokeWidth={3} />
-              </span>
-              {t(`points.${point}`)}
-            </li>
+            <li key={point}>{t(`points.${point}`)}</li>
           ))}
         </ul>
         <div className="mt-7 flex flex-col gap-2 sm:flex-row">
           <Button asChild size="lg" className="h-12 rounded-xl px-6 text-base shadow-elevated">
-            <Link href="/quotes/new">
-              <Plus aria-hidden="true" className="!size-5" />
-              {t("cta")}
-            </Link>
+            <Link href="/quotes/new">{t("cta")}</Link>
           </Button>
           {showCompanyLink ? (
             <Button asChild size="lg" variant="ghost" className="h-12 rounded-xl px-5 text-base">

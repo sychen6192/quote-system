@@ -3,7 +3,6 @@
   "count": "{count, plural, =0 {No quotes} one {# quote} other {# quotes}}",
   "newQuote": "New quote",
   "exportCsv": "Export CSV",
-  "exportCsvHint": "Export these quotes (CSV)",
   "search": {
     "label": "Search quotes",
     "placeholder": "Search quotes"

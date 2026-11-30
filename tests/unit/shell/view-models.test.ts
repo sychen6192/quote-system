@@ -1,4 +1,4 @@
-import { formatIsoDate, formatPercent, initialOf } from "@/components/app-shell/format";
+import { formatIsoDate, formatPercent } from "@/components/app-shell/format";
 import { appDisplayName, brandDisplayName, shortAppName } from "@/components/app-shell/brand-name";
 import { toQuoteRowView, urgencyOf } from "@/components/quotes/quote-row";
 import { SETUP_ITEMS, setupProgress } from "@/components/dashboard/setup-state";
@@ -22,18 +22,10 @@ describe("formatIsoDate", () => {
   });
 });
 
-describe("formatPercent / initialOf", () => {
+describe("formatPercent", () => {
   it("rounds ratios to whole percents", () => {
     expect(formatPercent(2 / 3, "en")).toBe("67%");
     expect(formatPercent(0, "zh-TW")).toBe("0%");
-  });
-
-  it("takes the first character, CJK included", () => {
-    expect(initialOf("宏達電子股份有限公司")).toBe("宏");
-    expect(initialOf("  acme")).toBe("A");
-    expect(initialOf("")).toBe("?");
-    expect(initialOf(null)).toBe("?");
-    expect(initialOf("😀 Smile")).toBe("😀");
   });
 });
 

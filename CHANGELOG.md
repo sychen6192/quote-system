@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - **Less text on screen.** Descriptions under headings, field hints that repeat the label or placeholder, and server setup notes (`.env`, API keys, the sign-in password, backups) are gone from Settings, the quote form, the dashboard and the sign-in page; that is what the README is for. Messages that remain are shorter. On phones, Settings no longer repeats the selected tab's name as a heading.
 - The phone tab bar is less see-through, so its labels stay readable over whatever scrolls under it.
+- **Less decoration.** Icons that only repeated the text next to them are gone: in tinted tiles beside headings, KPI labels, empty states, list options, contact lines and most buttons, plus the customer initials. Also gone: the "Welcome" and "404" labels over headings, the brand-coloured wash behind the sign-in card, the pulsing dot and icon tiles on the offline page, and the arrows after "View all" and on the KPI cards. Icons that are the control itself, mark a state, or sit in an action bar or menu stay. The sign-in page now reads "Sign in to (company)".
 
 ### Fixed
 

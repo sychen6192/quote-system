@@ -70,15 +70,12 @@
     "terms": "報價條款"
   },
   "placeholders": {
-    "companyName": "選擇或輸入公司名稱",
     "contactPerson": "例如：王小明",
     "email": "name@company.com",
     "phone": "例如：02-2345-6789",
     "vatNumber": "8 位數字",
     "address": "縣市、區、路名與門牌號碼",
     "title": "例如：2027 年度網站維護專案",
-    "salesperson": "您的姓名",
-    "productName": "選擇或輸入品名",
     "description": "規格、施作範圍等",
     "unit": "式",
     "paymentMethod": "例如：月結30天",
@@ -169,7 +166,6 @@
   },
   "preview": {
     "title": "預覽",
-    "live": "即時預覽",
     "clickToEdit": "點選報價單上的任一處即可編輯",
     "zoom": "縮放",
     "fit": "符合寬度",

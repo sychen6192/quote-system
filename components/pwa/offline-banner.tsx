@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { WifiOff, X } from "lucide-react";
+import { X } from "lucide-react";
 import { toast } from "sonner";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 
@@ -50,9 +50,8 @@ function OfflineNotice() {
           aria-expanded={false}
           aria-controls={panelId}
           onClick={() => setMode("open")}
-          className="pointer-events-auto relative inline-flex h-7 items-center gap-1.5 rounded-full border border-warning/40 bg-card px-3 text-xs font-semibold text-warning shadow-card transition-colors before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-safe:duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95"
+          className="pointer-events-auto relative inline-flex h-7 items-center rounded-full border border-warning/40 bg-card px-3 text-xs font-semibold text-warning shadow-card transition-colors before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-safe:duration-200 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95"
         >
-          <WifiOff aria-hidden="true" className="size-3.5" />
           {t("offlineBadge")}
         </button>
       </div>
@@ -73,12 +72,6 @@ function OfflineNotice() {
         onFocus={() => setMode("open")}
         className="pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl border border-warning/30 bg-card py-3 pl-4 pr-3 text-card-foreground shadow-elevated motion-safe:duration-300 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2"
       >
-        <span
-          aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning/10 text-warning"
-        >
-          <WifiOff className="size-4" />
-        </span>
         <div className="min-w-0 flex-1 pt-0.5">
           <p className="text-sm font-semibold leading-5">{t("offlineTitle")}</p>
           <p className="text-pretty text-xs leading-5 text-muted-foreground">{t("offlineDescription")}</p>

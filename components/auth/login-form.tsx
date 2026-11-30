@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertCircle, ArrowBigUpDash, Eye, EyeOff, Loader2, LogIn } from "lucide-react";
+import { AlertCircle, ArrowBigUpDash, Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -109,11 +109,7 @@ export function LoginForm({ locale, next, error, retryMinutes }: LoginFormProps)
       </div>
 
       <Button type="submit" className="h-11 w-full text-base shadow-card" disabled={pending}>
-        {pending ? (
-          <Loader2 className="animate-spin" aria-hidden="true" />
-        ) : (
-          <LogIn aria-hidden="true" />
-        )}
+        {pending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
         {pending ? t("submitting") : t("submit")}
       </Button>
 

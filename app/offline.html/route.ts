@@ -38,14 +38,12 @@ export async function GET() {
         checking: t("checking"),
         stillOffline: t("stillOffline"),
         autoReload: t("autoReload"),
-        whileOffline: t("whileOffline"),
         tipDrafts: t("tipDrafts"),
         tipConnection: t("tipConnection"),
         serverTitle: t("serverTitle"),
         serverDescription: t("serverDescription"),
         serverStill: t("serverStill"),
         serverAutoRetry: t("serverAutoRetry"),
-        serverWhile: t("serverWhile"),
       };
       return { locale, name, text };
     })

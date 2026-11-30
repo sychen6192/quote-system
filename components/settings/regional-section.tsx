@@ -4,7 +4,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useFormContext, useWatch } from "react-hook-form";
 import { z } from "zod";
-import { Coins, Globe2, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { currencyFractionDigits, formatMoney } from "@/lib/money";
 import { settingsSectionSchemas } from "@/lib/settings/schema";
 import {
@@ -98,7 +98,7 @@ export function RegionalSection() {
 
   return (
     <section aria-labelledby={headingId} className="space-y-5">
-      <SectionHeading id={headingId} icon={Globe2} title={t("title")} />
+      <SectionHeading id={headingId} title={t("title")} />
       <SectionFormProvider api={api}>
         <Form {...form}>
           <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">
@@ -353,10 +353,7 @@ function MoneyFields({ initialCurrency }: { initialCurrency: string }) {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border bg-background/50 px-4 py-3">
-        <span className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Coins aria-hidden="true" className="size-4" />
-          {t("sample")}
-        </span>
+        <span className="text-sm text-muted-foreground">{t("sample")}</span>
         <span aria-live="polite" className="money text-lg font-semibold tracking-tight">
           {sample ?? "—"}
         </span>

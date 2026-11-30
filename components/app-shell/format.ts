@@ -43,14 +43,6 @@ export function formatPercent(ratio: number, locale: string): string {
   return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(ratio);
 }
 
-/** First letter (or CJK character) of a name, for avatar chips. */
-export function initialOf(name: string | null | undefined): string {
-  const trimmed = (name ?? "").trim();
-  if (!trimmed) return "?";
-  const [first] = Array.from(trimmed);
-  return first.toLocaleUpperCase();
-}
-
 /**
  * Rough rendered width of a figure in em (Inter semibold, tabular digits):
  * separators are narrow, everything else about a digit wide. Lets a KPI

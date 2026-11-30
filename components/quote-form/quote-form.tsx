@@ -17,17 +17,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
-  Building2,
   ChevronLeft,
   Eye,
-  FileText,
-  ListOrdered,
   Loader2,
   PanelRightClose,
   PanelRightOpen,
-  Receipt,
   Save,
-  ScrollText,
   X,
 } from "lucide-react";
 import { createQuote } from "@/actions/create-quote";
@@ -146,14 +141,6 @@ const ALL_OPEN: Record<SectionId, boolean> = {
   totals: true,
   terms: true,
 };
-
-const SECTION_ICONS = {
-  customer: Building2,
-  details: FileText,
-  items: ListOrdered,
-  totals: Receipt,
-  terms: ScrollText,
-} as const;
 
 // "Hide preview" is remembered per browser. External store so the server
 // render and hydration agree (shown), with no setState-in-effect.
@@ -691,7 +678,6 @@ export function QuoteForm({
                   <SectionCard
                     key={id}
                     id={id}
-                    icon={SECTION_ICONS[id]}
                     title={t(`sections.${id}`)}
                     open={openSections[id]}
                     onOpenChange={(open) =>
@@ -876,9 +862,8 @@ function PreviewPane({
       className="sticky top-[calc(4.25rem+env(safe-area-inset-top,0px))] hidden h-[calc(100dvh-10.75rem-env(safe-area-inset-top,0px))] min-h-[26rem] flex-col self-start overflow-hidden rounded-xl border bg-ground shadow-card xl:flex print:hidden"
     >
       <div className="flex items-center gap-2 border-b bg-card px-3 py-2">
-        <Eye aria-hidden="true" className="size-4 text-muted-foreground" />
         <h2 id="quote-preview-title" className="text-sm font-semibold">
-          {t("live")}
+          {t("title")}
         </h2>
         <p className="hidden min-w-0 truncate text-xs text-muted-foreground 2xl:block">
           · {t("clickToEdit")}

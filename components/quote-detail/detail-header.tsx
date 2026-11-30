@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, Building2, CalendarDays, Copy, Hourglass } from "lucide-react";
+import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { StatusBadge } from "@/components/quotes/quote-status-badge";
 import { Button } from "@/components/ui/button";
@@ -46,24 +46,18 @@ export function DetailHeader({ total, issuedDateLabel, validUntilLabel }: Detail
           ) : null}
           <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
             {quote.customerName ? (
-              <li className="flex min-w-0 items-center gap-1.5">
-                <Building2 aria-hidden="true" className="size-4 shrink-0" />
+              <li className="min-w-0 truncate">
                 <span className="sr-only">{t("customer.title")}: </span>
-                <span className="truncate font-medium text-foreground">{quote.customerName}</span>
+                <span className="font-medium text-foreground">{quote.customerName}</span>
               </li>
             ) : null}
-            <li className="flex items-center gap-1.5">
-              <CalendarDays aria-hidden="true" className="size-4 shrink-0" />
-              <span className="tabular-nums">{t("issued", { date: issuedDateLabel })}</span>
-            </li>
+            <li className="tabular-nums">{t("issued", { date: issuedDateLabel })}</li>
             <li
               className={cn(
-                "flex items-center gap-1.5",
                 validity.kind === "expired" && "font-medium text-destructive",
                 validity.kind === "soon" && "font-medium text-warning"
               )}
             >
-              <Hourglass aria-hidden="true" className="size-4 shrink-0" />
               <span className="tabular-nums">
                 {t("validUntil", { date: validUntilLabel })}
                 {validity.kind === "expired" ? <> · {t("expiredAgo", { days: validity.days })}</> : null}
@@ -100,10 +94,7 @@ export function ExpiredNotice({ validUntilLabel }: { validUntilLabel: string }) 
         <p className="font-semibold text-foreground">{t("title", { date: validUntilLabel })}</p>
       </div>
       <Button asChild variant="outline" className="h-11 shrink-0 bg-background md:h-9">
-        <Link href={{ pathname: "/quotes/new", query: { from: String(quote.id) } }}>
-          <Copy aria-hidden="true" />
-          {t("duplicate")}
-        </Link>
+        <Link href={{ pathname: "/quotes/new", query: { from: String(quote.id) } }}>{t("duplicate")}</Link>
       </Button>
     </div>
   );

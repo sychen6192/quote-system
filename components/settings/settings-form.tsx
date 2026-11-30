@@ -25,7 +25,7 @@ import {
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { toast } from "sonner";
-import { Check, CircleDot, Loader2, RotateCcw, type LucideIcon } from "lucide-react";
+import { Check, CircleDot, Loader2 } from "lucide-react";
 import { saveSettings } from "@/actions/settings";
 import type { ActionResult } from "@/actions/types";
 import type { SettingsSection } from "@/lib/settings/schema";
@@ -300,28 +300,12 @@ export function SectionFormProvider({ api, children }: { api: SectionFormApi; ch
 
 // --- layout -------------------------------------------------------------------
 
-export function SectionHeading({
-  icon: Icon,
-  title,
-  id,
-}: {
-  icon: LucideIcon;
-  title: string;
-  id: string;
-}) {
+export function SectionHeading({ title, id }: { title: string; id: string }) {
   // On phones the selected tab right above already names the section.
   return (
-    <div className="flex items-center gap-3 max-sm:sr-only">
-      <span
-        aria-hidden="true"
-        className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
-      >
-        <Icon className="size-5" />
-      </span>
-      <h2 id={id} className="min-w-0 text-xl font-semibold tracking-tight text-foreground">
-        {title}
-      </h2>
-    </div>
+    <h2 id={id} className="text-xl font-semibold tracking-tight text-foreground max-sm:sr-only">
+      {title}
+    </h2>
   );
 }
 
@@ -447,10 +431,9 @@ export function FieldSource({
       <PopoverTrigger
         className={cn(
           touchHitArea,
-          "inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          "inline-flex h-6 items-center rounded-md px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         )}
       >
-        <RotateCcw aria-hidden="true" className="size-3" />
         <span aria-hidden={label ? true : undefined}>{t("reset.button")}</span>
         {label ? <span className="sr-only">{t("reset.buttonLabel", { field: label })}</span> : null}
       </PopoverTrigger>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpDown, Building2, X } from "lucide-react";
+import { ArrowUpDown, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -83,7 +83,6 @@ export function QuotesToolbar({
       {customer ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 pl-3 pr-1 text-sm font-medium text-foreground">
-            <Building2 aria-hidden="true" className="size-4 shrink-0 text-primary" />
             <span className="truncate">{t("customerFilter.label", { name: customer })}</span>
             <button
               type="button"

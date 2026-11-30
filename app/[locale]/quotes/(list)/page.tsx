@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Download, FileText, Plus, SearchX } from "lucide-react";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -84,19 +83,13 @@ export default async function QuotesListPage({
                 variant="outline"
                 className="h-10 rounded-lg bg-card shadow-card sm:h-9"
               >
-                <DownloadLink href={exportHref} title={t("exportCsvHint")}>
-                  <Download aria-hidden="true" />
-                  {t("exportCsv")}
-                </DownloadLink>
+                <DownloadLink href={exportHref}>{t("exportCsv")}</DownloadLink>
               </Button>
             )}
             {/* The empty state brings its own big "create" button. */}
             {noQuotesAtAll ? null : (
               <Button asChild className="hidden h-9 rounded-lg shadow-card sm:inline-flex">
-                <Link href="/quotes/new">
-                  <Plus aria-hidden="true" />
-                  {t("newQuote")}
-                </Link>
+                <Link href="/quotes/new">{t("newQuote")}</Link>
               </Button>
             )}
           </>
@@ -105,14 +98,10 @@ export default async function QuotesListPage({
 
       {noQuotesAtAll ? (
         <EmptyState
-          icon={FileText}
           title={t("empty.title")}
           action={
             <Button asChild size="lg" className="h-11 rounded-lg">
-              <Link href="/quotes/new">
-                <Plus aria-hidden="true" />
-                {t("empty.cta")}
-              </Link>
+              <Link href="/quotes/new">{t("empty.cta")}</Link>
             </Button>
           }
         />
@@ -128,8 +117,6 @@ export default async function QuotesListPage({
           <ListResults className="space-y-4">
             {rows.length === 0 ? (
               <EmptyState
-                icon={SearchX}
-                tone="muted"
                 title={t("noResults.title")}
                 description={
                   filters.q

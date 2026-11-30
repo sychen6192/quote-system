@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronRight, History } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/navigation";
 import { Button } from "@/components/ui/button";
@@ -22,15 +22,11 @@ export function RecentQuotes({ rows, className }: { rows: QuoteRowView[]; classN
 
   return (
     <SectionCard
-      icon={History}
       title={t("title")}
       className={className}
       action={
         <Button asChild variant="ghost" size="sm" className="-mr-2 h-9 text-primary hover:text-primary">
-          <Link href="/quotes">
-            {t("viewAll")}
-            <ArrowRight aria-hidden="true" />
-          </Link>
+          <Link href="/quotes">{t("viewAll")}</Link>
         </Button>
       }
     >

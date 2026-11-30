@@ -2,31 +2,21 @@
 
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { CalendarX2, Copy, Handshake, History, Send, UserCheck } from "lucide-react";
 import { formatIsoDate } from "@/components/app-shell/format";
 import { Link } from "@/navigation";
 import { Button } from "@/components/ui/button";
 import type { DisplayStatus } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
-type Tone = "info" | "primary" | "warning";
-
-const TONE: Record<Tone, { bar: string; icon: string }> = {
-  info: { bar: "before:bg-info", icon: "bg-info/10 text-info" },
-  primary: { bar: "before:bg-primary", icon: "bg-primary/10 text-primary" },
-  warning: { bar: "before:bg-warning", icon: "bg-warning/10 text-warning" },
-};
-
+/** A notice above the form; "warning" ones (the customer has seen this quote) carry a stripe. */
 function Banner({
-  icon,
-  tone = "info",
+  warning = false,
   title,
   children,
   actions,
   className,
 }: {
-  icon: ReactNode;
-  tone?: Tone;
+  warning?: boolean;
   title?: ReactNode;
   children?: ReactNode;
   actions?: ReactNode;
@@ -35,23 +25,16 @@ function Banner({
   return (
     <div
       className={cn(
-        "relative flex flex-col gap-3 overflow-hidden rounded-xl border bg-card py-3 pl-5 pr-4 shadow-card sm:flex-row sm:items-center",
-        "before:absolute before:inset-y-0 before:left-0 before:w-1",
-        TONE[tone].bar,
+        "relative flex flex-col gap-3 overflow-hidden rounded-xl border bg-card py-3 pr-4 shadow-card sm:flex-row sm:items-center",
+        warning
+          ? "pl-5 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-warning"
+          : "pl-4",
         className
       )}
     >
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span
-          aria-hidden="true"
-          className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", TONE[tone].icon)}
-        >
-          {icon}
-        </span>
-        <div className="min-w-0 self-center text-sm">
-          {title && <p className="font-semibold text-foreground">{title}</p>}
-          {children && <div className="text-muted-foreground">{children}</div>}
-        </div>
+      <div className="min-w-0 flex-1 text-sm">
+        {title && <p className="font-semibold text-foreground">{title}</p>}
+        {children && <div className="text-muted-foreground">{children}</div>}
       </div>
       {actions && <div className="flex shrink-0 gap-2 sm:ml-auto">{actions}</div>}
     </div>
@@ -77,8 +60,6 @@ export function DraftRestoreBanner({
   return (
     <section aria-label={t("draftTitle")}>
       <Banner
-        tone="primary"
-        icon={<History className="size-4" />}
         title={t("draftTitle")}
         actions={
           <>
@@ -101,7 +82,6 @@ export function DuplicatedBanner({ id, quotationNumber }: { id: number; quotatio
   const t = useTranslations("QuoteForm.banners");
   return (
     <Banner
-      icon={<Copy className="size-4" />}
       actions={
         <Button asChild variant="outline" className="h-11 w-full bg-background sm:h-9 sm:w-auto">
           <Link href={`/quotes/${id}`}>{t("viewOriginal")}</Link>
@@ -119,7 +99,7 @@ export function DuplicatedBanner({ id, quotationNumber }: { id: number; quotatio
 export function CustomerPrefilledBanner({ company }: { company: string }) {
   const t = useTranslations("QuoteForm.banners");
   return (
-    <Banner icon={<UserCheck className="size-4" />}>
+    <Banner>
       {t.rich("customerPrefilled", {
         company,
         strong: (chunks) => <strong className="font-semibold text-foreground">{chunks}</strong>,
@@ -150,8 +130,7 @@ export function StatusNoticeBanner({
     case "expired":
       return (
         <Banner
-          tone="warning"
-          icon={<CalendarX2 className="size-4" />}
+          warning
           actions={
             <Button type="button" variant="outline" onClick={onSetValidity} className={action}>
               {t("setValidity")}
@@ -164,8 +143,7 @@ export function StatusNoticeBanner({
     case "accepted":
       return (
         <Banner
-          tone="warning"
-          icon={<Handshake className="size-4" />}
+          warning
           actions={
             <Button asChild variant="outline" className={action}>
               <Link href={`/quotes/new?from=${quoteId}`}>{t("duplicateInstead")}</Link>
@@ -176,7 +154,7 @@ export function StatusNoticeBanner({
         </Banner>
       );
     case "sent":
-      return <Banner icon={<Send className="size-4" />}>{t("statusSent")}</Banner>;
+      return <Banner warning>{t("statusSent")}</Banner>;
     default:
       return null;
   }

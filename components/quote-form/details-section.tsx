@@ -2,7 +2,6 @@
 
 import { useFormContext, useWatch } from "react-hook-form";
 import { useTranslations } from "next-intl";
-import { CalendarClock } from "lucide-react";
 import {
   FormControl,
   FormDescription,
@@ -60,7 +59,6 @@ export function DetailsSection() {
                 value={field.value ?? ""}
                 aria-required="true"
                 autoComplete="name"
-                placeholder={t("placeholders.salesperson")}
                 className={fieldClass}
               />
             </FormControl>
@@ -130,12 +128,8 @@ function ExpiryHint() {
   const days = daysUntil(validUntil, today);
   return (
     <FormDescription
-      className={cn(
-        "flex items-center gap-1.5",
-        days < 0 ? "text-destructive" : days <= 3 ? "text-warning" : undefined
-      )}
+      className={cn(days < 0 ? "text-destructive" : days <= 3 ? "text-warning" : undefined)}
     >
-      <CalendarClock aria-hidden="true" className="size-3.5 shrink-0" />
       {days < 0 ? t("expired", { days: -days }) : t("expiresIn", { days })}
     </FormDescription>
   );

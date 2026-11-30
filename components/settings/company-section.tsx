@@ -3,7 +3,6 @@
 import { useId, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { useWatch, type Control } from "react-hook-form";
-import { Building2, ImageIcon } from "lucide-react";
 import { settingsSectionSchemas } from "@/lib/settings/schema";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -72,7 +71,7 @@ export function CompanySection() {
 
   return (
     <section aria-labelledby={headingId} className="space-y-5">
-      <SectionHeading id={headingId} icon={Building2} title={t("title")} />
+      <SectionHeading id={headingId} title={t("title")} />
       <SectionFormProvider api={api}>
         <Form {...form}>
           <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">
@@ -204,9 +203,8 @@ function HeaderPreview({
         <button
           type="button"
           onClick={onEditLogo}
-          className="relative inline-flex items-center gap-1 rounded-md text-xs font-medium text-primary underline-offset-4 after:absolute after:-inset-3 after:content-[''] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="relative rounded-md text-xs font-medium text-primary underline-offset-4 after:absolute after:-inset-3 after:content-[''] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ImageIcon aria-hidden="true" className="size-3.5" />
           {t("changeLogo")}
         </button>
       </figcaption>

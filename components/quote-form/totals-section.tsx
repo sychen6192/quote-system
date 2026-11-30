@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { useLocale, useTranslations } from "next-intl";
-import { Plus, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useAppConfig } from "@/components/providers/app-config-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -267,7 +267,6 @@ export function TotalsSection() {
                 onClick={() => reveal("discountValue")}
                 className="h-11 px-2 text-primary hover:text-primary md:h-8"
               >
-                <Plus aria-hidden="true" />
                 {t("totals.addDiscount")}
               </Button>
             )}
@@ -280,7 +279,6 @@ export function TotalsSection() {
                 onClick={() => reveal("otherFees")}
                 className="h-11 px-2 text-primary hover:text-primary md:h-8"
               >
-                <Plus aria-hidden="true" />
                 {t("totals.addFees")}
               </Button>
             )}

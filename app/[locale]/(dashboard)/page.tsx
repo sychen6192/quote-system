@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { CircleCheckBig, FilePen, Plus, Send, TrendingUp } from "lucide-react";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -9,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { PageContainer, PageHeader } from "@/components/app-shell/page-header";
 import { pagePath, requireSession } from "@/components/app-shell/require-session";
 import { formatIsoDate, formatPercent } from "@/components/app-shell/format";
-import { KpiCard, Meter } from "@/components/dashboard/kpi-card";
+import { KpiCard } from "@/components/dashboard/kpi-card";
 import { ExpiringList } from "@/components/dashboard/expiring-list";
 import { RecentQuotes } from "@/components/dashboard/recent-quotes";
 import { SetupChecklist } from "@/components/dashboard/setup-checklist";
@@ -75,14 +74,11 @@ export default async function DashboardPage({ params }: { params: Params }) {
   const header = (
     <PageHeader
       title={t("title")}
-      description={t("subtitle", { date: formatIsoDate(today, locale, "full") })}
+      description={formatIsoDate(today, locale, "full")}
       actions={
         firstRun ? null : (
           <Button asChild className="hidden h-9 rounded-lg shadow-card sm:inline-flex">
-            <Link href="/quotes/new">
-              <Plus aria-hidden="true" />
-              {t("newQuote")}
-            </Link>
+            <Link href="/quotes/new">{t("newQuote")}</Link>
           </Button>
         )
       }
@@ -114,25 +110,18 @@ export default async function DashboardPage({ params }: { params: Params }) {
           label={t("kpi.openPipeline")}
           value={formatMoney(metrics.openPipelineValue, money)}
           hint={t("kpi.openPipelineHint", { count: metrics.openCount })}
-          icon={Send}
-          tone="info"
         />
         <KpiCard
           href="/quotes?status=accepted"
           label={t("kpi.acceptedThisMonth")}
           value={formatMoney(metrics.acceptedThisMonthValue, money)}
           hint={t("kpi.acceptedThisMonthHint", { count: metrics.acceptedThisMonthCount })}
-          icon={CircleCheckBig}
-          tone="success"
         />
         <KpiCard
           href="/quotes?status=accepted"
           label={t("kpi.acceptanceRate")}
           value={rate === null ? "—" : formatPercent(rate, locale)}
           hint={rate === null ? t("kpi.acceptanceRateEmpty") : t("kpi.acceptanceRateHint")}
-          icon={TrendingUp}
-          tone="primary"
-          footer={rate === null ? null : <Meter value={rate} />}
         />
         <KpiCard
           href="/quotes?status=draft"
@@ -147,8 +136,6 @@ export default async function DashboardPage({ params }: { params: Params }) {
               t("kpi.draftsHint", { count: counts.draft })
             )
           }
-          icon={FilePen}
-          tone="muted"
         />
       </section>
 
