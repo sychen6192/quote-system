@@ -15,6 +15,8 @@
     "undo": "Undo",
     "sentPrompt": "Sent {number} to the customer?",
     "markSent": "Mark as sent",
+    "markAccepted": "Mark as accepted",
+    "markAcceptedShort": "Mark accepted",
     "failed": "Couldn't change the status. Please try again.",
     "notFound": "This quote no longer exists."
   },

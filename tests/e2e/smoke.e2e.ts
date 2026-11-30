@@ -314,6 +314,14 @@ test.describe("quotes", () => {
     await page.reload();
     await expect(page.getByText("Sent", { exact: true }).filter({ visible: true }).first()).toBeVisible();
 
+    // A sent quote's next step is one tap away: accepted, with Undo.
+    const accept = page.getByRole("button", { name: /^Mark (as )?accepted$/ }).filter({ visible: true });
+    await accept.click();
+    await expect(page.getByText("Marked as Accepted")).toBeVisible();
+    await expect(accept).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(accept).toBeVisible();
+
     expectNoProblems(problems);
   });
 });

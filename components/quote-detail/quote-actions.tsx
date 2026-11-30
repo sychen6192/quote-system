@@ -35,14 +35,25 @@ import { useQuoteDetail } from "./detail-context";
 const editHref = (id: number) => `/quotes/${id}/edit`;
 const duplicateHref = (id: number) => ({ pathname: "/quotes/new", query: { from: String(id) } });
 
-/** Desktop / tablet toolbar: Download PDF and Send first, then status, edit and the rest. */
+/**
+ * Desktop / tablet toolbar. The filled button is the next step: the PDF to
+ * pass on, and once the quote is with the customer, recording that they
+ * accepted. Then Send, status, edit and the rest.
+ */
 export function QuoteToolbar({ className }: { className?: string }) {
   const t = useTranslations("QuoteActions");
-  const { quote, downloadHref, pdfDownloaded, openSendDialog } = useQuoteDetail();
+  const { quote, displayStatus, downloadHref, pdfDownloaded, openSendDialog, changeStatus } = useQuoteDetail();
+  const awaitingAnswer = displayStatus === "sent";
 
   return (
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
-      <Button asChild>
+      {awaitingAnswer ? (
+        <Button onClick={() => changeStatus("accepted")}>
+          <Check aria-hidden="true" />
+          {t("status.markAccepted")}
+        </Button>
+      ) : null}
+      <Button asChild variant={awaitingAnswer ? "outline" : "default"}>
         {/* A link, not a new window: popup blockers and standalone PWAs swallow those. */}
         <DownloadLink href={downloadHref} onSaved={pdfDownloaded}>
           <Download aria-hidden="true" />
@@ -128,27 +139,40 @@ function MoreMenu() {
   );
 }
 
-/** Phones: a fixed bar with the two main actions and a sheet with the rest. */
+/**
+ * Phones: a fixed bar with the two main actions and a sheet with the rest.
+ * Once the quote is with the customer, "Mark accepted" takes the place of
+ * Send, which moves into the sheet.
+ */
 export function MobileActionBar() {
   const t = useTranslations("QuoteActions");
-  const { downloadHref, pdfDownloaded, openSendDialog, prepareShare } = useQuoteDetail();
+  const { displayStatus, downloadHref, pdfDownloaded, openSendDialog, prepareShare, changeStatus } =
+    useQuoteDetail();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
+  const awaitingAnswer = displayStatus === "sent";
 
   return (
     <>
       <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-4 pb-safe-3 pt-3 shadow-[0_-4px_16px_-8px_hsl(var(--shadow-color)/0.15)] backdrop-blur-md supports-[backdrop-filter]:bg-background/80 md:hidden print:hidden">
         <div className="mx-auto flex max-w-lg items-center gap-2 pl-safe pr-safe">
-          <Button asChild className="h-12 flex-1 text-[15px]">
+          {awaitingAnswer ? (
+            <Button className="h-12 flex-1 text-[15px]" onClick={() => changeStatus("accepted")}>
+              {t("status.markAcceptedShort")}
+            </Button>
+          ) : null}
+          <Button asChild variant={awaitingAnswer ? "outline" : "default"} className="h-12 flex-1 text-[15px]">
             <DownloadLink href={downloadHref} onSaved={pdfDownloaded}>
               <Download aria-hidden="true" />
               {t("downloadPdf")}
             </DownloadLink>
           </Button>
-          <Button variant="outline" className="h-12 flex-1 text-[15px]" onClick={openSendDialog}>
-            <Send aria-hidden="true" />
-            {t("send")}
-          </Button>
+          {awaitingAnswer ? null : (
+            <Button variant="outline" className="h-12 flex-1 text-[15px]" onClick={openSendDialog}>
+              <Send aria-hidden="true" />
+              {t("send")}
+            </Button>
+          )}
           <Button
             ref={moreRef}
             variant="outline"
@@ -207,7 +231,8 @@ function MoreSheet({
 }) {
   const t = useTranslations("QuoteActions");
   const tStatus = useTranslations("Status");
-  const { quote, status, changeStatus, share, print, openDeleteDialog } = useQuoteDetail();
+  const { quote, status, displayStatus, changeStatus, openSendDialog, share, print, openDeleteDialog } =
+    useQuoteDetail();
 
   // Close first, then act: the print dialog / share sheet / confirmation
   // should not open on top of this sheet.
@@ -226,6 +251,12 @@ function MoreSheet({
         </div>
 
         <nav className="space-y-0.5">
+          {/* The bar shows "Mark accepted" instead of Send for a sent quote. */}
+          {displayStatus === "sent" ? (
+            <SheetAction icon={<Send aria-hidden="true" />} onClick={run(openSendDialog)}>
+              {t("sendEmail")}
+            </SheetAction>
+          ) : null}
           <Link
             href={editHref(quote.id)}
             onClick={() => onOpenChange(false)}
