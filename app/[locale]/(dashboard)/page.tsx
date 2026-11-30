@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { PageContainer, PageHeader } from "@/components/app-shell/page-header";
 import { pagePath, requireSession } from "@/components/app-shell/require-session";
 import { formatIsoDate, formatPercent } from "@/components/app-shell/format";
-import { KpiCard } from "@/components/dashboard/kpi-card";
+import { AcceptedPanel } from "@/components/dashboard/accepted-panel";
+import { buildTrend } from "@/components/dashboard/trend-model";
 import { ExpiringList } from "@/components/dashboard/expiring-list";
 import { RecentQuotes } from "@/components/dashboard/recent-quotes";
 import { SetupChecklist } from "@/components/dashboard/setup-checklist";
@@ -22,7 +23,12 @@ import {
 import { toQuoteRowView } from "@/components/quotes/quote-row";
 import { todayInTimeZone } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
-import { getDashboardMetrics, getExpiringSoon, getRecentQuotes } from "@/services/dashboard";
+import {
+  getAcceptedByMonth,
+  getDashboardMetrics,
+  getExpiringSoon,
+  getRecentQuotes,
+} from "@/services/dashboard";
 import { getQuotesList } from "@/services/quotes";
 import { getBrandingStatus, getSettings } from "@/services/settings";
 
@@ -48,8 +54,9 @@ export default async function DashboardPage({ params }: { params: Params }) {
   const settings = await getSettings();
   const today = todayInTimeZone(settings.region.timezone);
   const money = settings.money;
-  const [metrics, expiring, recent, branding, list, cookieStore] = await Promise.all([
+  const [metrics, months, expiring, recent, branding, list, cookieStore] = await Promise.all([
     getDashboardMetrics({ today, timeZone: settings.region.timezone }),
+    getAcceptedByMonth({ today, timeZone: settings.region.timezone }),
     getExpiringSoon(today, 7, 50),
     getRecentQuotes(6, today),
     getBrandingStatus(),
@@ -99,50 +106,50 @@ export default async function DashboardPage({ params }: { params: Params }) {
 
   const rate = metrics.acceptanceRate90d;
   const rows = recent.map((row) => toQuoteRowView(row, { today, money, locale }));
+  const lastMonth = months.at(-2)?.value ?? 0;
 
   return (
     <PageContainer className="space-y-6">
       {header}
 
-      <section aria-label={t("kpi.label")} className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-        <KpiCard
-          href="/quotes?status=sent"
-          label={t("kpi.openPipeline")}
-          value={formatMoney(metrics.openPipelineValue, money)}
-          hint={t("kpi.openPipelineHint", { count: metrics.openCount })}
-        />
-        <KpiCard
-          href="/quotes?status=accepted"
-          label={t("kpi.acceptedThisMonth")}
-          value={formatMoney(metrics.acceptedThisMonthValue, money)}
-          hint={t("kpi.acceptedThisMonthHint", { count: metrics.acceptedThisMonthCount })}
-        />
-        <KpiCard
-          href="/quotes?status=accepted"
-          label={t("kpi.acceptanceRate")}
-          value={rate === null ? "—" : formatPercent(rate, locale)}
-          hint={rate === null ? t("kpi.acceptanceRateEmpty") : t("kpi.acceptanceRateHint")}
-        />
-        <KpiCard
-          href="/quotes?status=draft"
-          label={t("kpi.drafts")}
-          value={counts.draft}
-          hint={
-            counts.expired > 0 ? (
-              <span className="font-medium text-warning">
-                {t("kpi.expiredHint", { count: counts.expired })}
-              </span>
-            ) : (
-              t("kpi.draftsHint", { count: counts.draft })
-            )
-          }
-        />
-      </section>
-
+      {/* DOM order = phone order (the figures, then to-dos, then recent quotes),
+          so focus order matches what is shown; on lg+ the to-dos sit beside. */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-        {/* DOM order = phone order (to-dos first), so focus order matches what
-            is shown; on lg+ recent quotes move to the left column. */}
-        <div className="space-y-6 lg:col-start-2 lg:row-start-1">
+        <AcceptedPanel
+          title={t("accepted.title")}
+          value={formatMoney(metrics.acceptedThisMonthValue, money)}
+          context={
+            <>
+              {t("accepted.count", { count: metrics.acceptedThisMonthCount })}
+              {lastMonth > 0 ? (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  {t("accepted.lastMonth", { amount: formatMoney(lastMonth, money) })}
+                </>
+              ) : null}
+            </>
+          }
+          trend={buildTrend(months, { locale, money })}
+          figuresLabel={t("kpi.label")}
+          figures={[
+            {
+              href: "/quotes?status=sent",
+              label: t("kpi.openPipeline"),
+              value: formatMoney(metrics.openPipelineValue, money),
+              hint: t("kpi.openPipelineHint", { count: metrics.openCount }),
+            },
+            {
+              href: "/quotes?status=accepted",
+              label: t("kpi.acceptanceRate"),
+              value: rate === null ? "—" : formatPercent(rate, locale),
+              hint: rate === null ? t("kpi.acceptanceRateEmpty") : t("kpi.acceptanceRateHint"),
+            },
+            { href: "/quotes?status=draft", label: t("kpi.drafts"), value: counts.draft },
+            { href: "/quotes?status=expired", label: t("kpi.expired"), value: counts.expired },
+          ]}
+          className="lg:col-start-1"
+        />
+        <div className="space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           {checklist}
           <ExpiringList
             total={expiring.length}
@@ -155,7 +162,7 @@ export default async function DashboardPage({ params }: { params: Params }) {
             }))}
           />
         </div>
-        <RecentQuotes rows={rows} className="lg:col-start-1 lg:row-start-1" />
+        <RecentQuotes rows={rows} className="lg:col-start-1" />
       </div>
     </PageContainer>
   );

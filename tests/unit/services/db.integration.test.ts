@@ -23,7 +23,12 @@ import {
   recentCustomerOptions,
   searchCustomerOptions,
 } from "@/services/customers";
-import { getDashboardMetrics, getExpiringSoon, getRecentQuotes } from "@/services/dashboard";
+import {
+  getAcceptedByMonth,
+  getDashboardMetrics,
+  getExpiringSoon,
+  getRecentQuotes,
+} from "@/services/dashboard";
 import { quotesToCsv } from "@/services/export";
 import { recentProductOptions, searchProductOptions } from "@/services/products";
 import {
@@ -380,6 +385,25 @@ describeDb("quotes against Postgres", () => {
       expect(taipeiNov.openCount).toBe(1); // valid until 2026-11-08
       const utcNov = await getDashboardMetrics({ today: "2026-11-02", timeZone: "UTC" });
       expect(utcNov.acceptedThisMonthCount).toBe(0);
+    });
+
+    it("sums accepted quotes per month in the business timezone", async () => {
+      // The rejected quote (decided 08-01) is not counted.
+      expect(await getAcceptedByMonth({ today: TODAY, timeZone: "Asia/Taipei", months: 3 })).toEqual([
+        { month: "2026-08", value: 0, count: 0 },
+        { month: "2026-09", value: 0, count: 0 },
+        { month: "2026-10", value: 105000, count: 1 },
+      ]);
+      // Decided 2026-09-30 18:00 UTC = 2026-10-01 02:00 in Taipei: October there, September in UTC.
+      await db.execute(sql`update quotations set decided_at = '2026-09-30 18:00:00' where id = ${ids.accepted}`);
+      const counts = async (timeZone: string) =>
+        (await getAcceptedByMonth({ today: TODAY, timeZone, months: 2 })).map((m) => m.count);
+      expect(await counts("Asia/Taipei")).toEqual([0, 1]);
+      expect(await counts("UTC")).toEqual([1, 0]);
+      // A legacy accepted row has no decision time: it counts in the month it was issued.
+      await db.execute(sql`update quotations set decided_at = null, issued_date = '2026-08-20' where id = ${ids.accepted}`);
+      const legacy = await getAcceptedByMonth({ today: TODAY, timeZone: "Asia/Taipei", months: 3 });
+      expect(legacy.map((m) => m.value)).toEqual([105000, 0, 0]);
     });
 
     it("lists recent and expiring quotes", async () => {

@@ -4,6 +4,7 @@ import {
   isExpired,
   isIsoDate,
   isValidTimeZone,
+  shiftMonth,
   startOfMonthIso,
   toIsoDate,
   todayInTimeZone,
@@ -99,5 +100,19 @@ describe("isExpired", () => {
     [null, "sent", false],
   ])("validUntil %p, status %p → %p", (validUntil, status, expected) => {
     expect(isExpired(validUntil, status, today)).toBe(expected);
+  });
+});
+
+describe("shiftMonth", () => {
+  it("moves by whole months across year ends", () => {
+    expect(shiftMonth("2026-11-30", 0)).toBe("2026-11");
+    expect(shiftMonth("2026-11-30", -11)).toBe("2025-12");
+    expect(shiftMonth("2026-01-15", -1)).toBe("2025-12");
+    expect(shiftMonth("2026-12-01", 1)).toBe("2027-01");
+    expect(shiftMonth("2026-03-31", -25)).toBe("2024-02");
+  });
+
+  it("rejects something that is not a date", () => {
+    expect(() => shiftMonth("nope", 1)).toThrow("Invalid ISO date");
   });
 });

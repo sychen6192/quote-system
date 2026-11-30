@@ -2,10 +2,17 @@ import "server-only";
 import { db } from "@/db";
 import { customers, quotations } from "@/db/schema";
 import { and, asc, desc, gte, lte, sql } from "drizzle-orm";
-import { addDaysIso, daysUntil, isIsoDate, isValidTimeZone, startOfMonthIso } from "@/lib/dates";
+import {
+  addDaysIso,
+  daysUntil,
+  isIsoDate,
+  isValidTimeZone,
+  shiftMonth,
+  startOfMonthIso,
+} from "@/lib/dates";
 import { displayStatus, type DisplayStatus } from "@/lib/status";
 import { getSettings } from "@/services/settings";
-import { resolveToday } from "@/services/quotes";
+import { resolveToday, rowsOf } from "@/services/quotes";
 
 export type DashboardMetrics = {
   /** sent and not expired (cents) */
@@ -34,6 +41,13 @@ export type DashboardMetricsOptions = {
   timeZone?: string;
 };
 
+// The calendar day a quote was accepted or rejected, in the business
+// timezone. decided_at is UTC wall time (timestamp without time zone); legacy
+// accepted/rejected rows have none, so fall back to the issue date.
+function decidedOnSql(timeZone: string) {
+  return sql`coalesce((${quotations.decidedAt} at time zone 'UTC' at time zone ${timeZone})::date, ${quotations.issuedDate})`;
+}
+
 /** All KPIs in one query (FILTER aggregates). */
 export async function getDashboardMetrics(
   options: DashboardMetricsOptions = {}
@@ -46,9 +60,7 @@ export async function getDashboardMetrics(
   const since90 = addDaysIso(today, -90);
 
   const status = sql`coalesce(${quotations.status}, 'draft')`;
-  // decided_at is UTC wall time (timestamp without time zone); legacy
-  // accepted/rejected rows have none, so fall back to the issue date.
-  const decidedOn = sql`coalesce((${quotations.decidedAt} at time zone 'UTC' at time zone ${timeZone})::date, ${quotations.issuedDate})`;
+  const decidedOn = decidedOnSql(timeZone);
   const open = sql`${status} = 'sent' and ${quotations.validUntil} >= ${today}`;
   const acceptedThisMonth = sql`${status} = 'accepted' and ${decidedOn} >= ${monthStart} and ${decidedOn} <= ${today}`;
   const decided90 = sql`${status} in ('accepted', 'rejected') and ${decidedOn} >= ${since90} and ${decidedOn} <= ${today}`;
@@ -87,6 +99,53 @@ export async function getDashboardMetrics(
     totalQuotes: n(row?.totalQuotes),
     totalCustomers: n(row?.totalCustomers),
   };
+}
+
+export type MonthlyTotal = {
+  /** YYYY-MM in the business timezone */
+  month: string;
+  /** cents */
+  value: number;
+  count: number;
+};
+
+const DEFAULT_TREND_MONTHS = 12;
+const MAX_TREND_MONTHS = 36;
+
+/**
+ * Accepted quotes per month, oldest first: `months` entries ending with the
+ * month of `today`, zero where nothing was accepted. A quote counts in the
+ * month it was accepted, by the same rule as "accepted this month" above.
+ */
+export async function getAcceptedByMonth(
+  options: Pick<DashboardMetricsOptions, "today" | "timeZone"> & { months?: number } = {}
+): Promise<MonthlyTotal[]> {
+  const today = await resolveToday(options.today);
+  const zone = options.timeZone ?? (await getSettings()).region.timezone;
+  const timeZone = isValidTimeZone(zone) ? zone : "UTC";
+  const length = Math.min(
+    Math.max(Math.trunc(options.months ?? DEFAULT_TREND_MONTHS) || DEFAULT_TREND_MONTHS, 1),
+    MAX_TREND_MONTHS
+  );
+  const months = Array.from({ length }, (_, i) => shiftMonth(today, i - (length - 1)));
+  const decidedOn = decidedOnSql(timeZone);
+
+  const rows = rowsOf(
+    await db.execute(sql`
+      select to_char(${decidedOn}, 'YYYY-MM') as month,
+        coalesce(sum(${quotations.totalAmount}), 0) as value,
+        count(*) as count
+      from ${quotations}
+      where coalesce(${quotations.status}, 'draft') = 'accepted'
+        and ${decidedOn} >= ${`${months[0]}-01`}
+        and ${decidedOn} <= ${today}
+      group by 1`)
+  );
+  const byMonth = new Map(rows.map((row) => [String(row.month), row]));
+  return months.map((month) => {
+    const row = byMonth.get(month);
+    return { month, value: Number(row?.value ?? 0) || 0, count: Number(row?.count ?? 0) || 0 };
+  });
 }
 
 function withDisplayStatus<T extends { status: string | null; validUntil: string }>(

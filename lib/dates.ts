@@ -70,6 +70,15 @@ export function startOfMonthIso(iso: string): string {
   return `${iso.slice(0, 7)}-01`;
 }
 
+/** The month ("YYYY-MM") `months` after the month of `iso`; negative goes back. */
+export function shiftMonth(iso: string, months: number): string {
+  const match = /^(\d{4})-(\d{2})/.exec(iso);
+  if (!match) throw new Error(`Invalid ISO date: ${iso}`);
+  const index = Number(match[1]) * 12 + Number(match[2]) - 1 + Math.trunc(months);
+  const year = Math.floor(index / 12);
+  return `${String(year).padStart(4, "0")}-${String(index - year * 12 + 1).padStart(2, "0")}`;
+}
+
 /** Whole days from `today` to `iso` (negative when `iso` is in the past). */
 export function daysUntil(iso: string, today: string): number {
   return Math.round((toUtcMs(iso) - toUtcMs(today)) / DAY_MS);
