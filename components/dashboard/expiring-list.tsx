@@ -1,4 +1,4 @@
-import { CalendarCheck, CalendarClock, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/navigation";
 import { cn } from "@/lib/utils";
@@ -30,19 +30,13 @@ export function ExpiringList({
 
   return (
     <SectionCard
-      icon={CalendarClock}
       title={t("title")}
       count={total || undefined}
       countLabel={t("countLabel", { count: total })}
       className={className}
     >
       {items.length === 0 ? (
-        <div className="flex items-center gap-3 px-5 pb-5 text-sm text-muted-foreground">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
-            <CalendarCheck aria-hidden="true" className="size-4" />
-          </span>
-          {t("empty")}
-        </div>
+        <p className="px-5 pb-5 text-sm text-muted-foreground">{t("empty")}</p>
       ) : (
         <ul className="divide-y border-t">
           {items.map((item) => (

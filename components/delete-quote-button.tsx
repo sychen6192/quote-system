@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type RefObject } from "react";
-import { Loader2, Trash2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "@/navigation";
@@ -162,12 +162,6 @@ export function DeleteQuoteDialog({
         }}
       >
         <AlertDialogHeader>
-          <div
-            aria-hidden="true"
-            className="mx-auto mb-1 flex size-11 items-center justify-center rounded-full bg-destructive/10 text-destructive sm:mx-0"
-          >
-            <Trash2 className="size-5" />
-          </div>
           <AlertDialogTitle className="break-words">
             {t("title", { number: quotationNumber })}
           </AlertDialogTitle>

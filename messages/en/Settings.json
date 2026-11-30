@@ -91,21 +91,18 @@
     },
     "logo": {
       "title": "Logo",
-      "description": "Top of quotes and PDFs",
       "hint": "PNG or JPEG, up to 1 MB",
       "removeEffect": "The default logo will be used.",
       "removeTitle": "Remove the logo?"
     },
     "stamp": {
       "title": "Company seal",
-      "description": "Signature area of PDFs",
       "hint": "Square PNG, transparent background",
       "removeEffect": "PDFs will be printed without a seal.",
       "removeTitle": "Remove the company seal?"
     },
     "icon": {
       "title": "App icon",
-      "description": "Home screen and browser tab",
       "hint": "Square PNG, 512 × 512 or larger",
       "removeEffect": "Your logo will be used as the icon.",
       "removeTitle": "Remove the app icon?"
@@ -145,8 +142,8 @@
     "uploadFailed": "Couldn't upload the image. Please try again.",
     "cancel": "Cancel",
     "warnings": {
-      "notSquare": "Not square: it will be padded.",
-      "small": "Quite small: it may look blurry."
+      "notSquare": "Not square, so it will be padded.",
+      "small": "Quite small, so it may look blurry."
     }
   },
   "quotes": {

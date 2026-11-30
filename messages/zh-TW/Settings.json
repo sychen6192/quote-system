@@ -91,21 +91,18 @@
     },
     "logo": {
       "title": "公司標誌",
-      "description": "報價單與 PDF 最上方",
       "hint": "PNG 或 JPEG，1 MB 以內",
       "removeEffect": "將改用預設標誌。",
       "removeTitle": "要移除公司標誌嗎？"
     },
     "stamp": {
       "title": "公司印章",
-      "description": "PDF 簽章處",
       "hint": "透明背景的正方形 PNG",
       "removeEffect": "PDF 將不再印出公司印章。",
       "removeTitle": "要移除公司印章嗎？"
     },
     "icon": {
       "title": "App 圖示",
-      "description": "主畫面與瀏覽器分頁",
       "hint": "正方形 PNG，512 × 512 以上",
       "removeEffect": "將改用公司標誌作為圖示。",
       "removeTitle": "要移除 App 圖示嗎？"

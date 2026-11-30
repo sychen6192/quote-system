@@ -18,11 +18,7 @@ import {
   ArrowUp,
   Copy,
   MoreHorizontal,
-  Package,
-  Plus,
-  Text,
   Trash2,
-  X,
 } from "lucide-react";
 import { searchProducts } from "@/actions/search";
 import { Button } from "@/components/ui/button";
@@ -180,7 +176,6 @@ export function ItemsSection() {
 
       <div className="mt-4 @[40rem]:mt-3">
         <Button type="button" variant="outline" onClick={add} className="h-11 md:h-9">
-          <Plus aria-hidden="true" />
           {t("items.add")}
         </Button>
       </div>
@@ -298,7 +293,6 @@ function ItemRow({
                 onSessionError={onSessionExpired}
                 cancelOn={submitting}
                 aria-required="true"
-                placeholder={t("placeholders.productName")}
                 className={fieldClass}
                 popupClassName="sm:right-auto sm:w-[max(100%,24rem)]"
                 labels={{
@@ -317,11 +311,8 @@ function ItemRow({
                 renderOption={(option, query) => (
                   <>
                     <span className="flex items-baseline justify-between gap-3">
-                      <span className="flex min-w-0 items-center gap-2 font-medium">
-                        <Package aria-hidden="true" className="size-3.5 shrink-0 self-center text-muted-foreground" />
-                        <span className="truncate">
-                          <Highlight text={option.productName} query={query} />
-                        </span>
+                      <span className="min-w-0 truncate font-medium">
+                        <Highlight text={option.productName} query={query} />
                       </span>
                       <span className="money shrink-0 text-xs text-muted-foreground">
                         {money.format(option.unitPrice)}
@@ -360,9 +351,8 @@ function ItemRow({
                       set("description", "");
                       setShowDescription(false);
                     }}
-                    className="relative -my-1 inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground after:absolute after:-inset-x-1 after:-inset-y-2.5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="relative -my-1 inline-flex items-center rounded-md px-1.5 py-1 text-xs text-muted-foreground after:absolute after:-inset-x-1 after:-inset-y-2.5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <X aria-hidden="true" className="size-3.5" />
                     {t("items.removeDescription")}
                   </button>
                 </div>
@@ -390,7 +380,6 @@ function ItemRow({
             }}
             className="-ml-2 h-11 px-2 text-primary hover:text-primary md:h-8"
           >
-            <Text aria-hidden="true" />
             {t("items.addDescription")}
             {suffix}
           </Button>

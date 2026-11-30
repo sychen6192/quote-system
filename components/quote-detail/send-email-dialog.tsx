@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Download, Loader2, MailWarning, Send } from "lucide-react";
+import { Loader2, MailWarning } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { sendQuoteEmail, type SendEmailResult } from "@/actions/send-email";
@@ -343,13 +343,12 @@ export function SendEmailDialog({
             {disabled ? (
               <Button asChild className="h-11 md:h-9">
                 <DownloadLink href={downloadHref} onClick={() => onOpenChange(false)}>
-                  <Download aria-hidden="true" />
                   {tActions("downloadPdf")}
                 </DownloadLink>
               </Button>
             ) : (
               <Button type="submit" disabled={pending} className="h-11 min-w-36 md:h-9">
-                {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Send aria-hidden="true" />}
+                {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
                 {pending ? t("sending") : t("submit")}
               </Button>
             )}

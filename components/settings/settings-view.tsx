@@ -13,18 +13,7 @@ import {
 import { useRouter } from "next/navigation";
 import { BEFORE_NAVIGATE_EVENT, type BeforeNavigateDetail } from "@/lib/navigation-events";
 import { useTranslations } from "next-intl";
-import {
-  Building2,
-  Globe2,
-  Info,
-  Landmark,
-  Loader2,
-  Mail,
-  Palette,
-  ReceiptText,
-  TriangleAlert,
-  type LucideIcon,
-} from "lucide-react";
+import { Loader2, TriangleAlert } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -54,16 +43,6 @@ import { PaymentSection } from "./payment-section";
 import { EmailSection } from "./email-section";
 import { RegionalSection } from "./regional-section";
 import { AboutSection } from "./about-section";
-
-export const TAB_ICONS: Record<SettingsTab, LucideIcon> = {
-  company: Building2,
-  branding: Palette,
-  quotes: ReceiptText,
-  payment: Landmark,
-  email: Mail,
-  regional: Globe2,
-  about: Info,
-};
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -366,7 +345,6 @@ export function SettingsView({ data }: { data: SettingsPageData }) {
             className="no-scrollbar relative flex scroll-px-4 gap-1 overflow-x-auto px-4 py-0.5 [mask-image:linear-gradient(to_right,transparent,#000_var(--strip-fade-start),#000_calc(100%-var(--strip-fade-end)),transparent)] md:scroll-px-6 md:px-6 lg:flex-col lg:overflow-visible lg:p-0 lg:[mask-image:none]"
           >
             {SETTINGS_TABS.map((tab) => {
-              const Icon = TAB_ICONS[tab];
               const current = tab === active;
               const dirty = dirtyTabs.has(tab);
               return (
@@ -378,19 +356,12 @@ export function SettingsView({ data }: { data: SettingsPageData }) {
                     onClick={(event) => onNavClick(event, tab)}
                     className={cn(
                       // Inset ring: the scrolling strip would clip an outside one.
-                      "group flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:h-10 lg:gap-2.5 lg:rounded-lg lg:px-3",
+                      "flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:h-10 lg:gap-2.5 lg:rounded-lg lg:px-3",
                       current
                         ? "bg-card text-foreground shadow-card ring-1 ring-border"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground"
                     )}
                   >
-                    <Icon
-                      aria-hidden="true"
-                      className={cn(
-                        "size-4 shrink-0 transition-colors",
-                        current ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
-                      )}
-                    />
                     <span className="lg:flex-1">{t(`tabs.${tab}`)}</span>
                     {dirty ? (
                       <span className="flex items-center">

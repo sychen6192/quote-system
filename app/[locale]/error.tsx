@@ -2,10 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, ArrowLeft, RotateCw } from "lucide-react";
 import { Link } from "@/navigation";
 import { Button } from "@/components/ui/button";
-import { IconIllustration } from "@/components/app-shell/empty-state";
 
 export default function ErrorPage({
   error,
@@ -33,7 +31,6 @@ export default function ErrorPage({
       aria-labelledby="error-title"
       className="mx-auto flex min-h-[70dvh] max-w-md flex-col items-center justify-center gap-5 px-4 py-16 text-center"
     >
-      <IconIllustration icon={AlertTriangle} tone="destructive" />
       <div className="space-y-2">
         <h1
           id="error-title"
@@ -54,14 +51,10 @@ export default function ErrorPage({
       </div>
       <div className="mt-1 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
         <Button type="button" onClick={() => tryAgain()} className="h-11 rounded-lg sm:h-10">
-          <RotateCw aria-hidden="true" />
           {t("error.retry")}
         </Button>
         <Button asChild variant="outline" className="h-11 rounded-lg bg-card sm:h-10">
-          <Link href="/">
-            <ArrowLeft aria-hidden="true" />
-            {t("backToDashboard")}
-          </Link>
+          <Link href="/">{t("backToDashboard")}</Link>
         </Button>
       </div>
     </section>

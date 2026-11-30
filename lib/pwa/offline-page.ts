@@ -15,14 +15,12 @@ export type OfflinePageText = {
   checking: string;
   stillOffline: string;
   autoReload: string;
-  whileOffline: string;
   tipDrafts: string;
   tipConnection: string;
   serverTitle: string;
   serverDescription: string;
   serverStill: string;
   serverAutoRetry: string;
-  serverWhile: string;
 };
 
 /** How often the "server unreachable" variant probes /api/health. */
@@ -61,16 +59,8 @@ export function safeCssColor(value: string, fallback: string): string {
 
 // Lucide (https://lucide.dev, ISC License) paths.
 const ICONS = {
-  wifiOff:
-    '<path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/>',
   refresh:
     '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
-  draft:
-    '<path d="m18.226 5.226-2.52-2.52A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.351"/><path d="M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/><path d="M8 18h1"/>',
-  serverOff:
-    '<path d="M7 2h13a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-5"/><path d="M10 10 2.5 2.5C2 2 2 2.5 2 5v3a2 2 0 0 0 2 2h6z"/><path d="M22 17v-1a2 2 0 0 0-2-2h-1"/><path d="M4 14a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h16.5l1-.5.5.5-8-8H4z"/><path d="M6 18h.01"/><path d="m2 2 20 20"/>',
-  cloudOff:
-    '<path d="m2 2 20 20"/><path d="M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193"/><path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07"/>',
 } as const;
 
 function svg(name: keyof typeof ICONS, className = "icon"): string {
@@ -97,7 +87,7 @@ export function renderOfflinePage(input: OfflinePageInput): string {
     fg: safeCssColor(input.primary.dark.foreground, "#090e1a"),
   };
 
-  const darkVars = `--bg:hsl(222 47% 4%);--card:hsl(221 39% 13%);--fg:hsl(210 40% 96%);--muted:hsl(215 20% 68%);--border:hsl(217 33% 21%);--tile:hsl(217 33% 19%);--warn:hsl(38 92% 56%);--warn-bg:hsl(38 92% 56% / .14);--primary:${dark.bg};--primary-fg:${dark.fg};--shadow:0 1px 2px hsl(0 0% 0% / .4),0 16px 40px -16px hsl(0 0% 0% / .6);color-scheme:dark;`;
+  const darkVars = `--bg:hsl(222 47% 4%);--card:hsl(221 39% 13%);--fg:hsl(210 40% 96%);--muted:hsl(215 20% 68%);--border:hsl(217 33% 21%);--warn:hsl(38 92% 56%);--primary:${dark.bg};--primary-fg:${dark.fg};--shadow:0 1px 2px hsl(0 0% 0% / .4),0 16px 40px -16px hsl(0 0% 0% / .6);color-scheme:dark;`;
 
   const titles = Object.fromEntries(
     LOCALES.map((locale) => {
@@ -133,7 +123,7 @@ export function renderOfflinePage(input: OfflinePageInput): string {
 <title>${escapeHtml(titles[DEFAULT_LOCALE].offline)}</title>
 <script>${headScript}</script>
 <style>
-:root{--bg:hsl(220 14% 94%);--card:#fff;--fg:hsl(222 47% 11%);--muted:hsl(220 9% 40%);--border:hsl(220 13% 89%);--tile:hsl(220 14% 96%);--warn:hsl(25 90% 35%);--warn-bg:hsl(25 90% 35% / .1);--primary:${light.bg};--primary-fg:${light.fg};--shadow:0 1px 2px hsl(222 47% 11% / .05),0 16px 40px -16px hsl(222 47% 11% / .18);color-scheme:light}
+:root{--bg:hsl(220 14% 94%);--card:#fff;--fg:hsl(222 47% 11%);--muted:hsl(220 9% 40%);--border:hsl(220 13% 89%);--warn:hsl(25 90% 35%);--primary:${light.bg};--primary-fg:${light.fg};--shadow:0 1px 2px hsl(222 47% 11% / .05),0 16px 40px -16px hsl(222 47% 11% / .18);color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not(.light){${darkVars}}}
 :root.dark{${darkVars}}
 ${localeHide},html[data-net="server"] .v-offline,html:not([data-net="server"]) .v-server{display:none}
@@ -145,9 +135,6 @@ main{width:100%;max-width:420px;background:var(--card);border:1px solid var(--bo
 .brand{display:flex;align-items:center;justify-content:center;gap:10px;min-height:32px;margin:0 0 28px;font-size:14px;font-weight:600;color:var(--muted)}
 .brand-icon{width:32px;height:32px;flex:none;border-radius:8px;box-shadow:0 0 0 1px var(--border),0 1px 2px hsl(222 47% 11% / .06)}
 .brand-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
-.badge{width:64px;height:64px;margin:0 auto 18px;border-radius:999px;display:flex;align-items:center;justify-content:center;background:var(--warn-bg);color:var(--warn)}
-.badge>span{display:contents}
-.badge .icon{width:30px;height:30px}
 h1{margin:0 0 8px;font-size:22px;line-height:1.3;font-weight:650;letter-spacing:-.01em;text-wrap:balance}
 .lead{margin:0 auto 24px;max-width:34em;color:var(--muted);text-wrap:balance}
 button{appearance:none;width:100%;min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;background:var(--primary);color:var(--primary-fg);font:inherit;font-weight:600;cursor:pointer;transition:filter .15s,transform .15s}
@@ -162,32 +149,24 @@ button[data-busy] .idle,button:not([data-busy]) .busy{display:none}
 .status{margin:12px 0 0;font-size:14px;font-weight:500;color:var(--warn);text-wrap:balance}
 .status[hidden]{display:none}
 .hint{margin:14px 0 0;font-size:13px;color:var(--muted);text-wrap:balance}
-.dot{display:inline-block;width:8px;height:8px;margin:0 8px 1px 0;vertical-align:middle;border-radius:999px;background:var(--warn);animation:pulse 2s ease-in-out infinite}
-@keyframes pulse{50%{opacity:.35}}
 section{margin:24px 0 0;padding:20px 0 0;border-top:1px solid var(--border);text-align:left}
-h2{margin:0 0 12px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}
-li{display:flex;gap:12px;align-items:flex-start;font-size:14px}
-.tile{width:32px;height:32px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--tile);color:var(--muted)}
-.tile .icon{width:16px;height:16px}
-.tip{margin:0;padding-top:5px;text-wrap:pretty}
+ul{margin:0;padding:0 0 0 20px;display:grid;gap:8px;font-size:14px;color:var(--muted)}
+li{text-wrap:pretty}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <main>
 <div class="brand">${icon}<span class="brand-name">${both((locale) => input.names[locale])}</span></div>
-<div class="badge">${v(svg("wifiOff"), svg("serverOff"))}</div>
 <h1>${tv("title", "serverTitle")}</h1>
 <p class="lead">${tv("description", "serverDescription")}</p>
 <button id="retry" type="button">${svg("refresh")}<span class="idle">${t("retry")}</span><span class="busy">${t("checking")}</span></button>
 <p id="status" class="status" role="status" aria-live="polite" hidden>${tv("stillOffline", "serverStill")}</p>
-<p class="hint"><span class="dot" aria-hidden="true"></span>${tv("autoReload", "serverAutoRetry")}</p>
+<p class="hint">${tv("autoReload", "serverAutoRetry")}</p>
 <section>
-<h2>${tv("whileOffline", "serverWhile")}</h2>
 <ul>
-<li><span class="tile">${svg("draft")}</span><p class="tip">${t("tipDrafts")}</p></li>
-<li><span class="tile">${svg("cloudOff")}</span><p class="tip">${t("tipConnection")}</p></li>
+<li>${t("tipDrafts")}</li>
+<li>${t("tipConnection")}</li>
 </ul>
 </section>
 </main>

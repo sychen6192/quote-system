@@ -4,7 +4,7 @@ import { useId, useMemo, type CSSProperties } from "react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { useFormContext, useWatch } from "react-hook-form";
-import { Check, Palette, Pipette, Plus } from "lucide-react";
+import { Check, Pipette, Plus } from "lucide-react";
 import { settingsSectionSchemas } from "@/lib/settings/schema";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,7 +60,7 @@ export function BrandingSection() {
 
   return (
     <section aria-labelledby={headingId} className="space-y-5">
-      <SectionHeading id={headingId} icon={Palette} title={t("title")} />
+      <SectionHeading id={headingId} title={t("title")} />
 
       <SettingsCard title={t("imagesTitle")}>
         <div className="grid gap-x-6 gap-y-8 md:grid-cols-2 xl:grid-cols-3">
@@ -220,11 +220,10 @@ function ColorPreview() {
 
   return (
     <div className="space-y-3 rounded-xl border bg-background p-4" style={vars}>
-      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t("label")}</p>
+      <p className="text-xs font-medium text-muted-foreground">{t("label")}</p>
       <div aria-hidden="true" className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" tabIndex={-1} className="pointer-events-none">
-            <Plus />
             {t("button")}
           </Button>
           <Badge variant="outline" className="border-primary/30 bg-accent text-accent-foreground">

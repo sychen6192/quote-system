@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Plus, SearchX, Users } from "lucide-react";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -79,10 +78,7 @@ export default async function CustomersPage({
           // The empty state brings its own big "create" button.
           noCustomersAtAll ? null : (
             <Button asChild className="hidden h-9 rounded-lg shadow-card sm:inline-flex">
-              <Link href="/quotes/new">
-                <Plus aria-hidden="true" />
-                {t("newQuote")}
-              </Link>
+              <Link href="/quotes/new">{t("newQuote")}</Link>
             </Button>
           )
         }
@@ -90,15 +86,11 @@ export default async function CustomersPage({
 
       {noCustomersAtAll ? (
         <EmptyState
-          icon={Users}
           title={t("empty.title")}
           description={t("empty.description")}
           action={
             <Button asChild size="lg" className="h-11 rounded-lg">
-              <Link href="/quotes/new">
-                <Plus aria-hidden="true" />
-                {t("empty.cta")}
-              </Link>
+              <Link href="/quotes/new">{t("empty.cta")}</Link>
             </Button>
           }
         />
@@ -113,8 +105,6 @@ export default async function CustomersPage({
           <ListResults className="space-y-4">
             {rows.length === 0 ? (
               <EmptyState
-                icon={SearchX}
-                tone="muted"
                 title={t("noResults.title")}
                 description={t("noResults.description", { query: q })}
                 action={

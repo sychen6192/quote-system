@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useFormContext } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Building2, Loader2, Search } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { lookupVatNumber } from "@/actions/lookup-vat";
 import { searchCustomers } from "@/actions/search";
 import { useAppConfig } from "@/components/providers/app-config-provider";
@@ -144,7 +144,6 @@ export function CustomerSection() {
                 onSessionError={onSessionExpired}
                 cancelOn={submitting}
                 aria-required="true"
-                placeholder={t("placeholders.companyName")}
                 className={fieldClass}
                 labels={{
                   searching: t("combobox.searching"),
@@ -161,14 +160,11 @@ export function CustomerSection() {
                 }}
                 renderOption={(option, query) => (
                   <>
-                    <span className="flex items-center gap-2 font-medium">
-                      <Building2 aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="truncate">
-                        <Highlight text={option.companyName} query={query} />
-                      </span>
+                    <span className="truncate font-medium">
+                      <Highlight text={option.companyName} query={query} />
                     </span>
                     {(option.vatNumber || option.contactPerson || option.email) && (
-                      <span className="truncate pl-[1.375rem] text-xs text-muted-foreground">
+                      <span className="truncate text-xs text-muted-foreground">
                         {[option.vatNumber, option.contactPerson, option.email]
                           .filter(Boolean)
                           .join(" · ")}
@@ -289,11 +285,7 @@ export function CustomerSection() {
                   aria-label={t("vatLookup.label")}
                   className="h-11 shrink-0 md:h-9"
                 >
-                  {lookingUp ? (
-                    <Loader2 aria-hidden="true" className="animate-spin" />
-                  ) : (
-                    <Search aria-hidden="true" />
-                  )}
+                  {lookingUp ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
                   <span aria-hidden="true">{t("vatLookup.button")}</span>
                 </Button>
               )}

@@ -1,6 +1,5 @@
 {
   "title": "Dashboard",
-  "subtitle": "Your quotes at a glance · {date}",
   "newQuote": "New quote",
   "kpi": {
     "label": "Key figures",

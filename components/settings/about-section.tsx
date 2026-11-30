@@ -2,7 +2,7 @@
 
 import { useId, useSyncExternalStore, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { CircleCheck, Download, Info, Lock, LockOpen, ShieldAlert, Smartphone } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import { InstallAppButton } from "@/components/pwa/install-app-button";
 import { useInstallPlatform, useInstallPrompt, useStandalone } from "@/components/pwa/use-pwa";
 import { installUi } from "@/lib/pwa/platform";
@@ -50,7 +50,7 @@ export function AboutSection() {
 
   return (
     <section aria-labelledby={headingId} className="space-y-5">
-      <SectionHeading id={headingId} icon={Info} title={t("title")} />
+      <SectionHeading id={headingId} title={t("title")} />
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <SettingsCard title={t("appTitle")}>
@@ -67,12 +67,7 @@ export function AboutSection() {
               </span>
             </Row>
             <Row label={t("signIn")}>
-              <span className={cn("inline-flex items-center gap-1.5", data.authEnabled ? "text-success" : "text-warning")}>
-                {data.authEnabled ? (
-                  <Lock aria-hidden="true" className="size-3.5" />
-                ) : (
-                  <LockOpen aria-hidden="true" className="size-3.5" />
-                )}
+              <span className={data.authEnabled ? "text-success" : "text-warning"}>
                 {data.authEnabled ? t("on") : t("off")}
               </span>
             </Row>
@@ -91,22 +86,13 @@ export function AboutSection() {
 
         <SettingsCard title={t("installTitle")}>
           {install === "installed" ? (
-            <p className="flex items-center gap-2 text-sm font-medium text-success">
-              <CircleCheck aria-hidden="true" className="size-4" />
-              {t("installed")}
-            </p>
+            <p className="text-sm font-medium text-success">{t("installed")}</p>
           ) : (
             <div className="space-y-3">
               {installOffer === "hidden" ? (
                 <ul className="space-y-1.5 text-sm text-muted-foreground">
-                  <li className="flex gap-2">
-                    <Smartphone aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                    <span>{t("installIos")}</span>
-                  </li>
-                  <li className="flex gap-2">
-                    <Download aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                    <span>{t("installOther")}</span>
-                  </li>
+                  <li>{t("installIos")}</li>
+                  <li>{t("installOther")}</li>
                 </ul>
               ) : (
                 <InstallAppButton variant="menu" />
@@ -124,7 +110,6 @@ export function AboutSection() {
         <SettingsCard title={t("dataTitle")}>
           <Button asChild variant="outline" className="h-11 md:h-9">
             <DownloadLink href={`/api/export/quotes?lang=${encodeURIComponent(locale)}`}>
-              <Download aria-hidden="true" />
               {t("export")}
             </DownloadLink>
           </Button>

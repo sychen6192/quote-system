@@ -3,7 +3,6 @@
 import { useId, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { useWatch, type Control } from "react-hook-form";
-import { Landmark } from "lucide-react";
 import { settingsSectionSchemas } from "@/lib/settings/schema";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -58,7 +57,7 @@ export function PaymentSection() {
 
   return (
     <section aria-labelledby={headingId} className="space-y-5">
-      <SectionHeading id={headingId} icon={Landmark} title={t("title")} />
+      <SectionHeading id={headingId} title={t("title")} />
       <SectionFormProvider api={api}>
         <Form {...form}>
           <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">

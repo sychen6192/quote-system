@@ -4,7 +4,7 @@ import { useId, useRef, useState, type DragEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ImageOff, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
+import { Loader2, Trash2, Upload } from "lucide-react";
 import { deleteBrandingAsset, uploadBrandingAsset } from "@/actions/settings";
 import type { ActionResult } from "@/actions/types";
 import { BRANDING_MIME_TYPES, MAX_BRANDING_BYTES } from "@/lib/settings/branding";
@@ -183,10 +183,7 @@ export function ImageUploader({
   return (
     <div className={cn("flex min-w-0 flex-col gap-3", className)}>
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h4 className="text-sm font-semibold">{label}</h4>
-          <p className="mt-0.5 text-xs text-muted-foreground">{t(`${kind}.description`)}</p>
-        </div>
+        <h4 className="min-w-0 text-sm font-semibold">{label}</h4>
         <span
           className={cn(
             "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
@@ -259,10 +256,7 @@ export function ImageUploader({
               ) : null}
             </>
           ) : (
-            <span className="flex flex-col items-center gap-2 px-4 text-center text-sm text-muted-foreground">
-              <span className="flex size-10 items-center justify-center rounded-full bg-background shadow-card ring-1 ring-border">
-                <ImagePlus aria-hidden="true" className="size-5 text-primary" />
-              </span>
+            <span className="flex flex-col items-center gap-1 px-4 text-center text-sm text-muted-foreground">
               <span className="font-medium text-foreground">{t("dropHere")}</span>
               <span className="text-xs">{t("orClick")}</span>
             </span>
@@ -270,9 +264,8 @@ export function ImageUploader({
           {hasImage && !busy ? (
             <span
               aria-hidden="true"
-              className="absolute inset-x-0 bottom-0 flex translate-y-full items-center justify-center gap-1.5 bg-foreground/75 py-1.5 text-xs font-medium text-background opacity-0 transition-all group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
+              className="absolute inset-x-0 bottom-0 flex translate-y-full items-center justify-center bg-foreground/75 py-1.5 text-xs font-medium text-background opacity-0 transition-[transform,opacity] duration-150 ease-out group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
             >
-              <Upload className="size-3.5" />
               {t("replace")}
             </span>
           ) : null}
@@ -344,10 +337,7 @@ export function ImageUploader({
       <AlertDialog open={confirmRemove} onOpenChange={(open) => status !== "removing" && setConfirmRemove(open)}>
         <AlertDialogContent className="rounded-xl sm:max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <ImageOff aria-hidden="true" className="size-5 text-destructive" />
-              {t(`${kind}.removeTitle`)}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{t(`${kind}.removeTitle`)}</AlertDialogTitle>
             <AlertDialogDescription>{t(`${kind}.removeEffect`)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2 sm:space-x-0">

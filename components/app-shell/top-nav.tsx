@@ -11,7 +11,6 @@ import { LogoutButton } from "@/components/auth/logout-button";
 import { cn } from "@/lib/utils";
 import { brandDisplayName } from "./brand-name";
 import { NAV_ITEMS, isNavActive } from "./nav-config";
-import { NAV_ICONS } from "./nav-icons";
 
 /**
  * Sticky top bar. md+: brand, section links and the preference controls.
@@ -49,7 +48,6 @@ export function TopNav() {
           <ul className="flex items-center gap-1">
             {NAV_ITEMS.map((item) => {
               const active = isNavActive(item.href, pathname);
-              const Icon = NAV_ICONS[item.key];
               return (
                 <li key={item.key}>
                   <Link
@@ -62,7 +60,6 @@ export function TopNav() {
                         : "text-muted-foreground hover:bg-muted hover:text-foreground"
                     )}
                   >
-                    <Icon aria-hidden="true" className="hidden size-4 lg:block" />
                     {t(item.key)}
                   </Link>
                 </li>

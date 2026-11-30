@@ -70,15 +70,12 @@
     "terms": "Terms & conditions"
   },
   "placeholders": {
-    "companyName": "Pick or type a company name",
     "contactPerson": "e.g. Jane Chen",
     "email": "name@company.com",
     "phone": "e.g. +886 2 2345 6789",
     "vatNumber": "8 digits",
     "address": "Street, city, postcode",
     "title": "e.g. 2027 website maintenance",
-    "salesperson": "Your name",
-    "productName": "Pick or type an item",
     "description": "Specs, scope…",
     "unit": "pc",
     "paymentMethod": "e.g. Net 30",
@@ -169,7 +166,6 @@
   },
   "preview": {
     "title": "Preview",
-    "live": "Live preview",
     "clickToEdit": "Click any part of the quote to edit it",
     "zoom": "Zoom",
     "fit": "Fit",

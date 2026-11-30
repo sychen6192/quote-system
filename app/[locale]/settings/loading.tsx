@@ -21,13 +21,7 @@ export default function SettingsLoading() {
             ))}
           </div>
           <div className="max-w-4xl space-y-5 pt-5 lg:pt-0">
-            <div className="flex items-start gap-3">
-              <Skeleton className="hidden size-10 rounded-xl sm:block" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-6 w-40" />
-                <Skeleton className="h-4 w-72 max-w-full" />
-              </div>
-            </div>
+            <Skeleton className="hidden h-7 w-40 sm:block" />
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
               <div className="rounded-xl border bg-card p-4 shadow-card md:p-6">
                 <Skeleton className="h-5 w-36" />

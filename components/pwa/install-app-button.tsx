@@ -238,7 +238,7 @@ function MenuVariant({ ui }: { ui: Exclude<InstallUi, "hidden"> }) {
         <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-primary">
           {/* Phones: the chevron alone, so the title and description keep the width. */}
           <span className="hidden sm:inline">{t("showSteps")}</span>
-          <ChevronRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
+          <ChevronRight aria-hidden="true" className="size-4 sm:hidden" />
         </span>
       )}
     </button>

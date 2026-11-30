@@ -55,13 +55,11 @@
     "checking": "正在檢查連線…",
     "stillOffline": "仍然沒有網路連線，請稍後再試。",
     "autoReload": "恢復連線後，此頁面會自動重新載入。",
-    "whileOffline": "離線期間",
     "tipDrafts": "編輯中的報價單已存成草稿。",
     "tipConnection": "儲存、寄信與下載 PDF 需要網路。",
     "serverTitle": "無法連線到伺服器",
     "serverDescription": "伺服器沒有回應，可能正在更新。",
     "serverStill": "伺服器仍未回應，請稍後再試。",
-    "serverAutoRetry": "恢復後會自動重新載入。",
-    "serverWhile": "等待期間"
+    "serverAutoRetry": "恢復後會自動重新載入。"
   }
 }

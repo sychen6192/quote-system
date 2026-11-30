@@ -23,7 +23,6 @@ export default function CustomersLoading() {
           {Array.from({ length: 7 }, (_, i) => (
             <div key={i} className="flex items-center gap-6 border-b px-5 py-4 last:border-0">
               <div className="flex flex-1 items-center gap-3">
-                <Skeleton className="size-10 rounded-xl" />
                 <div className="flex-1 space-y-2">
                   <Skeleton className="h-4 w-1/2" />
                   <Skeleton className="h-3 w-1/4" />
@@ -44,7 +43,6 @@ export default function CustomersLoading() {
           {Array.from({ length: 4 }, (_, i) => (
             <div key={i} className="rounded-xl border bg-card p-4 shadow-card">
               <div className="flex items-center gap-3">
-                <Skeleton className="size-10 rounded-xl" />
                 <div className="flex-1 space-y-2">
                   <Skeleton className="h-5 w-3/4" />
                   <Skeleton className="h-3 w-1/3" />

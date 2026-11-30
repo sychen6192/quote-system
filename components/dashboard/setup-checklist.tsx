@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Check, ChevronRight, Circle, Rocket, X } from "lucide-react";
+import { Check, ChevronRight, Circle, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/navigation";
 import { cn } from "@/lib/utils";
@@ -101,17 +101,9 @@ export function SetupChecklist({ done: serverDone, className }: { done: SetupDon
       className={cn("relative overflow-hidden rounded-xl border bg-card shadow-card", className)}
     >
       <div className="flex items-start gap-3 px-5 pb-3 pt-4">
-        <span
-          aria-hidden="true"
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
-        >
-          <Rocket className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 id="setup-checklist-title" className="text-base font-semibold tracking-tight">
-            {t("title")}
-          </h2>
-        </div>
+        <h2 id="setup-checklist-title" className="min-w-0 flex-1 text-base font-semibold tracking-tight">
+          {t("title")}
+        </h2>
         <button
           type="button"
           onClick={dismiss}

@@ -3,7 +3,7 @@
 import { useId, useMemo, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useFormContext, useWatch } from "react-hook-form";
-import { AlertCircle, ReceiptText, Sparkles } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { currencyFractionDigits } from "@/lib/money";
 import { amountInWords } from "@/components/quote-document/format";
 import { settingsSectionSchemas } from "@/lib/settings/schema";
@@ -106,7 +106,7 @@ export function QuotesSection() {
 
   return (
     <section aria-labelledby={headingId} className="space-y-5">
-      <SectionHeading id={headingId} icon={ReceiptText} title={t("title")} />
+      <SectionHeading id={headingId} title={t("title")} />
       <SectionFormProvider api={api}>
         <Form {...form}>
           <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">
@@ -282,13 +282,10 @@ function NumberPatternField({ today }: { today: string }) {
               )}
             >
               {preview.ok ? (
-                <>
-                  <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <p className="min-w-0 text-sm">
-                    <span className="text-muted-foreground">{t("example")}</span>{" "}
-                    <span className="break-all font-mono font-semibold text-foreground">{preview.example}</span>
-                  </p>
-                </>
+                <p className="min-w-0 text-sm">
+                  <span className="text-muted-foreground">{t("example")}</span>{" "}
+                  <span className="break-all font-mono font-semibold text-foreground">{preview.example}</span>
+                </p>
               ) : (
                 <>
                   <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
