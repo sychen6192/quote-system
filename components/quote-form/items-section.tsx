@@ -62,12 +62,16 @@ type RowActions = {
 // Three shapes from the container width (not the viewport): a stacked card on
 // a phone, a compact card when there is room for unit/qty/price side by side,
 // and a single table-like row (with the description underneath) when wide.
+// The row starts with tight number columns, so the name keeps about 14rem
+// beside the preview on a 1280px screen, and loosens from 50rem.
 const ROW_GRID = cn(
   "grid grid-cols-2 gap-x-3 gap-y-3",
   "[grid-template-areas:'num_menu'_'name_name'_'desc_desc'_'unit_qty'_'price_price'_'tax_amount']",
   "@lg:grid-cols-4 @lg:[grid-template-areas:'num_num_num_menu'_'name_name_name_name'_'desc_desc_desc_desc'_'unit_qty_price_price'_'tax_tax_amount_amount']",
-  "@[40rem]:grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_5rem_7.5rem_7rem_2.25rem] @[40rem]:gap-x-2 @[40rem]:gap-y-1",
-  "@[40rem]:[grid-template-areas:'num_name_unit_qty_price_amount_menu'_'._desc_desc_desc_desc_tax_.']"
+  "@[40rem]:grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_4.25rem_7rem_5.5rem_2.25rem] @[40rem]:gap-x-2 @[40rem]:gap-y-1",
+  "@[40rem]:[grid-template-areas:'num_name_unit_qty_price_amount_menu'_'._desc_desc_desc_tax_tax_.']",
+  "@[50rem]:grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_5rem_7.5rem_7rem_2.25rem]",
+  "@[50rem]:[grid-template-areas:'num_name_unit_qty_price_amount_menu'_'._desc_desc_desc_desc_tax_.']"
 );
 
 export function ItemsSection() {
