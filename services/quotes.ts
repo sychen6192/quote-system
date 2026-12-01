@@ -71,6 +71,8 @@ export type QuotesResponse = {
   data: QuoteListItem[];
   metadata: { total: number; page: number; pageSize: number; totalPages: number };
   statusCounts: StatusCounts;
+  /** Sum of the quotes' totals (cents) per status, counted like statusCounts. */
+  statusAmounts: StatusCounts;
 };
 
 const firstString = firstParam;
@@ -211,9 +213,15 @@ async function selectQuotes(
   return rows.map((row) => toListItem(row, today));
 }
 
-async function countByStatus(search: SQL | undefined, today: string): Promise<StatusCounts> {
+/** How many quotes each status has, and what they add up to, in one query. */
+async function countByStatus(
+  search: SQL | undefined,
+  today: string
+): Promise<{ counts: StatusCounts; amounts: StatusCounts }> {
   const count = (status: DisplayStatus) =>
     sql<number>`count(*) filter (where ${quoteStatusCondition(status, today)})`.mapWith(Number);
+  const amount = (status: DisplayStatus) =>
+    sql<number>`coalesce(sum(${quotations.totalAmount}) filter (where ${quoteStatusCondition(status, today)}), 0)`.mapWith(Number);
   const [row] = await db
     .select({
       all: sql<number>`count(*)`.mapWith(Number),
@@ -222,28 +230,36 @@ async function countByStatus(search: SQL | undefined, today: string): Promise<St
       accepted: count("accepted"),
       rejected: count("rejected"),
       expired: count("expired"),
+      allAmount: sql<number>`coalesce(sum(${quotations.totalAmount}), 0)`.mapWith(Number),
+      draftAmount: amount("draft"),
+      sentAmount: amount("sent"),
+      acceptedAmount: amount("accepted"),
+      rejectedAmount: amount("rejected"),
+      expiredAmount: amount("expired"),
     })
     .from(quotations)
     .leftJoin(customers, eq(quotations.customerId, customers.id))
     .where(search);
   const counts = { all: 0 } as StatusCounts;
+  const amounts = { all: 0 } as StatusCounts;
   for (const key of ["all", ...DISPLAY_STATUS_VALUES] as const) {
     counts[key] = Number(row?.[key] ?? 0);
+    amounts[key] = Number(row?.[`${key}Amount`] ?? 0);
   }
-  return counts;
+  return { counts, amounts };
 }
 
 /**
  * The quotes list (spec §1): search, display-status filter (incl. derived
- * "expired"), sort and pagination. statusCounts honour the search but not
- * the status filter, so the status chips can show their counts.
+ * "expired"), sort and pagination. statusCounts and statusAmounts honour the
+ * search but not the status filter, so the status chips can show their counts.
  */
 export async function getQuotesList(params: QuoteListParams = {}): Promise<QuotesResponse> {
   const filters = normalizeQuoteListParams(params);
   const today = await resolveToday(params.today);
   const search = and(quoteSearchCondition(filters.q), quoteCustomerCondition(filters.customer));
 
-  const statusCounts = await countByStatus(search, today);
+  const { counts: statusCounts, amounts: statusAmounts } = await countByStatus(search, today);
   const total = filters.status ? statusCounts[filters.status] : statusCounts.all;
   const { page, totalPages, offset } = paginate(filters.page, total, filters.pageSize);
 
@@ -262,6 +278,7 @@ export async function getQuotesList(params: QuoteListParams = {}): Promise<Quote
     data,
     metadata: { total, page, pageSize: filters.pageSize, totalPages },
     statusCounts,
+    statusAmounts,
   };
 }
 

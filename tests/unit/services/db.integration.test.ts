@@ -330,6 +330,15 @@ describeDb("quotes against Postgres", () => {
     it("filters by display status and counts every status", async () => {
       const all = await getQuotesList({ today: TODAY });
       expect(all.statusCounts).toEqual({ all: 5, draft: 1, sent: 1, accepted: 1, rejected: 1, expired: 1 });
+      // Totals include 5% tax in whole dollars (50 + 2.5 is 53); "all" is their sum.
+      expect(all.statusAmounts).toEqual({
+        all: 154400,
+        draft: 10500,
+        sent: 31500,
+        accepted: 105000,
+        rejected: 2100,
+        expired: 5300,
+      });
       expect(all.metadata).toEqual({ total: 5, page: 1, pageSize: 20, totalPages: 1 });
 
       const expired = await getQuotesList({ status: "expired", today: TODAY });
