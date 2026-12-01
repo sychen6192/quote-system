@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import {
@@ -16,11 +17,25 @@ import type { QuoteFormValues } from "@/lib/schemas/quote";
 import { cn } from "@/lib/utils";
 import { useEditor } from "./editor-context";
 import { RequiredMark, PresetChip, fieldClass } from "./field-bits";
-import { VALIDITY_PRESET_DAYS } from "./form-model";
+import { VALIDITY_PRESET_DAYS, isSettledDate, shiftValidUntil } from "./form-model";
 
 export function DetailsSection() {
   const t = useTranslations("QuoteForm");
   const form = useFormContext<QuoteFormValues>();
+  // The last complete quote date: while a year is being typed the field holds
+  // partial dates, and the validity period is measured from this one.
+  const settledIssuedDate = useRef<string | null>(null);
+
+  // Moving the quote date moves valid-until with it (a 30-day quote stays one).
+  const changeIssuedDate = (previous: unknown, next: string) => {
+    if (isSettledDate(previous)) settledIssuedDate.current = previous;
+    if (!isSettledDate(next)) return;
+    const validUntil = shiftValidUntil(settledIssuedDate.current, next, form.getValues("validUntil"));
+    settledIssuedDate.current = next;
+    if (validUntil) {
+      form.setValue("validUntil", validUntil, { shouldDirty: true, shouldValidate: true });
+    }
+  };
 
   return (
     <div className="grid gap-x-4 gap-y-5 md:grid-cols-2">
@@ -80,6 +95,11 @@ export function DetailsSection() {
               <Input
                 {...field}
                 value={field.value ?? ""}
+                onChange={(event) => {
+                  const previous = field.value;
+                  field.onChange(event);
+                  changeIssuedDate(previous, event.target.value);
+                }}
                 type="date"
                 aria-required="true"
                 className={cn(fieldClass, "tabular-nums")}

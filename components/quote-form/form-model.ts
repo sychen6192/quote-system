@@ -1,7 +1,7 @@
 // Pure, client-safe helpers behind the quote editor: section bookkeeping,
 // lenient number parsing, live totals and error-path mapping. No React, so
 // they are unit-tested directly and also importable from server pages.
-import { isIsoDate } from "@/lib/dates";
+import { addDaysIso, daysUntil, isIsoDate } from "@/lib/dates";
 import {
   calculateQuoteFinancials,
   toBasisPoints,
@@ -289,6 +289,33 @@ export function trailingBlankItemIndexes(
 }
 
 export const VALIDITY_PRESET_DAYS = [7, 14, 30, 60] as const;
+
+/** Ten years: beyond that the two dates are not a validity period. */
+const MAX_VALIDITY_DAYS = 3660;
+
+/** A complete calendar date; a year still being typed ("0002-…", "0202-…") is not. */
+export function isSettledDate(value: unknown): value is string {
+  return isIsoDate(value) && value >= "1900-01-01";
+}
+
+/**
+ * The valid-until date after the quote date moves from `previousIssued` to
+ * `nextIssued`: the same number of days later as before, so a 30-day quote
+ * stays a 30-day quote. Null when there is nothing sensible to carry over.
+ */
+export function shiftValidUntil(
+  previousIssued: unknown,
+  nextIssued: unknown,
+  validUntil: unknown
+): string | null {
+  if (!isSettledDate(previousIssued) || !isSettledDate(nextIssued) || !isSettledDate(validUntil)) {
+    return null;
+  }
+  if (previousIssued === nextIssued) return null;
+  const days = daysUntil(validUntil, previousIssued);
+  if (days < 0 || days > MAX_VALIDITY_DAYS) return null;
+  return addDaysIso(nextIssued, days);
+}
 
 const ITEM_PATH = /^items\.(\d+)\.([A-Za-z]+)$/;
 

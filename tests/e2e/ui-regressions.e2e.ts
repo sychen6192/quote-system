@@ -117,6 +117,25 @@ test.describe("quote editor", () => {
     }
   });
 
+  test("moving the quote date moves valid-until by the same number of days", async ({ page }) => {
+    await page.goto("/en/quotes/new");
+    const issued = page.locator('[name="issuedDate"]');
+    const validUntil = page.locator('[name="validUntil"]');
+    // The default 30 days follow the quote date. A change typed before the
+    // page has hydrated is not picked up, so the first one is retried.
+    await expect(async () => {
+      await issued.fill("2026-03-11");
+      await issued.fill("2026-03-10");
+      await expect(validUntil).toHaveValue("2026-04-09", { timeout: 500 });
+    }).toPass();
+    await validUntil.fill("2026-03-24");
+    await issued.fill("2026-03-15");
+    await expect(validUntil).toHaveValue("2026-03-29");
+    // Changing valid-until itself leaves the quote date alone.
+    await validUntil.fill("2026-04-30");
+    await expect(issued).toHaveValue("2026-03-15");
+  });
+
   test("Save drops a blank row added with Enter", async ({ page }) => {
     await page.goto("/en/quotes/new");
     await fillQuote(page, `E2E blank row ${Date.now()}`, "Free installation", "0");
