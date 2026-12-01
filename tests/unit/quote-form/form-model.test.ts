@@ -13,6 +13,7 @@ import {
   quoteDraftPrefix,
   sectionForPath,
   sectionStates,
+  shiftValidUntil,
   toNumberOrNaN,
   trailingBlankItemIndexes,
   SEEDED_DRAFT_PREFIX,
@@ -340,5 +341,30 @@ describe("moneyBreakParts", () => {
   ])("%p", (input, parts) => {
     expect(moneyBreakParts(input)).toEqual(parts);
     expect(moneyBreakParts(input).join("")).toBe(input);
+  });
+});
+
+describe("shiftValidUntil", () => {
+  it("keeps the validity period when the quote date moves", () => {
+    expect(shiftValidUntil("2026-10-09", "2026-10-12", "2026-11-08")).toBe("2026-11-11");
+    expect(shiftValidUntil("2026-10-09", "2026-10-01", "2026-11-08")).toBe("2026-10-31");
+    // Across a month end and a leap day.
+    expect(shiftValidUntil("2028-01-31", "2028-02-15", "2028-02-14")).toBe("2028-02-29");
+    // Valid until the quote date itself: zero days stay zero days.
+    expect(shiftValidUntil("2026-10-09", "2026-10-20", "2026-10-09")).toBe("2026-10-20");
+  });
+
+  it("leaves valid-until alone when there is no period to carry over", () => {
+    expect(shiftValidUntil("2026-10-09", "2026-10-09", "2026-11-08")).toBeNull();
+    expect(shiftValidUntil("", "2026-10-12", "2026-11-08")).toBeNull();
+    expect(shiftValidUntil("2026-10-09", "2026-10-12", "")).toBeNull();
+    // Valid-until before the quote date, or absurdly far away.
+    expect(shiftValidUntil("2026-10-09", "2026-10-12", "2026-10-01")).toBeNull();
+    expect(shiftValidUntil("2026-10-09", "2026-10-12", "2099-01-01")).toBeNull();
+  });
+
+  it("ignores the partial years a date field passes through while typing", () => {
+    expect(shiftValidUntil("2026-10-09", "0202-10-09", "2026-11-08")).toBeNull();
+    expect(shiftValidUntil("0202-10-09", "2027-10-09", "2026-11-08")).toBeNull();
   });
 });

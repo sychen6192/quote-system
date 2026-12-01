@@ -16,6 +16,7 @@ import { QuotesTable } from "@/components/quotes/quotes-table";
 import { QuoteCards } from "@/components/quotes/quote-cards";
 import { toQuoteRowView } from "@/components/quotes/quote-row";
 import { todayInTimeZone } from "@/lib/dates";
+import { formatMoney } from "@/lib/money";
 import { getQuotesList, normalizeQuoteListParams } from "@/services/quotes";
 import { getSettings } from "@/services/settings";
 
@@ -54,7 +55,7 @@ export default async function QuotesListPage({
     page: firstParam(sp.page),
   };
   const filters = normalizeQuoteListParams(raw);
-  const { data, metadata, statusCounts } = await getQuotesList({ ...raw, today });
+  const { data, metadata, statusCounts, statusAmounts } = await getQuotesList({ ...raw, today });
 
   const rows = data.map((row) => toQuoteRowView(row, { today, money: settings.money, locale }));
   // Only filters that took effect; unknown values were ignored by the service.
@@ -73,7 +74,14 @@ export default async function QuotesListPage({
       <PageHeader
         title={t("title")}
         description={
-          filtered ? t("results", { count: metadata.total }) : t("count", { count: metadata.total })
+          // A filtered list also says what it adds up to (all quotes together
+          // mix won, lost and open ones: that sum means nothing).
+          filtered
+            ? t("results", {
+                count: metadata.total,
+                total: formatMoney(statusAmounts[filters.status ?? "all"], settings.money),
+              })
+            : t("count", { count: metadata.total })
         }
         actions={
           <>

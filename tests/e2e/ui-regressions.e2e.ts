@@ -117,6 +117,51 @@ test.describe("quote editor", () => {
     }
   });
 
+  test("moving the quote date moves valid-until by the same number of days", async ({ page }) => {
+    await page.goto("/en/quotes/new");
+    const issued = page.locator('[name="issuedDate"]');
+    const validUntil = page.locator('[name="validUntil"]');
+    // The default 30 days follow the quote date. A change typed before the
+    // page has hydrated is not picked up, so the first one is retried.
+    await expect(async () => {
+      await issued.fill("2026-03-11");
+      await issued.fill("2026-03-10");
+      await expect(validUntil).toHaveValue("2026-04-09", { timeout: 500 });
+    }).toPass();
+    await validUntil.fill("2026-03-24");
+    await issued.fill("2026-03-15");
+    await expect(validUntil).toHaveValue("2026-03-29");
+    // Changing valid-until itself leaves the quote date alone.
+    await validUntil.fill("2026-04-30");
+    await expect(issued).toHaveValue("2026-03-15");
+  });
+
+  test("on a phone, filled-in lines fold to a summary and open on a tap", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "lines are cards on narrow screens only");
+    const id = await createQuote(page, `E2E fold ${Date.now()}`);
+    await page.goto(`/en/quotes/${id}/edit`);
+    const summary = page.getByRole("button", { name: "Edit item 1: Widget" });
+    const name = page.locator('[name="items.0.productName"]');
+    await expect(summary).toBeVisible();
+    await expect(name).toBeHidden();
+    // A tap before the page has hydrated does nothing: retry it.
+    await expect(async () => {
+      await summary.click({ timeout: 1_000 });
+      await expect(name).toBeVisible({ timeout: 500 });
+    }).toPass();
+    await expect(page.getByRole("button", { name: "Item 1", exact: true })).toBeFocused();
+
+    // A new line gets the screen: the filled-in one folds again, with its figures.
+    await page.locator('[name="items.0.quantity"]').fill("3");
+    await page.getByRole("button", { name: "Add item" }).click();
+    await expect(summary).toContainText("3 × $100");
+    await expect(summary).toContainText("$300");
+    await expect(page.locator('[name="items.1.productName"]')).toBeFocused();
+    // Saving drops the blank line and keeps what the folded one holds.
+    await page.keyboard.press("Control+s");
+    await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
+  });
+
   test("Save drops a blank row added with Enter", async ({ page }) => {
     await page.goto("/en/quotes/new");
     await fillQuote(page, `E2E blank row ${Date.now()}`, "Free installation", "0");

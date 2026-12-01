@@ -15,8 +15,10 @@
     "actions": "Actions"
   },
   "vat": "Tax ID {vat}",
-  "acceptedTotal": "Accepted",
-  "lastQuote": "Last quote",
+  "quoteCount": "{count, plural, one {# quote} other {# quotes}}",
+  "acceptedShort": "{amount} accepted",
+  "lastQuoteOn": "Last quote {date}",
+  "viewQuotesOf": "View quotes for {name}",
   "noContact": "No contact details",
   "newQuote": "New quote",
   "newQuoteFor": "New quote for {name}",

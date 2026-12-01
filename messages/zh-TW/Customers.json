@@ -15,8 +15,10 @@
     "actions": "操作"
   },
   "vat": "統編 {vat}",
-  "acceptedTotal": "成交金額",
-  "lastQuote": "最近報價",
+  "quoteCount": "{count} 張報價單",
+  "acceptedShort": "成交 {amount}",
+  "lastQuoteOn": "最近報價 {date}",
+  "viewQuotesOf": "查看 {name} 的報價單",
   "noContact": "未提供聯絡資訊",
   "newQuote": "新增報價單",
   "newQuoteFor": "為 {name} 新增報價單",

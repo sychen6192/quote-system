@@ -1,14 +1,15 @@
-jest.mock("@/db", () => ({ db: { select: jest.fn() } }));
+jest.mock("@/db", () => ({ db: { select: jest.fn(), execute: jest.fn() } }));
 jest.mock("@/services/settings", () => ({ getSettings: jest.fn() }));
 
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { getDashboardMetrics } from "@/services/dashboard";
+import { getAcceptedByMonth, getDashboardMetrics } from "@/services/dashboard";
 import { getSettings } from "@/services/settings";
 
 const dialect = new PgDialect();
 const mockSelect = db.select as jest.Mock;
+const mockExecute = db.execute as jest.Mock;
 
 let fields: Record<string, SQL> = {};
 
@@ -43,5 +44,38 @@ describe("getDashboardMetrics", () => {
     const params = paramsOf("acceptedThisMonthCount");
     expect(params).toEqual(expect.arrayContaining(["UTC", "2026-10-01"]));
     expect(params).not.toContain("bogus");
+  });
+});
+
+describe("getAcceptedByMonth", () => {
+  beforeEach(() => {
+    mockExecute.mockReset();
+    mockExecute.mockResolvedValue([
+      { month: "2026-10", value: "56280000", count: "2" },
+      { month: "2026-08", value: "28980000", count: "1" },
+    ]);
+  });
+
+  it("returns every month of the range, oldest first, with zeros where nothing was accepted", async () => {
+    const months = await getAcceptedByMonth({ today: "2026-10-09", timeZone: "Asia/Taipei", months: 4 });
+    expect(months).toEqual([
+      { month: "2026-07", value: 0, count: 0 },
+      { month: "2026-08", value: 28980000, count: 1 },
+      { month: "2026-09", value: 0, count: 0 },
+      { month: "2026-10", value: 56280000, count: 2 },
+    ]);
+  });
+
+  it("asks for the range from the first day of its first month to today, in the business timezone", async () => {
+    await getAcceptedByMonth({ today: "2026-01-15", timeZone: "Asia/Taipei" });
+    const { sql, params } = dialect.sqlToQuery(mockExecute.mock.calls[0][0]);
+    expect(params).toEqual(expect.arrayContaining(["Asia/Taipei", "2025-02-01", "2026-01-15"]));
+    expect(sql).toContain("= 'accepted'");
+  });
+
+  it("clamps the number of months and ignores an invalid timezone", async () => {
+    expect(await getAcceptedByMonth({ today: "2026-10-09", timeZone: "Mars/Base", months: 500 })).toHaveLength(36);
+    expect(dialect.sqlToQuery(mockExecute.mock.calls[0][0]).params).toContain("UTC");
+    expect(await getAcceptedByMonth({ today: "2026-10-09", timeZone: "UTC", months: 0 })).toHaveLength(12);
   });
 });

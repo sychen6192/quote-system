@@ -127,6 +127,7 @@
   "items": {
     "item": "第 {n} 項",
     "labelSuffix": "（第 {n} 項）",
+    "open": "編輯第 {n} 項：{name}",
     "add": "新增項目",
     "addDescription": "新增說明",
     "removeDescription": "移除",

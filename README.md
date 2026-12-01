@@ -5,7 +5,7 @@
 [繁體中文說明 → README.zh-TW.md](README.zh-TW.md)
 
 <p align="center">
-  <img src="docs/images/dashboard.png" alt="Dashboard with open pipeline, acceptance rate, quotes expiring soon and recent quotes" width="860">
+  <img src="docs/images/dashboard.png" alt="Dashboard: accepted this month over a 12-month trend, open pipeline, acceptance rate, quotes expiring soon and recent quotes" width="860">
 </p>
 
 ## Features
@@ -13,12 +13,12 @@
 - **Quotes that look professional.** Live A4 preview while you type (click any part to edit it), line items with descriptions, units and decimal quantities, taxable and tax-exempt lines, discount as amount or percentage, other fees, amount in words (新台幣壹萬貳仟元整).
 - **PDF in two languages.** Server-rendered A4 PDF with embedded Noto Sans TC, so Chinese prints correctly everywhere. Download, print, or share it from your phone.
 - **Email it.** Send the quote with its PDF attached through [Resend](https://resend.com), with editable recipient, CC and message.
-- **Know where you stand.** Dashboard with open pipeline, accepted this month, acceptance rate and drafts; quotes expiring in the next 7 days; status lifecycle (draft, sent, accepted, rejected, expired) with an activity log; change the status from the quote list, and mark a quote sent in one tap after downloading or sharing its PDF.
-- **Fast entry.** Pick a recent customer or item from a list (or search all of them) to fill in their details, last payment terms and prices; the salesperson is remembered per device; duplicate a quote, payment-term and validity presets, draft autosave with restore, Ctrl/⌘+S to save. Optional Taiwan 統一編號 lookup.
-- **Customer directory** with quote counts, accepted totals and one-tap "new quote for this customer".
+- **Know where you stand.** The dashboard leads with what was accepted this month over a 12-month trend, with open pipeline, acceptance rate, drafts and expired quotes beside it and the quotes expiring in the next 7 days; status lifecycle (draft, sent, accepted, rejected, expired) with an activity log. A sent quote's main button marks it accepted, the quote list changes any status, and a quote is marked sent in one tap after downloading or sharing its PDF.
+- **Fast entry.** Pick a recent customer or item from a list (or search all of them) to fill in their details, last payment terms and prices; the salesperson is remembered per device; duplicate a quote, payment-term and validity presets (valid-until follows when the quote date moves), draft autosave with restore, Ctrl/⌘+S to save. Optional Taiwan 統一編號 lookup.
+- **Customer directory** with quote counts, accepted totals and one-tap "new quote for this customer"; a customer opens their quotes, with what they add up to.
 - **Set up in the app.** Company details, logo, company stamp, app icon, brand colour, quote numbering (`QT-{YYYY}{MM}{DD}-{SEQ:3}`, ROC years supported), default tax, terms, bank details, email sender, currency and time zone, all on the Settings page.
 - **Installable app (PWA).** Add it to your phone's home screen or your computer's dock; it opens in its own window and shows a friendly offline page when the network is gone.
-- **Built for phones and desktops.** Bottom tab bar and sticky action bars on phones, keyboard shortcuts on desktop, light and dark themes, English and Traditional Chinese.
+- **Built for phones and desktops.** Bottom tab bar and sticky action bars on phones, where the lines of a quote fold to one row each; keyboard shortcuts on desktop; light and dark themes; English and Traditional Chinese.
 - **Safe to run yourself.** Optional password sign-in, automatic database migrations, CSV export, scheduled backups, a multi-arch Docker image (amd64 and arm64) that runs as a non-root user.
 
 <p align="center">

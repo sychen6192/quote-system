@@ -17,17 +17,24 @@ export default function DashboardLoading() {
           </div>
           <Skeleton className="hidden h-9 w-32 rounded-lg sm:block" />
         </div>
-        <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="rounded-xl border bg-card p-4 shadow-card md:p-5">
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="mt-3 h-7 w-3/4" />
-              <Skeleton className="mt-2 h-3 w-1/2" />
-            </div>
-          ))}
-        </div>
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-          <div className="order-2 overflow-hidden rounded-xl border bg-card shadow-card lg:order-1">
+          <div className="overflow-hidden rounded-xl border bg-card shadow-card lg:col-start-1">
+            <div className="p-5 md:p-6">
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="mt-3 h-11 w-56 max-w-full" />
+              <Skeleton className="mt-3 h-4 w-40" />
+              <Skeleton className="mt-7 h-40 w-full" />
+            </div>
+            <div className="grid grid-cols-2 gap-px border-t bg-border md:grid-cols-4">
+              {Array.from({ length: 4 }, (_, i) => (
+                <div key={i} className="bg-card px-5 py-4">
+                  <Skeleton className="h-4 w-16" />
+                  <Skeleton className="mt-2 h-6 w-20" />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="order-3 overflow-hidden rounded-xl border bg-card shadow-card lg:col-start-1">
             <div className="flex items-center justify-between px-5 pb-3 pt-4">
               <Skeleton className="h-5 w-32" />
               <Skeleton className="h-5 w-16" />
@@ -44,7 +51,7 @@ export default function DashboardLoading() {
               </div>
             ))}
           </div>
-          <div className="order-1 overflow-hidden rounded-xl border bg-card shadow-card lg:order-2">
+          <div className="order-2 overflow-hidden rounded-xl border bg-card shadow-card lg:col-start-2 lg:row-span-2 lg:row-start-1">
             <div className="space-y-2 px-5 pb-3 pt-4">
               <Skeleton className="h-5 w-36" />
               <Skeleton className="h-4 w-52 max-w-full" />

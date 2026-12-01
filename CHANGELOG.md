@@ -11,15 +11,24 @@ All notable changes to this project are documented here. The format follows [Kee
 - **The salesperson is remembered.** Without a default salesperson in Settings, a new quote starts with the salesperson of the last quote saved on that device (phone, computer). A default set in Settings still comes first.
 - **Mark a quote as sent in one tap.** After a draft's PDF is downloaded or shared, a message offers "Mark as sent", so the dashboard's open pipeline and acceptance rate count it. Emailing from the app already marked it sent.
 - **Change the status from the quotes list.** The ⋯ menu of each quote lists the four statuses, with Undo.
+- **Accepted per month on the dashboard.** Columns for the last 12 months, this month in the brand colour. Pointing at, tapping or focusing a column (arrow keys move along) shows that month's total and how many quotes it was.
+- **"Mark as accepted" on a sent quote.** While a quote is with the customer, that is its main button (one click, with Undo); Download PDF stays beside it. On phones it takes the place of Send, which moves into the ⋯ sheet.
+- **A filtered quotes list says what it adds up to**, for example "3 matching quotes, $942,480 in total" for the sent ones or for one customer.
+- **Valid-until follows the quote date.** Moving the quote date moves valid-until by the same number of days, so a 30-day quote stays a 30-day quote.
 
 ### Changed
 
+- **The dashboard leads with one figure.** What was accepted this month comes first, with last month's total beside it; open pipeline, acceptance rate, drafts and expired quotes share one strip under the chart instead of four equal cards. Expired quotes have their own figure, and each figure still opens the quotes it counts.
+- **The customers list is denser.** A row is two lines (the contact's name over phone and email) and "New quote" is a text button, so twice as many customers fit on a screen; phone cards are a third shorter. A row or card opens that customer's quotes.
+- **On a phone, the lines of a quote fold.** A line with a name shows as one row (name, quantity × price, amount); a tap opens it, and the ⋯ menu still moves, duplicates or removes a folded line. Adding a line folds the others. Lines with an error stay open.
 - **Less text on screen.** Descriptions under headings, field hints that repeat the label or placeholder, and server setup notes (`.env`, API keys, the sign-in password, backups) are gone from Settings, the quote form, the dashboard and the sign-in page; that is what the README is for. Messages that remain are shorter. On phones, Settings no longer repeats the selected tab's name as a heading.
 - The phone tab bar is less see-through, so its labels stay readable over whatever scrolls under it.
 - **Less decoration.** Icons that only repeated the text next to them are gone: in tinted tiles beside headings, KPI labels, empty states, list options, contact lines and most buttons, plus the customer initials. Also gone: the "Welcome" and "404" labels over headings, the brand-coloured wash behind the sign-in card, the pulsing dot and icon tiles on the offline page, and the arrows after "View all" and on the KPI cards. Icons that are the control itself, mark a state, or sit in an action bar or menu stay. The sign-in page now reads "Sign in to (company)".
 
 ### Fixed
 
+- Table headings no longer wrap: in Chinese a heading next to a wide column broke after every character ("報價單" took three lines in Customers).
+- In the quote editor on a 1280px screen with the preview open, the item name field was about ten characters wide. It is wider now, and the number columns are narrower.
 - Clicking a button in a message (Undo, Reload…) no longer takes focus, which could make a menu opened right afterwards close by itself once the messages went away.
 
 ## [1.0.2] - 2026-10-11

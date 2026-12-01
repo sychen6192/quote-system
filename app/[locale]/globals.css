@@ -48,6 +48,8 @@
     --chart-3: 27 96% 61%;
     --chart-4: 160 84% 39%;
     --chart-5: 340 82% 62%;
+    /* Bars that are context for the highlighted one: 3.2:1 on the card. */
+    --chart-context: 220 9% 58%;
   }
 
   .dark {
@@ -89,6 +91,8 @@
     --chart-3: 27 96% 61%;
     --chart-4: 160 84% 45%;
     --chart-5: 340 82% 66%;
+    /* 3.3:1 on the card, and far enough from the lighter dark-mode brand blue. */
+    --chart-context: 217 8% 46%;
   }
 }
 

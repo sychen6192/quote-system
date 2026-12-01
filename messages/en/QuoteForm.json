@@ -127,6 +127,7 @@
   "items": {
     "item": "Item {n}",
     "labelSuffix": " (item {n})",
+    "open": "Edit item {n}: {name}",
     "add": "Add item",
     "addDescription": "Add description",
     "removeDescription": "Remove",

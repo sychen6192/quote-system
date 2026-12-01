@@ -86,32 +86,3 @@ export function CustomerActionsMenu({
     </DropdownMenu>
   );
 }
-
-/** Small copy-to-clipboard icon button next to an email / phone number. */
-export function CopyButton({
-  value,
-  label,
-  copiedMessage,
-  className,
-}: {
-  value: string;
-  label: string;
-  copiedMessage: string;
-  className?: string;
-}) {
-  const tCommon = useTranslations("Common");
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={() => void copyWithToast(value, copiedMessage, tCommon("copyFailed"))}
-      className={cn(
-        "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        className
-      )}
-    >
-      <Copy aria-hidden="true" className="size-3.5" />
-    </button>
-  );
-}
