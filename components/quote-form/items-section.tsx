@@ -1,9 +1,18 @@
 // Adapted from Invoify (https://github.com/al1abb/invoify), MIT License, Copyright (c) 2023 Ali Abbasov.
 // (SingleItem: one card per line on a phone, a grid row when the container is
 // wide; up/down reorder as the keyboard alternative to drag.)
+// A filled-in card folds to one summary line, after Invoicerr's phone editor.
 "use client";
 
-import { useCallback, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 import {
   useFieldArray,
   useFormContext,
@@ -16,6 +25,8 @@ import { toast } from "sonner";
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
+  ChevronUp,
   Copy,
   MoreHorizontal,
   Trash2,
@@ -64,10 +75,11 @@ type RowActions = {
 // and a single table-like row (with the description underneath) when wide.
 // The row starts with tight number columns, so the name keeps about 14rem
 // beside the preview on a 1280px screen, and loosens from 50rem.
+// As a card, the number and the ⋯ menu sit in the card's header row instead.
 const ROW_GRID = cn(
   "grid grid-cols-2 gap-x-3 gap-y-3",
-  "[grid-template-areas:'num_menu'_'name_name'_'desc_desc'_'unit_qty'_'price_price'_'tax_amount']",
-  "@lg:grid-cols-4 @lg:[grid-template-areas:'num_num_num_menu'_'name_name_name_name'_'desc_desc_desc_desc'_'unit_qty_price_price'_'tax_tax_amount_amount']",
+  "[grid-template-areas:'name_name'_'desc_desc'_'unit_qty'_'price_price'_'tax_amount']",
+  "@lg:grid-cols-4 @lg:[grid-template-areas:'name_name_name_name'_'desc_desc_desc_desc'_'unit_qty_price_price'_'tax_tax_amount_amount']",
   "@[40rem]:grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_4.25rem_7rem_5.5rem_2.25rem] @[40rem]:gap-x-2 @[40rem]:gap-y-1",
   "@[40rem]:[grid-template-areas:'num_name_unit_qty_price_amount_menu'_'._desc_desc_desc_tax_tax_.']",
   "@[50rem]:grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_5rem_7.5rem_7rem_2.25rem]",
@@ -87,6 +99,18 @@ export function ItemsSection() {
     .map((unit) => unit.trim())
     .filter(Boolean);
   const count = fields.length;
+  const { reveal } = useEditor();
+  // As cards, lines with a name fold to a summary; these are the ones open.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const setOpen = useCallback((id: string, open: boolean) => {
+    setOpened((current) => {
+      if (current.has(id) === open) return current;
+      const next = new Set(current);
+      if (open) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
 
   // Save drops untouched rows at the end (Enter in the last price adds one),
   // so they don't block saving with "required" on fields nobody filled in.
@@ -95,15 +119,22 @@ export function ItemsSection() {
     if (blank.length) remove(blank);
   });
 
+  // A frame later the list has re-rendered (a row added, moved or removed);
+  // the row is unfolded first, since a folded card hides its fields.
   const focusName = useCallback(
     (index: number) =>
-      requestAnimationFrame(() =>
-        form.setFocus(`items.${index}.productName`, { shouldSelect: true })
-      ),
-    [form]
+      requestAnimationFrame(() => {
+        reveal.emit(`items.${index}.productName`);
+        requestAnimationFrame(() =>
+          form.setFocus(`items.${index}.productName`, { shouldSelect: true })
+        );
+      }),
+    [form, reveal]
   );
 
   const add = () => {
+    // The new line gets the screen: the filled-in ones fold.
+    setOpened(new Set());
     // react-hook-form >= 7.81 re-validates the list after append while it has
     // a list-wide error (totalTooLarge, a server error), which would flag the
     // new blank row "required" at once and hide that error. Save shows it
@@ -172,6 +203,8 @@ export function ItemsSection() {
             count={count}
             unitsListId={unitsListId}
             actions={actions}
+            open={opened.has(field.id)}
+            onOpenChange={(open) => setOpen(field.id, open)}
           />
         ))}
       </ol>
@@ -199,16 +232,32 @@ function ItemsRootError() {
   );
 }
 
+/** Whether the line has a product name; re-renders only when that flips, not on every key. */
+function useHasName(index: number): boolean {
+  const form = useFormContext<QuoteFormValues>();
+  const read = () => String(form.getValues(`items.${index}.productName`) ?? "").trim() !== "";
+  return useSyncExternalStore(
+    (onChange) => form.subscribe({ formState: { values: true }, callback: onChange }),
+    read,
+    read
+  );
+}
+
 function ItemRow({
   index,
   count,
   unitsListId,
   actions,
+  open,
+  onOpenChange,
 }: {
   index: number;
   count: number;
   unitsListId: string;
   actions: RowActions;
+  /** The user opened this line (cards only; a blank line is always open). */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations("QuoteForm");
   const form = useFormContext<QuoteFormValues>();
@@ -219,11 +268,26 @@ function ItemRow({
   const [showDescription, setShowDescription] = useState(
     () => String(form.getValues(`items.${index}.description`) ?? "").trim() !== ""
   );
-  const keepMenuFocus = useRef(true);
+  // The card header's button: the fold toggle or, when folded, the summary.
+  const headRef = useRef<HTMLButtonElement>(null);
+  const hasName = useHasName(index);
+  const { errors } = useFormState<QuoteFormValues>({ name: `items.${index}` });
+  // As a card, a line with a name shows one summary row until it is opened.
+  // A line with an error stays open: its message must be visible.
+  const folded = hasName && !open && !errors.items?.[index];
+  // Hidden only as a card: from 40rem the line is a table row with all its fields.
+  const body = cn(ROW_GRID, folded && "hidden @[40rem]:grid");
 
   useRevealListener((path) => {
     if (path === `items.${index}.description`) setShowDescription(true);
+    if (path.startsWith(`items.${index}.`)) onOpenChange(true);
   });
+
+  // Folding swaps the header's button; focus follows to the new one.
+  const fold = (close: boolean) => {
+    onOpenChange(!close);
+    requestAnimationFrame(() => headRef.current?.focus({ preventScroll: true }));
+  };
 
   const set = <K extends keyof QuoteItemFormValues>(key: K, value: QuoteItemFormValues[K]) =>
     form.setValue(`items.${index}.${key}` as `items.${number}.${K}`, value as never, {
@@ -251,26 +315,44 @@ function ItemRow({
     actions.next(index);
   };
 
-  const menuAction = (run: () => void, moveFocus = false) => () => {
-    keepMenuFocus.current = !moveFocus;
-    run();
-  };
-
   return (
     <li
-      className={cn(
-        ROW_GRID,
-        "rounded-lg border bg-muted/30 p-3 dark:bg-background/40 @[40rem]:rounded-none @[40rem]:border-0 @[40rem]:bg-transparent @[40rem]:dark:bg-transparent @[40rem]:px-0 @[40rem]:py-3"
-      )}
+      // Typing in an open line keeps it open once it has a name.
+      onFocus={() => {
+        if (!folded) onOpenChange(true);
+      }}
+      className="rounded-lg border bg-muted/30 p-3 dark:bg-background/40 @[40rem]:rounded-none @[40rem]:border-0 @[40rem]:bg-transparent @[40rem]:dark:bg-transparent @[40rem]:px-0 @[40rem]:py-3"
     >
-      <div className="flex min-h-9 items-center gap-2 [grid-area:num] @[40rem]:min-h-9 @[40rem]:items-start @[40rem]:pt-2">
-        <span
-          aria-hidden="true"
-          className="flex size-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold tabular-nums text-primary @[40rem]:size-auto @[40rem]:bg-transparent @[40rem]:text-sm @[40rem]:font-medium @[40rem]:text-muted-foreground"
-        >
-          {n}
-        </span>
-        <span className="text-sm font-medium @[40rem]:sr-only">{t("items.item", { n })}</span>
+      {/* The card's header: the folded summary, or the number as a fold button. */}
+      <div className={cn("flex items-center gap-1 @[40rem]:hidden", !folded && "mb-3")}>
+        {folded ? (
+          <ItemSummary index={index} n={n} buttonRef={headRef} onOpen={() => fold(false)} />
+        ) : hasName ? (
+          <button
+            ref={headRef}
+            type="button"
+            aria-expanded="true"
+            onClick={() => fold(true)}
+            className={HEAD}
+          >
+            <ItemNumber n={n} />
+            <span className="text-sm font-medium">{t("items.item", { n })}</span>
+            <ChevronUp aria-hidden="true" className="size-4 text-muted-foreground" />
+          </button>
+        ) : (
+          // Nothing to fold to yet: a line without a name is just its fields.
+          <div className={HEAD}>
+            <ItemNumber n={n} />
+            <span className="text-sm font-medium">{t("items.item", { n })}</span>
+          </div>
+        )}
+        <RowMenu index={index} count={count} actions={actions} className="-my-1 -mr-1" />
+      </div>
+
+      <div className={body}>
+      <div className="hidden min-h-9 items-start pt-2 text-sm font-medium tabular-nums text-muted-foreground [grid-area:num] @[40rem]:flex">
+        <span aria-hidden="true">{n}</span>
+        <span className="sr-only">{t("items.item", { n })}</span>
       </div>
 
       <FormField
@@ -494,55 +576,147 @@ function ItemRow({
         <LineAmount index={index} />
       </div>
 
-      <div className="justify-self-end [grid-area:menu]">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t("items.menu", { n })}
-              className="size-11 text-muted-foreground md:size-9"
-            >
-              <MoreHorizontal aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            className="min-w-44"
-            onCloseAutoFocus={(event) => {
-              if (!keepMenuFocus.current) event.preventDefault();
-              keepMenuFocus.current = true;
-            }}
-          >
-            <DropdownMenuItem disabled={index === 0} onSelect={menuAction(() => actions.moveUp(index))}>
-              <ArrowUp aria-hidden="true" />
-              {t("items.moveUp")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={index === count - 1}
-              onSelect={menuAction(() => actions.moveDown(index))}
-            >
-              <ArrowDown aria-hidden="true" />
-              {t("items.moveDown")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={menuAction(() => actions.duplicate(index), true)}>
-              <Copy aria-hidden="true" />
-              {t("items.duplicate")}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              disabled={count <= 1}
-              onSelect={menuAction(() => actions.remove(index), true)}
-              className="text-destructive focus:bg-destructive/10 focus:text-destructive"
-            >
-              <Trash2 aria-hidden="true" />
-              {t("items.remove")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      <RowMenu
+        index={index}
+        count={count}
+        actions={actions}
+        className="hidden justify-self-end [grid-area:menu] @[40rem]:block"
+      />
       </div>
     </li>
+  );
+}
+
+// The card header's left part: at least a 44px touch row.
+const HEAD =
+  "-my-1 flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+function ItemNumber({ n }: { n: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold tabular-nums text-primary"
+    >
+      {n}
+    </span>
+  );
+}
+
+/** A folded card: the line's name, "2 pc × $68,000" and its amount; a tap opens it. */
+function ItemSummary({
+  index,
+  n,
+  buttonRef,
+  onOpen,
+}: {
+  index: number;
+  n: number;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  onOpen: () => void;
+}) {
+  const t = useTranslations("QuoteForm");
+  const money = useMoney();
+  const [name, quantity, unit, unitPrice] = useWatch<QuoteFormValues>({
+    name: [
+      `items.${index}.productName`,
+      `items.${index}.quantity`,
+      `items.${index}.unit`,
+      `items.${index}.unitPrice`,
+    ],
+  }) as [unknown, unknown, unknown, unknown];
+  const quantityText = [String(quantity ?? "").trim(), String(unit ?? "").trim()].filter(Boolean).join(" ");
+
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      aria-expanded="false"
+      aria-label={t("items.open", { n, name: String(name ?? "") })}
+      onClick={onOpen}
+      className={HEAD}
+    >
+      <ItemNumber n={n} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-foreground">{String(name ?? "")}</span>
+        <span className="block truncate text-xs tabular-nums text-muted-foreground">
+          {quantityText} × {money.format(toCents(lenientNumber(unitPrice)))}
+        </span>
+      </span>
+      <LineAmount index={index} />
+      <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+    </button>
+  );
+}
+
+/** ⋯ menu of a line: move, duplicate, remove. */
+function RowMenu({
+  index,
+  count,
+  actions,
+  className,
+}: {
+  index: number;
+  count: number;
+  actions: RowActions;
+  className?: string;
+}) {
+  const t = useTranslations("QuoteForm");
+  const keepMenuFocus = useRef(true);
+  // Duplicate and Remove move focus to a line themselves.
+  const menuAction = (run: () => void, moveFocus = false) => () => {
+    keepMenuFocus.current = !moveFocus;
+    run();
+  };
+
+  return (
+    <div className={className}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("items.menu", { n: index + 1 })}
+            className="size-11 text-muted-foreground md:size-9"
+          >
+            <MoreHorizontal aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="min-w-44"
+          onCloseAutoFocus={(event) => {
+            if (!keepMenuFocus.current) event.preventDefault();
+            keepMenuFocus.current = true;
+          }}
+        >
+          <DropdownMenuItem disabled={index === 0} onSelect={menuAction(() => actions.moveUp(index))}>
+            <ArrowUp aria-hidden="true" />
+            {t("items.moveUp")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={index === count - 1}
+            onSelect={menuAction(() => actions.moveDown(index))}
+          >
+            <ArrowDown aria-hidden="true" />
+            {t("items.moveDown")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={menuAction(() => actions.duplicate(index), true)}>
+            <Copy aria-hidden="true" />
+            {t("items.duplicate")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            disabled={count <= 1}
+            onSelect={menuAction(() => actions.remove(index), true)}
+            className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+          >
+            <Trash2 aria-hidden="true" />
+            {t("items.remove")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }
 
