@@ -274,7 +274,12 @@ test("a logo that is refused on its way: the page shows the one in use", async (
   );
   await page.goto("/en/settings#branding");
   const branding = page.locator('[data-settings-panel="branding"]');
-  await branding.locator('input[type="file"]').first().setInputFiles("branding-defaults/logo.png");
+  // A click before the page has hydrated does nothing: retry it.
+  await expect(async () => {
+    const chooser = page.waitForEvent("filechooser", { timeout: 1_000 });
+    await Promise.all([chooser, branding.getByRole("button", { name: /^(Upload|Replace) / }).first().click()]);
+    await (await chooser).setFiles("branding-defaults/logo.png");
+  }).toPass();
   await expect(toast(page, common.failed)).toBeVisible();
   await expect(branding.locator('img[src^="blob:"]')).toHaveCount(0);
 });
