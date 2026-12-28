@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { useDebouncedCallback } from "@/hooks/use-debounced-value"
 import { useMounted } from "@/hooks/use-mounted"
+import { toNumberOrNaN } from "@/lib/decimal-input"
 
 export const DRAFT_VERSION = 1
 
@@ -20,6 +21,8 @@ export type StoredDraft<T> = {
   sentAs?: string
   /** Typed into an older version of the record than the one it is stored for. */
   outdated?: true
+  /** The version of the record it was typed into. */
+  base?: T
 }
 
 export type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem"> &
@@ -62,11 +65,11 @@ export function writeDraft<T>(
   key: string,
   values: T,
   savedAt: number,
-  { sentAs, outdated }: Pick<StoredDraft<T>, "sentAs" | "outdated"> = {}
+  { sentAs, outdated, base }: Pick<StoredDraft<T>, "sentAs" | "outdated" | "base"> = {}
 ): boolean {
   if (!storage) return false
   try {
-    const draft: StoredDraft<T> = { version: DRAFT_VERSION, savedAt, values, sentAs, outdated }
+    const draft: StoredDraft<T> = { version: DRAFT_VERSION, savedAt, values, sentAs, outdated, base }
     storage.setItem(key, JSON.stringify(draft))
     return true
   } catch {
@@ -163,9 +166,11 @@ export type DraftWriter<T> = {
   clear(): void
 }
 
+/** `base`: what the form starts from, to be kept with what is typed into it. */
 export function createDraftWriter<T>(
   key: string,
-  getStorage: () => DraftStorage | null = getDraftStorage
+  getStorage: () => DraftStorage | null = getDraftStorage,
+  base?: T
 ): DraftWriter<T> {
   let owns = false
   let sentAs: string | undefined
@@ -173,7 +178,7 @@ export function createDraftWriter<T>(
   let sentValues: T | undefined
   const keyOf = (values: T) => (sentValues === undefined || !draftDiffers(values, sentValues) ? sentAs : undefined)
   const write = (values: T, savedAt: number) => {
-    const ok = writeDraft(getStorage(), key, values, savedAt, { sentAs: keyOf(values) })
+    const ok = writeDraft(getStorage(), key, values, savedAt, { sentAs: keyOf(values), base })
     if (ok) owns = true
     return ok
   }
@@ -206,6 +211,22 @@ const plain = (value: unknown) => {
   return value ?? ""
 }
 
+const SENT_AS = "sentAs"
+
+/**
+ * The browser keeps this with the page when it is loaded again, and not when
+ * the same page is opened anew.
+ */
+function rememberSentHere(sentAs: string): void {
+  try {
+    window.history.replaceState({ ...window.history.state, [SENT_AS]: sentAs }, "")
+  } catch {
+    // Then the page counts as opened anew.
+  }
+}
+
+const wasSentHere = (sentAs: string): boolean => window.history.state?.[SENT_AS] === sentAs
+
 /**
  * Whether two form snapshots say something else. Surrounding whitespace,
  * empty-vs-missing fields and how a number is typed ("1,250.50" for 1250.5)
@@ -220,8 +241,7 @@ export function draftDiffers(a: unknown, b: unknown): boolean {
   const [x, y] = [plain(a), plain(b)]
   // Fields hold text once they are typed into, and numbers as they were saved.
   if ((typeof a === "number" || typeof b === "number") && x !== "" && y !== "") {
-    const [m, n] = [x, y].map((value) => Number(String(value).replace(/,/g, "")))
-    return m !== n
+    return toNumberOrNaN(x) !== toNumberOrNaN(y)
   }
   return x !== y
 }
@@ -279,13 +299,15 @@ export type UseFormDraftOptions<T> = {
   pruneMaxAgeMs?: number
   /** Typed into an older version as well, and handed over in memory. Must be stable. */
   seed?: StoredDraft<T> | null
+  /** What to restore of a draft that was typed into an older version. Must be stable. */
+  ontoLatest?: (draft: StoredDraft<T>, latest: T) => T
 }
 
 export type UseFormDraftResult<T> = {
   statusStore: DraftStatusStore
   /** A draft found on mount that differs from the initial values, until restored or discarded. */
   restorable: StoredDraft<T> | null
-  /** Returns the draft's values (the caller resets the form with them). */
+  /** Returns the values to go on with (the caller resets the form with them). */
   restore(): T | null
   discard(): void
   /**
@@ -309,23 +331,31 @@ export function useFormDraft<T>({
   prunePrefix,
   pruneMaxAgeMs,
   seed = null,
+  ontoLatest,
 }: UseFormDraftOptions<T>): UseFormDraftResult<T> {
   const [statusStore] = useState(createDraftStatusStore)
   const pendingRef = useRef<{ values: T } | null>(null)
   const stoppedRef = useRef(false)
-  const writer = useMemo(() => createDraftWriter<T>(key), [key])
+  const [initial] = useState(() => initialValues)
+  const olderPrefix = pruneMaxAgeMs === undefined ? prunePrefix : undefined
+  const writer = useMemo(
+    () => createDraftWriter<T>(key, getDraftStorage, olderPrefix ? initial : undefined),
+    [key, olderPrefix, initial]
+  )
   const [decided, setDecided] = useState(false)
 
   // Read once after hydration, before any autosave can overwrite it; the
   // server render and the hydration pass both see "no draft".
   const mounted = useMounted()
-  const olderPrefix = pruneMaxAgeMs === undefined ? prunePrefix : undefined
   const found = useMemo(
     () => (mounted ? draftToOffer<T>(getDraftStorage(), key, { olderPrefix, seed }) : null),
     [mounted, key, olderPrefix, seed]
   )
-  const [initial] = useState(() => initialValues)
-  const differs = useMemo(() => found !== null && draftDiffers(found.values, initial), [found, initial])
+  const toRestore = useMemo(
+    () => (found?.outdated && ontoLatest ? ontoLatest(found, initial) : (found?.values ?? null)),
+    [found, initial, ontoLatest]
+  )
+  const differs = useMemo(() => toRestore !== null && draftDiffers(toRestore, initial), [toRestore, initial])
   const restorable = !decided && differs ? found : null
 
   const flush = useCallback(() => {
@@ -340,9 +370,10 @@ export function useFormDraft<T>({
   const schedule = useDebouncedCallback(flush, debounceMs)
 
   // Sent just as the form starts. If the page was loaded again, that is this
-  // record; if the same was started anew (a second copy of a quote), it is not.
+  // record; if the same was started anew (a second copy of a quote), it is not
+  // once something is changed.
   useEffect(() => {
-    if (found?.sentAs && !differs) writer.adopt(found, { untilChanged: true })
+    if (found?.sentAs && !differs) writer.adopt(found, { untilChanged: !wasSentHere(found.sentAs) })
   }, [found, differs, writer])
 
   // What was typed into an older version becomes this one's before that one's
@@ -383,8 +414,8 @@ export function useFormDraft<T>({
   const restore = useCallback((): T | null => {
     setDecided(true)
     if (found) writer.adopt(found)
-    return found ? found.values : null
-  }, [found, writer])
+    return toRestore
+  }, [found, toRestore, writer])
 
   const discard = useCallback(() => {
     setDecided(true)
@@ -404,7 +435,9 @@ export function useFormDraft<T>({
   const send = useCallback(
     (values: T) => {
       flush()
-      return writer.send(values, Date.now())
+      const sentAs = writer.send(values, Date.now())
+      rememberSentHere(sentAs)
+      return sentAs
     },
     [flush, writer]
   )

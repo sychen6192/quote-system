@@ -10,7 +10,6 @@ import { DownloadLink } from "@/components/app-shell/download-link";
 import { useSession } from "@/components/app-shell/session";
 import { useAppConfig } from "@/components/providers/app-config-provider";
 import { AdornedInput, fieldClass } from "@/components/quote-form/field-bits";
-import { toNumberOrNaN } from "@/components/quote-form/form-model";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field-error";
@@ -28,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { toNumberOrNaN } from "@/lib/decimal-input";
 import { formatPrice, quoteMoney, toBasisPoints, toCents } from "@/lib/money";
 import {
   PRODUCT_COLUMNS,

@@ -14,6 +14,8 @@
     "draftTitle": "要還原尚未儲存的草稿嗎？",
     "draftBody": "{when} 的修改尚未儲存。",
     "draftOutdated": "{when} 的修改尚未儲存。之後這張報價單有更新，還原後請核對內容。",
+    "draftAdds": "{when} 的修改尚未儲存。之後這張報價單有更新，還原時只會加上您改過的部分。",
+    "draftBoth": "{when} 的修改尚未儲存。之後這張報價單有更新，{sections}兩邊都改過，還原後請核對。",
     "restore": "還原草稿",
     "discard": "捨棄",
     "restored": "已還原草稿",

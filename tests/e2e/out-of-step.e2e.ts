@@ -44,6 +44,21 @@ async function fillQuote(page: Page, company: string) {
   await page.locator('[name="items.0.unitPrice"]').fill("100");
 }
 
+/** Types into a field of the first item, which is folded up on phones. */
+async function fillItem(page: Page, field: "unitPrice" | "quantity", value: string) {
+  const input = page.locator(`[name="items.0.${field}"]`);
+  const folded = page.getByRole("button", { name: /^Edit item 1/ });
+  await expect(input.or(folded).filter({ visible: true }).first()).toBeVisible();
+  // A tap before the page has hydrated does nothing: retry it.
+  await expect(async () => {
+    if (!(await input.isVisible())) await folded.click({ timeout: 1_000 });
+    await expect(input).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await input.fill(value);
+}
+
+const draftBanner = (page: Page) => page.getByRole("region", { name: form.banners.draftTitle });
+
 async function expectDraft(page: Page, company: string) {
   await page.getByRole("button", { name: form.banners.restore }).click();
   await expect(page.locator('[name="companyName"]')).toHaveValue(company);
@@ -156,30 +171,75 @@ test.describe("saving a quote", () => {
     expect((await quotesOf(page, company)).map(([, title]) => title)).toEqual(["Fourth", "Third", "Second"]);
   });
 
-  test("whose answer gets lost, for a copy: loaded again it is that one, changed it is another", async ({ page }, testInfo) => {
+  test("whose answer gets lost, for a copy: loaded again it is that one, copied again it is another", async ({ page }, testInfo) => {
     const company = `E2E lost copy ${testInfo.project.name} ${Date.now()}`;
     const original = await createQuote(page, company);
-    await nextSave(page, "lost");
-    await page.goto(`/en/quotes/new?from=${original}`);
-    await save(page);
-    await expect(toast(page, common.unreachable)).toBeVisible();
+    const loseCopy = async () => {
+      await page.unrouteAll();
+      await nextSave(page, "lost");
+      await page.goto(`/en/quotes/new?from=${original}`);
+      await save(page);
+      await expect(toast(page, common.unreachable)).toBeVisible();
+    };
+    await loseCopy();
     await page.reload();
     await save(page);
     await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
     expect(await quotesOf(page, company)).toHaveLength(2);
 
-    await page.unrouteAll();
-    await nextSave(page, "lost");
-    await page.goto(`/en/quotes/new?from=${original}`);
+    // It still is when something is changed first.
+    await loseCopy();
+    await page.reload();
+    await page.locator('[name="title"]').fill("Changed");
     await save(page);
-    await expect(toast(page, common.unreachable)).toBeVisible();
+    await page
+      .getByRole("alertdialog", { name: form.savedBeforeDialog.title })
+      .getByRole("button", { name: form.savedBeforeDialog.update })
+      .click();
+    await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
+    expect((await quotesOf(page, company)).map(([, title]) => title)).toEqual(["Changed", "", ""]);
+
     // The same quote is copied once more, for something else.
+    await loseCopy();
     await page.goto("/en/quotes");
     await page.goto(`/en/quotes/new?from=${original}`);
     await page.locator('[name="title"]').fill("Another one");
     await save(page);
     await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
-    expect((await quotesOf(page, company)).map(([, title]) => title)).toEqual(["Another one", "", "", ""]);
+    expect((await quotesOf(page, company)).map(([, title]) => title)).toEqual(["Another one", "", "Changed", "", ""]);
+  });
+
+  test("that turns out to be saved, and was sent meanwhile: its draft goes to the quote", async ({ page, context }, testInfo) => {
+    const company = `E2E lost and sent ${testInfo.project.name} ${Date.now()}`;
+    await nextSave(page, "lost");
+    await fillQuote(page, company);
+    await save(page);
+    await expect(toast(page, common.unreachable)).toBeVisible();
+    await page.locator('[name="title"]').fill("Second edition");
+    await save(page);
+    const dialog = page.getByRole("alertdialog", { name: form.savedBeforeDialog.title });
+    await expect(dialog).toBeVisible();
+
+    const list = await context.newPage();
+    await list.goto(`/en/quotes?q=${encodeURIComponent(company)}`);
+    const row = list.locator("[data-quote-id]").filter({ visible: true }).first();
+    await row.getByRole("button", { name: /^Actions for quote / }).click();
+    await list.getByRole("menuitemradio", { name: "Sent" }).click();
+    await expect(row.getByText("Sent", { exact: true })).toBeVisible();
+
+    await dialog.getByRole("button", { name: form.savedBeforeDialog.update }).click();
+    await page.getByRole("alertdialog", { name: form.conflictDialog.title }).getByRole("button", { name: form.conflictDialog.reload }).click();
+    await page.waitForURL(/\/en\/quotes\/\d+\/edit$/, { timeout: 20_000 });
+    await expect(page.locator('[name="title"]')).toHaveValue("");
+    await draftBanner(page).getByRole("button", { name: form.banners.restore }).click();
+    await expect(page.locator('[name="title"]')).toHaveValue("Second edition");
+    await save(page);
+    await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
+
+    await page.goto("/en/quotes/new");
+    await expect(page.locator('[name="companyName"]')).toHaveValue("");
+    await settle(page, 300);
+    await expect(draftBanner(page)).toHaveCount(0);
   });
 
   test("whose answer gets lost, and then the quote is opened again: there is nothing to restore", async ({ page }, testInfo) => {
@@ -187,10 +247,8 @@ test.describe("saving a quote", () => {
     await nextSave(page, "lost");
     await page.goto(`/en/quotes/${id}/edit`);
     await page.locator('[name="title"]').fill("  Second edition ");
-    const line = page.locator('[name="items.0.unitPrice"], button[aria-label^="Edit item 1"]').filter({ visible: true });
-    if ((await line.first().getAttribute("name")) === null) await line.first().click();
-    await page.locator('[name="items.0.unitPrice"]').fill("1,250.50");
-    await page.locator('[name="items.0.quantity"]').fill("2.0");
+    await fillItem(page, "unitPrice", "1,250.50");
+    await fillItem(page, "quantity", "2.0");
     await save(page);
     await expect(toast(page, common.unreachable)).toBeVisible();
     await page.goto(`/en/quotes/${id}/edit`);
@@ -232,7 +290,7 @@ test("what was typed into a quote is offered again when its status has changed s
   const company = `E2E typed before ${testInfo.project.name} ${Date.now()}`;
   const id = await createQuote(page, company);
   const title = page.locator('[name="title"]');
-  const banner = page.getByRole("region", { name: form.banners.draftTitle });
+  const banner = draftBanner(page);
   const setStatus = async (status: string) => {
     await page.goto(`/en/quotes?q=${encodeURIComponent(company)}`);
     const row = page.locator(`[data-quote-id="${id}"]`).filter({ visible: true }).first();
@@ -263,6 +321,48 @@ test("what was typed into a quote is offered again when its status has changed s
   await page.goto(`/en/quotes/${id}/edit`);
   await expect(title).toHaveValue("Typed on the train");
   await expect(banner).toHaveCount(0);
+});
+
+test("what a colleague changed meanwhile stays when a draft is restored", async ({ page, context }, testInfo) => {
+  context.on("dialog", (dialog) => void dialog.accept());
+  const company = `E2E both typed ${testInfo.project.name} ${Date.now()}`;
+  const id = await createQuote(page, company);
+  const title = page.locator('[name="title"]');
+  const price = page.locator('[name="items.0.unitPrice"]');
+  const colleague = await context.newPage();
+  const changePrice = async (to: string) => {
+    await colleague.goto(`/en/quotes/${id}/edit`);
+    await fillItem(colleague, "unitPrice", to);
+    await save(colleague);
+    await colleague.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
+  };
+
+  // Only the title was typed: the new price is not undone.
+  await page.goto(`/en/quotes/${id}/edit`);
+  await title.fill("Typed on the train");
+  await changePrice("120");
+  await save(page);
+  await page.getByRole("alertdialog", { name: form.conflictDialog.title }).getByRole("button", { name: form.conflictDialog.reload }).click();
+  await expect(draftBanner(page)).toContainText("restoring adds only what you changed");
+  await expect(price).toHaveValue("120");
+  await draftBanner(page).getByRole("button", { name: form.banners.restore }).click();
+  await expect(title).toHaveValue("Typed on the train");
+  await expect(price).toHaveValue("120");
+  await save(page);
+  await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
+
+  // Both changed the price: what was typed stands, and the banner says where to look.
+  await page.goto(`/en/quotes/${id}/edit`);
+  await fillItem(page, "unitPrice", "90");
+  await changePrice("150");
+  await page.goto(`/en/quotes/${id}/edit`);
+  await expect(price).toHaveValue("150");
+  await expect(draftBanner(page)).toContainText("also under Items");
+  await page.reload();
+  await expect(draftBanner(page)).toContainText("also under Items");
+  await draftBanner(page).getByRole("button", { name: form.banners.restore }).click();
+  await expect(title).toHaveValue("Typed on the train");
+  await expect(price).toHaveValue("90");
 });
 
 // nginx, for one, takes no more than 1 MB unless it is told to.

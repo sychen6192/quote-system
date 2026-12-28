@@ -56,12 +56,17 @@ test("a price list from a spreadsheet is checked, imported and quoted from", asy
       .join("\n")
   );
   await dialog.getByRole("button", { name: importing.continue, exact: true }).click();
-  // "Thread" is no title it knows: the user says what it is.
+  // "Thread" is no title it knows, but it tells the two bolts apart.
   const status = dialog.getByRole("status");
-  await expect(status).toContainText("2 new");
-  await dialog.getByRole("combobox", { name: fields.description, exact: true }).click();
-  await page.getByRole("option", { name: "Thread", exact: true }).click();
+  const description = dialog.getByRole("combobox", { name: fields.description, exact: true });
   await expect(status).toContainText("3 new");
+  await expect(description).toHaveText("Thread");
+  // The user has the last word on it.
+  for (const [column, counts] of [[importing.noColumn, "2 new"], ["Thread", "3 new"]]) {
+    await description.click();
+    await page.getByRole("option", { name: column, exact: true }).click();
+    await expect(status).toContainText(counts);
+  }
   await expect(status).toContainText("1 row is left out");
   await expect(dialog.getByText("Row 5: No price")).toBeVisible();
   await expectNoHorizontalOverflow(page, "import dialog");

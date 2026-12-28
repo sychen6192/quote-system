@@ -179,6 +179,8 @@ describe("quoteViewFromRecord / quoteViewFromForm", () => {
       { discountType: "amount" as const, discountValue: 1234.56 },
       { taxRate: 0, otherFees: 0, discountValue: 0 },
       { items: [{ productName: "x", quantity: 0.333, unitPrice: 0.01, isTaxable: true }] },
+      // As they are while they are being typed.
+      { items: [{ productName: "x", quantity: "２", unitPrice: "1,200.50", isTaxable: true }], discountValue: "12,5" },
     ]) {
       const values = formValues(overrides);
       const fromForm = quoteViewFromForm(values, options);

@@ -54,7 +54,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { ACTION_TOAST_DURATION_MS } from "@/components/ui/toast-layer";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { DRAFT_VERSION, useFormDraft, draftDiffers, type DraftStatusStore } from "@/hooks/use-form-draft";
+import { DRAFT_VERSION, useFormDraft, draftDiffers, type DraftStatusStore, type StoredDraft } from "@/hooks/use-form-draft";
 import { useHotkey } from "@/hooks/use-hotkey";
 import { useIsDesktop, usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { useTypedEarly } from "@/hooks/use-typed-early";
@@ -75,7 +75,7 @@ import {
   DuplicatedBanner,
   StatusNoticeBanner,
 } from "./banners";
-import { createDraftCarrier, expectedVersionArg } from "./conflict";
+import { createDraftCarrier, expectedVersionArg, ontoLatest } from "./conflict";
 import { CurrencySelect } from "./currency-select";
 import { CustomerSection } from "./customer-section";
 import { DetailsSection } from "./details-section";
@@ -201,6 +201,13 @@ function focusMainAction(event: Event) {
 // that mounts with the latest version (the edit page keys the form by version).
 const draftCarrier = createDraftCarrier<QuoteFormValues>();
 
+/** Null for a draft that does not say what it was typed into. */
+const typedOnto = ({ base, values: typed }: StoredDraft<QuoteFormValues>, latest: QuoteFormValues) =>
+  base ? ontoLatest({ base, typed, latest }) : null;
+
+const valuesToRestore = (draft: StoredDraft<QuoteFormValues>, latest: QuoteFormValues) =>
+  typedOnto(draft, latest)?.values ?? draft.values;
+
 export function QuoteForm({
   mode,
   quoteId = null,
@@ -294,6 +301,7 @@ export function QuoteForm({
     prunePrefix: draftPrunePrefix,
     pruneMaxAgeMs: draftPruneMaxAgeMs,
     seed,
+    ontoLatest: valuesToRestore,
   });
 
   useEffect(() => {
@@ -599,7 +607,9 @@ export function QuoteForm({
       draftCarrier.hold({
         quoteId: id,
         fromVersion,
-        draft: { version: DRAFT_VERSION, savedAt: Date.now(), values: form.getValues() },
+        // A new quote that turned out to be saved was typed into nothing.
+        draft: { version: DRAFT_VERSION, savedAt: Date.now(), values: form.getValues(), base: id === quoteId ? defaults : undefined },
+        onTaken: draft.clear,
       });
     }
     if (id === quoteId) router.refresh();
@@ -704,6 +714,7 @@ export function QuoteForm({
                 <DraftRestoreBanner
                   savedAt={draft.restorable.savedAt}
                   outdated={draft.restorable.outdated}
+                  both={typedOnto(draft.restorable, defaults)?.both}
                   onRestore={restoreDraft}
                   onDiscard={() => {
                     draft.discard();

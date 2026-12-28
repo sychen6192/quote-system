@@ -7,6 +7,7 @@ import { Link } from "@/navigation";
 import { Button } from "@/components/ui/button";
 import type { DisplayStatus } from "@/lib/status";
 import { cn } from "@/lib/utils";
+import type { SectionId } from "./form-model";
 
 /** A notice above the form; "warning" ones (the customer has seen this quote) carry a stripe. */
 function Banner({
@@ -44,16 +45,20 @@ function Banner({
 export function DraftRestoreBanner({
   savedAt,
   outdated = false,
+  both = null,
   onRestore,
   onDiscard,
 }: {
   savedAt: number;
   /** The quote has been changed since. */
   outdated?: boolean;
+  /** Where that and the draft changed the same; null when that is not known. */
+  both?: SectionId[] | null;
   onRestore: () => void;
   onDiscard: () => void;
 }) {
   const t = useTranslations("QuoteForm.banners");
+  const ts = useTranslations("QuoteForm.sections");
   const locale = useLocale();
   // The device's own clock and zone: "when did I type this".
   const when = new Intl.DateTimeFormat(locale, {
@@ -75,7 +80,13 @@ export function DraftRestoreBanner({
           </>
         }
       >
-        {t(outdated ? "draftOutdated" : "draftBody", { when })}
+        {!outdated
+          ? t("draftBody", { when })
+          : both === null
+            ? t("draftOutdated", { when })
+            : both.length === 0
+              ? t("draftAdds", { when })
+              : t("draftBoth", { when, sections: new Intl.ListFormat(locale).format(both.map((id) => ts(id))) })}
       </Banner>
     </section>
   );

@@ -136,6 +136,12 @@ describe("createDraftWriter", () => {
     expect(readDraft(storage, "k")).toBeNull();
   });
 
+  it("keeps the version that was typed into with the draft", () => {
+    const storage = new MemoryStorage();
+    createDraftWriter<{ a: number }>("k", () => storage, { a: 0 }).write({ a: 1 }, 5);
+    expect(readDraft(storage, "k")).toEqual({ version: 1, savedAt: 5, values: { a: 1 }, base: { a: 0 } });
+  });
+
   it("a failed write does not take ownership", () => {
     const storage = new MemoryStorage();
     writeDraft(storage, "k", { a: "older" }, 1);
@@ -245,6 +251,9 @@ describe("draftDiffers", () => {
     for (const typed of ["1250.50", "1,250.5", " 1250.5 "]) expect(draftDiffers({ price: typed }, { price: 1250.5 })).toBe(false);
     expect(draftDiffers({ price: "1250.55" }, { price: 1250.5 })).toBe(true);
     expect(draftDiffers({ price: "abc" }, { price: 1250.5 })).toBe(true);
+    // A lone comma is read as a decimal one.
+    expect(draftDiffers({ price: "12,5" }, { price: 125 })).toBe(true);
+    expect(draftDiffers({ price: "12,5" }, { price: 12.5 })).toBe(false);
     // Cleared is not 0, and a phone number is no number.
     expect(draftDiffers({ price: "" }, { price: 0 })).toBe(true);
     expect(draftDiffers({ phone: "0912" }, { phone: "912" })).toBe(true);

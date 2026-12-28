@@ -17,12 +17,13 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { lenientNumber } from "@/lib/decimal-input";
 import type { QuoteFinancials } from "@/lib/money";
 import type { QuoteFormValues } from "@/lib/schemas/quote";
 import { cn } from "@/lib/utils";
 import { useMoney, useRevealListener } from "./editor-context";
 import { AdornedInput, decimalInputProps } from "./field-bits";
-import { formTotals, lenientNumber } from "./form-model";
+import { formTotals } from "./form-model";
 
 const TOTAL_FIELDS = ["items", "taxRate", "discountType", "discountValue", "otherFees"] as const;
 

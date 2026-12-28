@@ -55,6 +55,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ACTION_TOAST_DURATION_MS } from "@/components/ui/toast-layer";
+import { lenientNumber } from "@/lib/decimal-input";
 import { fromCents, lineAmount, toCents } from "@/lib/money";
 import type { QuoteFormValues, QuoteItemFormValues } from "@/lib/schemas/quote";
 import { cn } from "@/lib/utils";
@@ -62,7 +63,7 @@ import type { ProductOption } from "@/services/products";
 import { AsyncCombobox, Highlight } from "./async-combobox";
 import { useEditor, useMoney, useRevealListener, useSubmittingListener } from "./editor-context";
 import { AdornedInput, RequiredMark, WrappingMoney, decimalInputProps, fieldClass } from "./field-bits";
-import { emptyItem, lenientNumber, trailingBlankItemIndexes } from "./form-model";
+import { emptyItem, trailingBlankItemIndexes } from "./form-model";
 
 type RowActions = {
   moveUp(index: number): void;

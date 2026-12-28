@@ -1,7 +1,8 @@
 // Pure, client-safe helpers behind the quote editor: section bookkeeping,
-// lenient number parsing, live totals and error-path mapping. No React, so
-// they are unit-tested directly and also importable from server pages.
+// live totals and error-path mapping. No React, so they are unit-tested
+// directly and also importable from server pages.
 import { addDaysIso, daysUntil, isIsoDate } from "@/lib/dates";
+import { lenientNumber, toNumberOrNaN } from "@/lib/decimal-input";
 import {
   calculateQuoteFinancials,
   toBasisPoints,
@@ -160,41 +161,6 @@ export function collectErrorPaths(errors: unknown): string[] {
   };
   walk(errors, "", 0);
   return [...out];
-}
-
-const FULL_WIDTH_DIGIT = /[０-９]/g;
-const GROUPED = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/;
-
-/**
- * What people actually type into a number field → a plain decimal string:
- * full-width digits and punctuation from a CJK IME, grouping commas, and a
- * lone decimal comma. Anything else is returned trimmed, for the schema to
- * reject.
- */
-export function normalizeDecimalInput(value: string): string {
-  let text = value
-    .replace(FULL_WIDTH_DIGIT, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
-    .replace(/[．。]/g, ".")
-    .replace(/，/g, ",")
-    .replace(/[－−]/g, "-")
-    .replace(/[\s　]/g, "");
-  if (GROUPED.test(text)) text = text.replace(/,/g, "");
-  else if (/^-?\d+,\d+$/.test(text)) text = text.replace(",", ".");
-  return text;
-}
-
-/** NaN when empty or not a number. */
-export function toNumberOrNaN(value: unknown): number {
-  if (typeof value === "number") return value;
-  if (typeof value !== "string") return NaN;
-  const text = normalizeDecimalInput(value);
-  return text === "" ? NaN : Number(text);
-}
-
-/** Live-preview leniency: anything unusable counts as 0. */
-export function lenientNumber(value: unknown): number {
-  const n = toNumberOrNaN(value);
-  return Number.isFinite(n) ? n : 0;
 }
 
 /**

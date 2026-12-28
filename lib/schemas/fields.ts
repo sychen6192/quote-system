@@ -1,6 +1,7 @@
 // The building blocks of the form schemas (quotes, products). Every message is
 // a key of the "Validation" namespace. Client-safe.
 import { z } from "zod";
+import { normalizeDecimalInput } from "@/lib/decimal-input";
 
 export const MAX_PRODUCT_NAME_LENGTH = 200;
 export const MAX_PRODUCT_TEXT_LENGTH = 2000;
@@ -28,7 +29,7 @@ export const numberInput = z
   .transform((v): number | undefined => {
     if (v == null) return undefined;
     if (typeof v === "number") return Number.isNaN(v) ? undefined : v;
-    const text = v.trim();
+    const text = normalizeDecimalInput(v);
     return text === "" ? undefined : Number(text);
   });
 

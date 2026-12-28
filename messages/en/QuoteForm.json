@@ -14,6 +14,8 @@
     "draftTitle": "Restore your unsaved draft?",
     "draftBody": "Unsaved changes from {when}.",
     "draftOutdated": "Unsaved changes from {when}. The quote was updated after that, so check it once restored.",
+    "draftAdds": "Unsaved changes from {when}. The quote was updated after that; restoring adds only what you changed.",
+    "draftBoth": "Unsaved changes from {when}. The quote was updated after that, also under {sections}. Check there once restored.",
     "restore": "Restore draft",
     "discard": "Discard",
     "restored": "Draft restored",

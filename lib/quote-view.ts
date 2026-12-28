@@ -4,6 +4,7 @@
 // Client-safe: only type imports from the DB schema.
 import type { customers, quotationItems, quotations, quoteAnswers } from "@/db/schema";
 import { toIsoDate } from "@/lib/dates";
+import { lenientNumber } from "@/lib/decimal-input";
 import {
   calculateQuoteFinancials,
   currencyUnitStep,
@@ -95,15 +96,6 @@ export type QuoteRecord = QuoteRow & {
 function text(value: string | null | undefined): string | null {
   const trimmed = typeof value === "string" ? value.trim() : "";
   return trimmed === "" ? null : trimmed;
-}
-
-function lenientNumber(value: unknown): number {
-  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
-  if (typeof value === "string" && value.trim() !== "") {
-    const n = Number(value.trim());
-    return Number.isFinite(n) ? n : 0;
-  }
-  return 0;
 }
 
 function sortItems(items: ItemRow[]): ItemRow[] {
