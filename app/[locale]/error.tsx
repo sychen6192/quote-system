@@ -2,8 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
-import { Link } from "@/navigation";
+import { shellChrome } from "@/components/app-shell/nav-config";
 import { Button } from "@/components/ui/button";
+import { Link, usePathname } from "@/navigation";
 
 export default function ErrorPage({
   error,
@@ -16,6 +17,8 @@ export default function ErrorPage({
   retry?: () => void;
 }) {
   const t = useTranslations("Errors");
+  // A customer, or somebody who is still to sign in, has no dashboard.
+  const inApp = shellChrome(usePathname()).nav;
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -31,6 +34,8 @@ export default function ErrorPage({
       aria-labelledby="error-title"
       className="mx-auto flex min-h-[70dvh] max-w-md flex-col items-center justify-center gap-5 px-4 py-16 text-center"
     >
+      {/* For a page that failed before it had a title of its own. */}
+      <title>{t("error.title")}</title>
       <div className="space-y-2">
         <h1
           id="error-title"
@@ -53,9 +58,11 @@ export default function ErrorPage({
         <Button type="button" onClick={() => tryAgain()} className="h-11 rounded-lg sm:h-10">
           {t("error.retry")}
         </Button>
-        <Button asChild variant="outline" className="h-11 rounded-lg bg-card sm:h-10">
-          <Link href="/">{t("backToDashboard")}</Link>
-        </Button>
+        {inApp ? (
+          <Button asChild variant="outline" className="h-11 rounded-lg bg-card sm:h-10">
+            <Link href="/">{t("backToDashboard")}</Link>
+          </Button>
+        ) : null}
       </div>
     </section>
   );
