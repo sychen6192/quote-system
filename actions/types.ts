@@ -15,6 +15,11 @@ export type ActionFailure =
   | { success: false; code: "NOT_FOUND"; message: string }
   /** The record changed since the caller loaded it: see {@link ConflictFailure}. */
   | { success: false; code: "CONFLICT"; message: string }
+  /**
+   * An earlier save of this new quote went through, but says something else:
+   * which of the two is meant? `version` is the one that save left behind.
+   */
+  | { success: false; code: "SAVED_BEFORE"; message: string; id: number; quotationNumber: string; version: number }
   /** An accepted quote is neither edited nor deleted: its status has to change first. */
   | { success: false; code: "LOCKED"; message: string }
   /** The customer accepted online. A new status voids that, so it takes a confirmation. */

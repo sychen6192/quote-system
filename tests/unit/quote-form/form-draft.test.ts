@@ -132,7 +132,7 @@ describe("createDraftWriter", () => {
     const storage = new MemoryStorage();
     writeDraft(storage, "k", { a: 1 }, 1);
     const writer = createDraftWriter("k", () => storage);
-    writer.adopt();
+    writer.adopt(readDraft(storage, "k")!);
     writer.clear();
     expect(readDraft(storage, "k")).toBeNull();
   });
@@ -145,6 +145,65 @@ describe("createDraftWriter", () => {
     expect(writer.write({ a: "newer and too long" }, 2)).toBe(false);
     writer.clear();
     expect(readDraft(storage, "k")).not.toBeNull();
+  });
+});
+
+// The answer to a save can get lost, and the page be loaded again: the key tells the server that it is still
+// the same record.
+describe("createDraftWriter: send()", () => {
+  const KEY = /^[0-9a-f]{32}$/;
+
+  it("uses one key until the record is saved, whatever is changed in between", () => {
+    const storage = new MemoryStorage();
+    const writer = createDraftWriter<{ a: number }>("k", () => storage);
+    writer.write({ a: 1 }, 1);
+    expect(readDraft(storage, "k")?.sentAs).toBeUndefined();
+    const key = writer.send({ a: 1 }, 2);
+    expect(key).toMatch(KEY);
+    expect(readDraft(storage, "k")).toEqual({ version: 1, savedAt: 2, values: { a: 1 }, sentAs: key });
+    writer.write({ a: 2 }, 3);
+    expect(readDraft(storage, "k")).toEqual({ version: 1, savedAt: 3, values: { a: 2 }, sentAs: key });
+    expect(writer.send({ a: 2 }, 4)).toBe(key);
+    writer.clear();
+    expect(readDraft(storage, "k")).toBeNull();
+  });
+
+  it("goes on with the key of the draft that was restored", () => {
+    const storage = new MemoryStorage();
+    const key = createDraftWriter<{ a: number }>("k", () => storage).send({ a: 1 }, 1);
+    const reloaded = createDraftWriter<{ a: number }>("k", () => storage);
+    reloaded.adopt(readDraft<{ a: number }>(storage, "k")!);
+    expect(reloaded.send({ a: 2 }, 2)).toBe(key);
+  });
+
+  it("takes a new key for another record, also after a draft that was never sent was restored", () => {
+    const storage = new MemoryStorage();
+    const writer = createDraftWriter<{ a: number }>("k", () => storage);
+    const first = writer.send({ a: 1 }, 1);
+    writer.startOver();
+    const second = writer.send({ a: 1 }, 2);
+    expect(second).toMatch(KEY);
+    expect(second).not.toBe(first);
+    expect(readDraft(storage, "k")?.sentAs).toBe(second);
+    writer.adopt({ version: 1, savedAt: 1, values: { a: 3 } });
+    expect([first, second]).not.toContain(writer.send({ a: 3 }, 3));
+  });
+
+  it("leaves a draft that was merely offered", () => {
+    const storage = new MemoryStorage();
+    writeDraft(storage, "k", { a: "half-done" }, 1);
+    const writer = createDraftWriter("k", () => storage);
+    const key = writer.send({ a: "a duplicate, saved as it is" }, 2);
+    writer.clear();
+    expect(readDraft(storage, "k")?.values).toEqual({ a: "half-done" });
+    expect(writer.send({ a: "a duplicate, saved as it is" }, 3)).toBe(key);
+  });
+
+  it("does without storage", () => {
+    const writer = createDraftWriter("k", () => null);
+    const key = writer.send({ a: 1 }, 1);
+    expect(key).toMatch(KEY);
+    expect(writer.send({ a: 2 }, 2)).toBe(key);
   });
 });
 

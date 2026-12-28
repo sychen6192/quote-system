@@ -227,6 +227,11 @@
     "description": "An accepted quote cannot be edited. You can save your changes as a new quote instead.",
     "saveAsNew": "Save as a new quote"
   },
+  "savedBeforeDialog": {
+    "title": "This quote is already saved",
+    "description": "Your earlier save went through as {number}, but without your latest changes.",
+    "update": "Update it"
+  },
   "currency": {
     "changed": "Now in {currency}. Amounts were not converted."
   },

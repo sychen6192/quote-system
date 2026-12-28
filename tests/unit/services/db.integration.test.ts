@@ -723,6 +723,37 @@ describeDb("quotes against Postgres", () => {
       expect(await query(sql`select count(*)::int as n from customers`)).toEqual([{ n: 2 }]);
     });
 
+    it("leaves the quote alone when it is saved again with something else, until one says which is meant", async () => {
+      const key = "0123456789abcdef0123456789abcdef";
+      const first = await createQuote(input(full), key);
+      const { id } = first as { id: number };
+      const saved = await getQuoteById(id);
+      const changed = input({ ...full, title: "Web site" });
+      const { version, ...answer } = (await createQuote(changed, key)) as { version: number };
+      expect(answer).toMatchObject({ code: "SAVED_BEFORE", id, quotationNumber: saved!.quotationNumber });
+      expect(await getQuoteById(id)).toEqual(saved);
+      expect(await query(sql`select count(*)::int as n from quotations`)).toEqual([{ n: 1 }]);
+      expect(await query(sql`select count(*)::int as n from customers`)).toEqual([{ n: 1 }]);
+
+      await expect(updateQuote(id, changed, version)).resolves.toEqual({ success: true, id });
+      await expect(createQuote(changed, key)).resolves.toEqual({ success: true, id });
+      // Someone has changed it since that first save: updating it now would undo that.
+      await expect(createQuote(input(full), key)).resolves.toMatchObject({ code: "SAVED_BEFORE", id, version });
+      await expect(updateQuote(id, input(full), version)).resolves.toMatchObject({ code: "CONFLICT" });
+      const second = await createQuote(input(full), key.replace("0", "f"));
+      expect(second).toEqual({ success: true, id: expect.any(Number) });
+      expect((second as { id: number }).id).not.toBe(id);
+    });
+
+    it("may make the quote again once it was deleted", async () => {
+      const key = "0123456789abcdef0123456789abcdef";
+      const { id } = (await createQuote(input(full), key)) as { id: number };
+      await deleteQuote(id);
+      const again = await createQuote(input(full), key);
+      expect(again).toEqual({ success: true, id: expect.any(Number) });
+      expect((again as { id: number }).id).not.toBe(id);
+    });
+
     const versionOf = async (id: number) => (await getQuoteById(id))!.updatedAt?.getTime() ?? null;
 
     it("is no conflict with oneself, and writes nothing twice", async () => {
@@ -733,6 +764,17 @@ describeDb("quotes against Postgres", () => {
       await expect(updateQuote(id, input(full), loaded)).resolves.toEqual({ success: true, id });
       expect(await getQuoteById(id)).toEqual(saved);
       expect(saved?.events.map((event) => event.type)).toEqual(["updated", "created"]);
+    });
+
+    it("is no attempt to change an accepted quote", async () => {
+      const id = await create();
+      const loaded = await versionOf(id);
+      await expect(updateQuote(id, input(full), loaded)).resolves.toEqual({ success: true, id });
+      await expect(setQuoteStatus(id, "accepted")).resolves.toMatchObject({ success: true });
+      const accepted = await getQuoteById(id);
+      await expect(updateQuote(id, input(full), loaded)).resolves.toEqual({ success: true, id });
+      await expect(updateQuote(id, input({ ...full, title: "Web site" }), loaded)).resolves.toMatchObject({ code: "LOCKED" });
+      expect(await getQuoteById(id)).toEqual(accepted);
     });
 
     it.each([

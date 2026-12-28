@@ -25,7 +25,9 @@ test("an accepted quote is locked: edits become a new quote, or it goes back to 
 
   await save.click();
   const dialog = page.getByRole("alertdialog", { name: form.lockedDialog.title });
-  await dialog.getByRole("button", { name: form.lockedDialog.saveAsNew }).click();
+  const asNew = dialog.getByRole("button", { name: form.lockedDialog.saveAsNew });
+  await expect(asNew).toBeFocused();
+  await asNew.click();
   await page.waitForURL((url) => /\/en\/quotes\/\d+$/.test(url.pathname) && !url.pathname.endsWith(`/${id}`));
   await expect(page.getByText("Changed terms").filter({ visible: true }).first()).toBeVisible();
 

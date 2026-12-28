@@ -77,6 +77,67 @@ test.describe("saving a quote", () => {
     await expect(page.getByText("Second edition").filter({ visible: true }).first()).toBeVisible();
   });
 
+  // [id, title] of the quotes of this customer, the newest first
+  async function quotesOf(page: Page, company: string): Promise<[number, string][]> {
+    await page.goto(`/en/quotes?q=${encodeURIComponent(company)}`);
+    const rows = page.locator("[data-quote-id]").filter({ visible: true });
+    await expect(rows.first()).toBeVisible();
+    const ids = await rows.evaluateAll((all) => all.map((row) => Number(row.getAttribute("data-quote-id"))));
+    const quotes: [number, string][] = [];
+    for (const id of ids) {
+      await page.goto(`/en/quotes/${id}/edit`);
+      quotes.push([id, await page.locator('[name="title"]').inputValue()]);
+    }
+    return quotes;
+  }
+
+  test("whose answer gets lost, and then the page is loaded again: the draft is still that quote", async ({ page }, testInfo) => {
+    const company = `E2E lost and reloaded ${testInfo.project.name} ${Date.now()}`;
+    await nextSave(page, "lost");
+    await fillQuote(page, company);
+    await save(page);
+    await expect(toast(page, common.unreachable)).toBeVisible();
+    await page.reload();
+    await expectDraft(page, company);
+    await save(page);
+    await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
+    expect(await quotesOf(page, company)).toHaveLength(1);
+  });
+
+  test("whose answer gets lost, and then something is changed: asks which quote is meant", async ({ page }, testInfo) => {
+    const company = `E2E lost and changed ${testInfo.project.name} ${Date.now()}`;
+    await nextSave(page, "lost");
+    await fillQuote(page, company);
+    await page.locator('[name="title"]').fill("First");
+    await save(page);
+    await expect(toast(page, common.unreachable)).toBeVisible();
+
+    await page.locator('[name="title"]').fill("Second");
+    await save(page);
+    const dialog = page.getByRole("alertdialog", { name: form.savedBeforeDialog.title });
+    const update = dialog.getByRole("button", { name: form.savedBeforeDialog.update });
+    await expect(update).toBeFocused();
+    await update.click();
+    await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
+    const id = Number(new URL(page.url()).pathname.split("/").pop());
+    expect(await quotesOf(page, company)).toEqual([[id, "Second"]]);
+
+    await page.unrouteAll();
+    await nextSave(page, "lost");
+    await page.goto("/en/quotes/new");
+    await fillQuote(page, company);
+    await page.locator('[name="title"]').fill("Third");
+    await save(page);
+    await expect(toast(page, common.unreachable)).toBeVisible();
+    await page.reload();
+    await expectDraft(page, company);
+    await page.locator('[name="title"]').fill("Fourth");
+    await save(page);
+    await dialog.getByRole("button", { name: form.lockedDialog.saveAsNew }).click();
+    await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
+    expect((await quotesOf(page, company)).map(([, title]) => title)).toEqual(["Fourth", "Third", "Second"]);
+  });
+
   test("after the app was upgraded: the page is loaded again and has what was typed", async ({ page }, testInfo) => {
     const company = `E2E upgraded ${testInfo.project.name} ${Date.now()}`;
     await nextSave(page, "unknown action");

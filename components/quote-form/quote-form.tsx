@@ -187,13 +187,14 @@ function isOffline(): boolean {
   return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
-/** 32 hex digits. crypto.randomUUID is not there on a plain http address. */
-function randomKey(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 function usePreviewHidden(): boolean {
   return useSyncExternalStore(subscribePreviewHidden, readPreviewHidden, () => false);
+}
+
+/** Radix starts at a dialog's Cancel button. One without starts at its main action, the last. */
+function focusMainAction(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).querySelector<HTMLElement>("button:last-of-type")?.focus();
 }
 
 // Unsaved edits on their way from an editor that hit a conflict to the one
@@ -248,15 +249,15 @@ export function QuoteForm({
     )
   );
   const bannersRef = useRef<HTMLDivElement>(null);
-  const cancelReturnFocus = useRef<HTMLElement | null>(null);
+  // Where the focus was before a dialog: they open by themselves, so Radix cannot know.
+  const focusBefore = useRef<HTMLElement | null>(null);
   const allowLeave = useRef(false);
   const savingRef = useRef(false);
   // The save went through: a failure reported after this (an aborted
   // request as the page navigates away) is not an expired session.
   const savedRef = useRef(false);
-  // What createQuote was last asked to save. The same again, because the
-  // answer got lost, must not make a second quote.
-  const creating = useRef({ data: "", key: "" });
+  // The quote that saving changes; without an id it makes a new one.
+  const target = useRef({ id: quoteId, version });
   const sheetFocus = useRef<string | null>(null);
   const [reveal] = useState(createRevealBus);
   const [submitting] = useState(createSignal);
@@ -270,8 +271,9 @@ export function QuoteForm({
   const overwriteRef = useRef(false);
   // The quote was accepted while it was being edited: it can only become a new one.
   const [locked, setLocked] = useState(false);
-  const asNewRef = useRef(false);
-  const reloadButtonRef = useRef<HTMLButtonElement>(null);
+  // The new quote is there already, from a save whose answer got lost, but says something else.
+  const [savedBefore, setSavedBefore] = useState<Extract<ActionFailure, { code: "SAVED_BEFORE" }> | null>(null);
+  const [askingWhich, setAskingWhich] = useState(false);
   // Edits carried over by "Reload latest" from the editor this one replaced.
   const [seed] = useState(() =>
     mode === "edit" && quoteId !== null ? draftCarrier.peek(quoteId, version) : null
@@ -446,28 +448,23 @@ export function QuoteForm({
     toast.error(t("messages.offline"), { id: "quote-form-offline" });
   };
 
-  const createKeyFor = (data: QuoteFormData) => {
-    const json = JSON.stringify(data);
-    if (creating.current.data !== json) creating.current = { data: json, key: randomKey() };
-    return creating.current.key;
-  };
-
   const onValid = async (data: QuoteFormData) => {
     const overwrite = overwriteRef.current;
-    const editing = mode === "edit" && quoteId !== null && !asNewRef.current;
+    const { id: editing } = target.current;
     overwriteRef.current = false;
-    asNewRef.current = false;
     if (savingRef.current) return;
     if (isOffline()) return onOffline();
     savingRef.current = true;
+    toast.dismiss("session");
     let result: ActionResult;
     try {
-      const expected = expectedVersionArg(version, { overwrite });
-      result = editing
-        ? expected === undefined
-          ? await updateQuote(quoteId, data)
-          : await updateQuote(quoteId, data, expected)
-        : await createQuote(data, createKeyFor(data));
+      const expected = expectedVersionArg(target.current.version, { overwrite });
+      result =
+        editing === null
+          ? await createQuote(data, draft.send(form.getValues()))
+          : expected === undefined
+            ? await updateQuote(editing, data)
+            : await updateQuote(editing, data, expected);
     } catch (error) {
       savingRef.current = false;
       draft.flush();
@@ -480,8 +477,8 @@ export function QuoteForm({
       rememberSalesperson(data.salesperson);
       allowLeave.current = true;
       setSaved(true);
-      toast.success(editing ? t("messages.updated") : t("messages.created"));
-      const id = result.id ?? quoteId;
+      toast.success(editing === null ? t("messages.created") : t("messages.updated"));
+      const id = result.id ?? editing;
       router.push(id ? `/quotes/${id}` : "/quotes");
       router.refresh();
       return;
@@ -511,6 +508,10 @@ export function QuoteForm({
         draft.flush();
         setLocked(true);
         return;
+      case "SAVED_BEFORE":
+        setSavedBefore(result);
+        setAskingWhich(true);
+        return;
       case "RATE_LIMITED":
         toast.error(t("messages.rateLimited"));
         return;
@@ -524,7 +525,6 @@ export function QuoteForm({
 
   const onInvalid = (errors: FieldErrors<QuoteFormValues>) => {
     overwriteRef.current = false;
-    asNewRef.current = false;
     const paths = collectErrorPaths(errors);
     toast.error(t("messages.invalid", { count: Math.max(paths.length, 1) }), {
       id: "quote-form-invalid",
@@ -533,10 +533,22 @@ export function QuoteForm({
     focusFirstError(paths);
   };
 
+  const rememberFocus = () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !active.closest('[role="alertdialog"]')) focusBefore.current = active;
+  };
+
+  const returnFocus = (event: Event) => {
+    if (!focusBefore.current?.isConnected) return;
+    event.preventDefault();
+    focusBefore.current.focus();
+  };
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     // Before validation: blank rows added with Enter are dropped, and
     // suggestion searches still in flight are cancelled.
     submitting.emit();
+    rememberFocus();
     return form.handleSubmit(onValid, onInvalid)(event);
   };
 
@@ -557,9 +569,7 @@ export function QuoteForm({
 
   const requestCancel = () => {
     if (!isDirty()) return router.push(leaveTo);
-    // The dialog has no trigger, so Radix can't restore focus by itself.
-    cancelReturnFocus.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    rememberFocus();
     setConfirmLeave(true);
   };
 
@@ -581,17 +591,19 @@ export function QuoteForm({
 
   const reloadLatest = () => {
     if (isOffline()) return onOffline();
-    if (quoteId !== null) {
+    const { id, version: fromVersion } = target.current;
+    if (id !== null) {
       // The page re-renders with the latest version, which remounts this form
       // (keyed by version) with the stored values; the new form stores these
       // edits as its draft and offers to restore them.
       draftCarrier.hold({
-        quoteId,
-        fromVersion: version,
+        quoteId: id,
+        fromVersion,
         draft: { version: DRAFT_VERSION, savedAt: Date.now(), values: form.getValues() },
       });
     }
-    router.refresh();
+    if (id === quoteId) router.refresh();
+    else router.push(`/quotes/${id}/edit`);
   };
 
   const saveAnyway = () => {
@@ -600,7 +612,13 @@ export function QuoteForm({
   };
 
   const saveAsNew = () => {
-    asNewRef.current = true;
+    target.current = { id: null, version: null };
+    draft.startOver();
+    formRef.current?.requestSubmit();
+  };
+
+  const saveOver = ({ id, version }: { id: number; version: number }) => {
+    target.current = { id, version };
     formRef.current?.requestSubmit();
   };
 
@@ -792,15 +810,7 @@ export function QuoteForm({
         )}
 
         <AlertDialog open={confirmLeave} onOpenChange={setConfirmLeave}>
-          <AlertDialogContent
-            onCloseAutoFocus={(event) => {
-              const target = cancelReturnFocus.current;
-              cancelReturnFocus.current = null;
-              if (!target?.isConnected) return;
-              event.preventDefault();
-              target.focus();
-            }}
-          >
+          <AlertDialogContent onCloseAutoFocus={returnFocus}>
             <AlertDialogHeader>
               <AlertDialogTitle>{t("cancelDialog.title")}</AlertDialogTitle>
               <AlertDialogDescription>{t("cancelDialog.description")}</AlertDialogDescription>
@@ -818,13 +828,7 @@ export function QuoteForm({
         </AlertDialog>
 
         <AlertDialog open={conflict} onOpenChange={setConflict}>
-          <AlertDialogContent
-            onOpenAutoFocus={(event) => {
-              // The safe choice first: nothing is overwritten, nothing is lost.
-              event.preventDefault();
-              reloadButtonRef.current?.focus();
-            }}
-          >
+          <AlertDialogContent onOpenAutoFocus={focusMainAction} onCloseAutoFocus={returnFocus}>
             <AlertDialogHeader>
               <AlertDialogTitle>{t("conflictDialog.title")}</AlertDialogTitle>
               <AlertDialogDescription>{t("conflictDialog.description")}</AlertDialogDescription>
@@ -838,7 +842,7 @@ export function QuoteForm({
               >
                 {t("conflictDialog.overwrite")}
               </AlertDialogAction>
-              <AlertDialogAction ref={reloadButtonRef} onClick={reloadLatest} className="h-11 sm:h-9">
+              <AlertDialogAction onClick={reloadLatest} className="h-11 sm:h-9">
                 {t("conflictDialog.reload")}
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -846,7 +850,7 @@ export function QuoteForm({
         </AlertDialog>
 
         <AlertDialog open={locked} onOpenChange={setLocked}>
-          <AlertDialogContent>
+          <AlertDialogContent onOpenAutoFocus={focusMainAction} onCloseAutoFocus={returnFocus}>
             <AlertDialogHeader>
               <AlertDialogTitle>{t("lockedDialog.title")}</AlertDialogTitle>
               <AlertDialogDescription>{t("lockedDialog.description")}</AlertDialogDescription>
@@ -860,6 +864,28 @@ export function QuoteForm({
               </AlertDialogAction>
               <AlertDialogAction onClick={saveAsNew} className="h-11 sm:h-9">
                 {t("lockedDialog.saveAsNew")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={askingWhich} onOpenChange={setAskingWhich}>
+          <AlertDialogContent onOpenAutoFocus={focusMainAction} onCloseAutoFocus={returnFocus}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("savedBeforeDialog.title")}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {t("savedBeforeDialog.description", { number: savedBefore?.quotationNumber ?? "" })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="gap-2 sm:gap-0">
+              <AlertDialogAction
+                onClick={saveAsNew}
+                className={cn(buttonVariants({ variant: "outline" }), "h-11 text-foreground sm:h-9")}
+              >
+                {t("lockedDialog.saveAsNew")}
+              </AlertDialogAction>
+              <AlertDialogAction onClick={() => savedBefore && saveOver(savedBefore)} className="h-11 sm:h-9">
+                {t("savedBeforeDialog.update")}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

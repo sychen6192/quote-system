@@ -1,13 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { customers, quotationItems, quotations } from "@/db/schema";
-import { quoteRecordValues, type QuoteRecordValues } from "@/lib/quote-view";
+import { quoteRecordValues } from "@/lib/quote-view";
 import { quoteFormSchema, quoteIdSchema, toFieldErrors } from "@/lib/schemas/quote";
 import { normalizeStatus } from "@/lib/status";
-import { recordQuoteEvent, type DbExecutor } from "@/services/events";
+import { alreadySaved } from "@/services/already-saved";
+import { recordQuoteEvent } from "@/services/events";
 import { getSettings } from "@/services/settings";
 import {
   authorize,
@@ -35,28 +36,6 @@ function expectedVersion(raw: unknown): number | null | undefined {
   if (typeof raw === "number") return Number.isFinite(raw) ? raw : NaN;
   if (typeof raw === "string") return Date.parse(raw);
   return NaN;
-}
-
-/** Whether the quote says exactly that already: an earlier save went through, but its answer got lost. */
-async function alreadySaved(
-  tx: DbExecutor,
-  quote: typeof quotations.$inferSelect,
-  values: QuoteRecordValues
-): Promise<boolean> {
-  const says = (row: Record<string, unknown> | undefined, written: Record<string, unknown>) =>
-    row !== undefined && Object.entries(written).every(([column, value]) => row[column] === value);
-  if (quote.customerId === null || !says(quote, values.quote)) return false;
-  const [customer] = await tx.select().from(customers).where(eq(customers.id, quote.customerId));
-  const items = await tx
-    .select()
-    .from(quotationItems)
-    .where(eq(quotationItems.quotationId, quote.id))
-    .orderBy(asc(quotationItems.position), asc(quotationItems.id));
-  return (
-    says(customer, values.customer) &&
-    items.length === values.items.length &&
-    values.items.every((item, i) => says(items[i], item))
-  );
 }
 
 /**
@@ -101,11 +80,11 @@ export async function updateQuote(
     await db.transaction(async (tx) => {
       const [existing] = await tx.select().from(quotations).where(eq(quotations.id, quoteId)).for("update");
       if (!existing) throw new QuoteNotFound();
-      if (normalizeStatus(existing.status) === "accepted") throw new QuoteLocked();
       const values = quoteRecordValues(parsed.data, { currency: existing.currency || configured });
-      if (expected !== undefined && (existing.updatedAt?.getTime() ?? null) !== expected) {
+      const accepted = normalizeStatus(existing.status) === "accepted";
+      if (accepted || (expected !== undefined && (existing.updatedAt?.getTime() ?? null) !== expected)) {
         if (await alreadySaved(tx, existing, values)) return;
-        throw new QuoteConflict();
+        throw accepted ? new QuoteLocked() : new QuoteConflict();
       }
 
       // The bill-to row is this quote's own snapshot. Legacy rows may lack one

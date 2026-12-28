@@ -9,8 +9,9 @@ import {
   allocateQuoteNumber,
   validateQuoteNumberPattern,
 } from "@/lib/quote-number";
-import { quoteRecordValues } from "@/lib/quote-view";
+import { quoteRecordValues, type QuoteRecordValues } from "@/lib/quote-view";
 import { quoteFormSchema, toFieldErrors } from "@/lib/schemas/quote";
+import { alreadySaved } from "@/services/already-saved";
 import { recordQuoteEvent } from "@/services/events";
 import { getSettings } from "@/services/settings";
 import {
@@ -31,20 +32,28 @@ function isNumberCollision(error: unknown): boolean {
   return !constraint || constraint.includes("quotation_number");
 }
 
-/** The quote that an earlier try with this key saved. */
-async function savedBefore(createKey: string): Promise<number | null> {
-  const [quote] = await db
-    .select({ id: quotations.id })
-    .from(quotations)
-    .where(eq(quotations.createKey, createKey))
-    .limit(1);
-  return quote?.id ?? null;
+/** The answer when an earlier try with this key saved a quote. */
+async function savedBefore(createKey: string, values: QuoteRecordValues): Promise<ActionResult | null> {
+  const [quote] = await db.select().from(quotations).where(eq(quotations.createKey, createKey)).limit(1);
+  if (!quote) return null;
+  const { id, quotationNumber, createdAt } = quote;
+  if (await alreadySaved(db, quote, values)) return { success: true, id };
+  return {
+    success: false,
+    code: "SAVED_BEFORE",
+    message: `Already saved as quote ${id}`,
+    id,
+    quotationNumber,
+    version: createdAt.getTime(),
+  };
 }
 
 /**
  * `key` (32 hex digits, random) stands for one quote: when the answer to a
  * save got lost, saving again with the same key answers with the quote that
- * is there instead of making a second one.
+ * is there instead of making a second one. If that says something else, it is
+ * left alone and the result is SAVED_BEFORE: update it with `updateQuote`, or
+ * come back with a new key.
  */
 export async function createQuote(data: unknown, key?: unknown): Promise<ActionResult> {
   const { viewer, denied } = await authorize();
@@ -106,8 +115,8 @@ export async function createQuote(data: unknown, key?: unknown): Promise<ActionR
     } catch (error) {
       if (isNumberCollision(error) && attempt < MAX_ATTEMPTS) continue;
       if (createKey && pgConstraintName(error)?.includes("create_key")) {
-        const id = await savedBefore(createKey).catch(() => null);
-        if (id !== null) return { success: true, id };
+        const answer = await savedBefore(createKey, values).catch(() => null);
+        if (answer) return answer;
       }
       console.error("createQuote transaction failed:", error);
       return internalError("Failed to create quote");

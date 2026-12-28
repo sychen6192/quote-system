@@ -12,7 +12,13 @@ import { useMounted } from "@/hooks/use-mounted"
 
 export const DRAFT_VERSION = 1
 
-export type StoredDraft<T> = { version: typeof DRAFT_VERSION; savedAt: number; values: T }
+export type StoredDraft<T> = {
+  version: typeof DRAFT_VERSION
+  savedAt: number
+  values: T
+  /** The key it went to the server with. No answer came, so it may be saved there. */
+  sentAs?: string
+}
 
 export type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem"> &
   Partial<Pick<Storage, "key" | "length">>
@@ -53,11 +59,12 @@ export function writeDraft<T>(
   storage: DraftStorage | null,
   key: string,
   values: T,
-  savedAt: number
+  savedAt: number,
+  sentAs?: string
 ): boolean {
   if (!storage) return false
   try {
-    const draft: StoredDraft<T> = { version: DRAFT_VERSION, savedAt, values }
+    const draft: StoredDraft<T> = { version: DRAFT_VERSION, savedAt, values, sentAs }
     storage.setItem(key, JSON.stringify(draft))
     return true
   } catch {
@@ -117,11 +124,24 @@ export function draftToOffer<T>(
   return seed.savedAt > stored.savedAt ? seed : stored
 }
 
+/** 32 hex digits. crypto.randomUUID is not there on a plain http address. */
+function randomKey(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")
+}
+
 export type DraftWriter<T> = {
   /** writeDraft under this form's key; a successful write makes the draft this form's. */
   write(values: T, savedAt: number): boolean
   /** The stored draft was restored into this form: it is this form's now. */
-  adopt(): void
+  adopt(draft: StoredDraft<T>): void
+  /**
+   * The key to send `values` with. It stays the same, also across a reload,
+   * until the record is saved: the server may have done so without the answer
+   * getting here.
+   */
+  send(values: T, savedAt: number): string
+  /** What is sent from here on is another record. */
+  startOver(): void
   /**
    * Removes the stored draft only if it is this form's. A draft that was
    * merely offered (a different, half-finished quote) survives a save.
@@ -134,14 +154,26 @@ export function createDraftWriter<T>(
   getStorage: () => DraftStorage | null = getDraftStorage
 ): DraftWriter<T> {
   let owns = false
+  let sentAs: string | undefined
+  const write = (values: T, savedAt: number) => {
+    const ok = writeDraft(getStorage(), key, values, savedAt, sentAs)
+    if (ok) owns = true
+    return ok
+  }
   return {
-    write(values, savedAt) {
-      const ok = writeDraft(getStorage(), key, values, savedAt)
-      if (ok) owns = true
-      return ok
-    },
-    adopt() {
+    write,
+    adopt(draft) {
       owns = true
+      sentAs = draft.sentAs
+    },
+    send(values, savedAt) {
+      sentAs ??= randomKey()
+      // A draft that was merely offered stays.
+      if (owns || !readDraft(getStorage(), key)) write(values, savedAt)
+      return sentAs
+    },
+    startOver() {
+      sentAs = undefined
     },
     clear() {
       if (owns) removeDraft(getStorage(), key)
@@ -248,6 +280,9 @@ export type UseFormDraftResult<T> = {
   clear(): void
   /** Write any pending change now (before a reload). */
   flush(): void
+  /** See {@link DraftWriter}. */
+  send(values: T): string
+  startOver(): void
 }
 
 export function useFormDraft<T>({
@@ -287,6 +322,11 @@ export function useFormDraft<T>({
 
   const schedule = useDebouncedCallback(flush, debounceMs)
 
+  // Sent just as the form starts, and then the page was loaded again: that is this record.
+  useEffect(() => {
+    if (found?.sentAs && draftFingerprint(found.values) === initialFingerprint) writer.adopt(found)
+  }, [found, initialFingerprint, writer])
+
   // A seed lives only in memory until it is stored as this form's draft.
   useEffect(() => {
     if (seed && found === seed) writeDraft(getDraftStorage(), key, seed.values, seed.savedAt)
@@ -322,7 +362,7 @@ export function useFormDraft<T>({
 
   const restore = useCallback((): T | null => {
     setDecided(true)
-    if (found) writer.adopt()
+    if (found) writer.adopt(found)
     return found ? found.values : null
   }, [found, writer])
 
@@ -341,9 +381,17 @@ export function useFormDraft<T>({
     statusStore.set(IDLE)
   }, [writer, schedule, statusStore])
 
+  const send = useCallback(
+    (values: T) => {
+      flush()
+      return writer.send(values, Date.now())
+    },
+    [flush, writer]
+  )
+
   return useMemo(
-    () => ({ statusStore, restorable, restore, discard, clear, flush }),
-    [statusStore, restorable, restore, discard, clear, flush]
+    () => ({ statusStore, restorable, restore, discard, clear, flush, send, startOver: writer.startOver }),
+    [statusStore, restorable, restore, discard, clear, flush, send, writer]
   )
 }
 

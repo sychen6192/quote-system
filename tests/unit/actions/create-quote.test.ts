@@ -2,6 +2,7 @@ jest.mock("@/db", () => ({ db: { transaction: jest.fn() } }));
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
 jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/services/settings", () => ({ getSettings: jest.fn() }));
+jest.mock("@/services/already-saved", () => ({ alreadySaved: jest.fn() }));
 jest.mock("@/lib/quote-number", () => ({
   ...jest.requireActual("@/lib/quote-number"),
   allocateQuoteNumber: jest.fn(),
@@ -13,6 +14,7 @@ import { db } from "@/db";
 import { assertAuthenticated } from "@/lib/auth/guard";
 import { SHARED_VIEWER } from "../../helpers/guard";
 import { allocateQuoteNumber } from "@/lib/quote-number";
+import { alreadySaved } from "@/services/already-saved";
 import { getSettings } from "@/services/settings";
 import { createTxMock, testSettings } from "./helpers";
 
@@ -129,7 +131,23 @@ describe("createQuote", () => {
     it("answers with the quote that is there", async () => {
       mockTransaction.mockRejectedValueOnce(taken());
       saved([{ id: 7 }]);
+      (alreadySaved as jest.Mock).mockResolvedValueOnce(true);
       await expect(createQuote(validInput(), KEY)).resolves.toEqual({ success: true, id: 7 });
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
+      expect(alreadySaved).toHaveBeenCalledWith(db, { id: 7 }, expect.objectContaining({ customer: expect.objectContaining({ companyName: "Acme Corp" }) }));
+    });
+
+    it("asks which one is meant when that says something else", async () => {
+      mockTransaction.mockRejectedValueOnce(taken());
+      saved([{ id: 7, quotationNumber: "QT-20260401-007", createdAt: new Date(1_000), updatedAt: new Date(2_000) }]);
+      (alreadySaved as jest.Mock).mockResolvedValueOnce(false);
+      await expect(createQuote(validInput(), KEY)).resolves.toMatchObject({
+        success: false,
+        code: "SAVED_BEFORE",
+        id: 7,
+        quotationNumber: "QT-20260401-007",
+        version: 1_000,
+      });
       expect(mockTransaction).toHaveBeenCalledTimes(1);
     });
 
