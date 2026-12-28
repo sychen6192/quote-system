@@ -188,6 +188,7 @@ const SecuritySelect = forwardRef<
  */
 function SecretField({ name, label, state }: { name: SecretName; label: string; state: SecretState }) {
   const t = useTranslations("Settings.email.secret");
+  const tToast = useTranslations("Settings.toast");
   const router = useRouter();
   const { control } = useFormContext<EmailForm>();
   const { data, sessionExpired, actionThrew } = useSettingsPage();
@@ -197,9 +198,11 @@ function SecretField({ name, label, state }: { name: SecretName; label: string; 
     setRemoving(true);
     try {
       const result = await saveSecrets({ [name]: null });
-      if (result.success) toast.success(t("forgotten"), { duration: 2500 });
-      else if (result.code === "UNAUTHORIZED") sessionExpired();
-      router.refresh();
+      if (result.success) {
+        toast.success(t("forgotten"), { duration: 2500 });
+        router.refresh();
+      } else if (result.code === "UNAUTHORIZED") sessionExpired();
+      else toast.error(tToast("failed"));
     } catch (error) {
       await actionThrew(error);
     } finally {

@@ -20,6 +20,7 @@ export function TestEmailCard({ unsaved }: { unsaved: boolean }) {
   const tMail = useTranslations("Errors.mail");
   const tv = useTranslations("Validation");
   const tSettings = useTranslations("Settings");
+  const tCommon = useTranslations("Common");
   const locale = useLocale();
   const { data, sessionExpired, actionThrew } = useSettingsPage();
   const id = useId();
@@ -46,7 +47,7 @@ export function TestEmailCard({ unsaved }: { unsaved: boolean }) {
       case "MAIL_DISABLED":
         return { ok: false, text: tSettings("email.statusOff") };
       default:
-        return { ok: false, text: tMail("rejected") };
+        return { ok: false, text: tCommon("failed") };
     }
   };
 

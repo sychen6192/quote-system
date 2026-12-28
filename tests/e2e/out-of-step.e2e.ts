@@ -184,6 +184,20 @@ test.describe("saving a quote", () => {
   });
 });
 
+// nginx, for one, takes no more than 1 MB unless it is told to.
+test("a logo that is refused on its way: the page shows the one in use", async ({ page }) => {
+  await page.route(/\/en\/settings$/, (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 413, contentType: "text/html", body: "<h1>Request Entity Too Large</h1>" })
+      : route.fallback()
+  );
+  await page.goto("/en/settings#branding");
+  const branding = page.locator('[data-settings-panel="branding"]');
+  await branding.locator('input[type="file"]').first().setInputFiles("branding-defaults/logo.png");
+  await expect(toast(page, common.failed)).toBeVisible();
+  await expect(branding.locator('img[src^="blob:"]')).toHaveCount(0);
+});
+
 test("a page that is behind does not override what the customer decided meanwhile", async ({ page, context }, testInfo) => {
   const company = `E2E behind ${testInfo.project.name} ${Date.now()}`;
   const id = await createQuote(page, company);

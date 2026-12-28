@@ -72,10 +72,13 @@ export function ImageUploader({
   // (see onLoad below), so the preview never blinks empty.
   const preview = localPreview?.url ?? null;
 
-  const onServerImageLoad = () => {
-    if (!localPreview || localPreview.version === version) return;
-    URL.revokeObjectURL(localPreview.url);
+  const dropPreview = (url: string) => {
+    URL.revokeObjectURL(url);
     setLocalPreview(null);
+  };
+
+  const onServerImageLoad = () => {
+    if (localPreview && localPreview.version !== version) dropPreview(localPreview.url);
   };
 
   const busy = status !== "idle";
@@ -129,13 +132,13 @@ export function ImageUploader({
       result = await uploadBrandingAsset(body);
     } catch (thrown) {
       setStatus("idle");
+      dropPreview(url);
       await actionThrew(thrown);
       return;
     }
     setStatus("idle");
     if (!result.success) {
-      URL.revokeObjectURL(url);
-      setLocalPreview(null);
+      dropPreview(url);
       onFailure(result);
       return;
     }
