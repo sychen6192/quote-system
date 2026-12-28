@@ -12,6 +12,9 @@ export type SheetRow = {
 
 export type Sheet = { name: string; rows: SheetRow[] };
 
+/** What is further to the right is no part of a price list. */
+const MAX_COLUMNS = 256;
+
 const hasText = (cells: string[]) => cells.some((cell) => cell.trim() !== "");
 
 // --- Text: CSV, TSV and what a spreadsheet puts on the clipboard ------------
@@ -87,22 +90,25 @@ export function parseText(text: string): SheetRow[] {
     cells = [];
     row++;
   };
+  const add = (cell: string) => {
+    if (cells.length < MAX_COLUMNS) cells.push(cell);
+  };
   let i = 0;
   while (i < source.length) {
     const quoted = source[i] === '"' ? readQuoted(source, i, delimiter) : null;
     if (quoted) {
-      cells.push(quoted.value.replace(/\r\n?/g, "\n"));
+      add(quoted.value.replace(/\r\n?/g, "\n"));
       i = quoted.end;
     } else {
       let end = i;
       while (end < source.length && source[end] !== delimiter && source[end] !== "\n" && source[end] !== "\r") end++;
-      cells.push(source.slice(i, end));
+      add(source.slice(i, end));
       i = end;
     }
     if (source[i] === delimiter) {
       i++;
       // A separator at the very end leaves one more, empty cell.
-      if (i === source.length) cells.push("");
+      if (i === source.length) add("");
       continue;
     }
     if (source[i] === "\r") i++;
@@ -201,10 +207,33 @@ function xmlText(text: string): string {
   );
 }
 
-/** Every <name …>…</name> or <name …/>, whatever its namespace prefix. */
-function* elements(xml: string, name: string): Generator<{ attributes: string; content: string }> {
-  const pattern = new RegExp(`<(?:\\w+:)?${name}(?=[\\s/>])([^>]*?)(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${name}>)`, "g");
-  for (const match of xml.matchAll(pattern)) yield { attributes: match[1], content: match[2] ?? "" };
+type XmlElement = { start: number; end: number; attributes: string; content: string };
+
+/** What is in a tag up to its end; a ">" in quotes is none. */
+const ATTRIBUTES = /(?:[^>"']+|"[^"]*"|'[^']*')*/y;
+
+/**
+ * Every <name …>…</name> or <name …/>, whatever its namespace prefix. Stops
+ * where one has no end: to look for the end of each that follows takes forever
+ * in a file made to do that.
+ */
+function* elements(xml: string, name: string): Generator<XmlElement> {
+  const opening = new RegExp(`<(?:\\w+:)?${name}(?=[\\s/>])`, "g");
+  const closing = new RegExp(`</(?:\\w+:)?${name}>`, "g");
+  for (let match = opening.exec(xml); match; match = opening.exec(xml)) {
+    ATTRIBUTES.lastIndex = opening.lastIndex;
+    const [attributes] = ATTRIBUTES.exec(xml)!;
+    let [content, end] = ["", opening.lastIndex + attributes.length + 1];
+    if (xml[end - 1] !== ">") return;
+    if (!attributes.endsWith("/")) {
+      closing.lastIndex = end;
+      const close = closing.exec(xml);
+      if (!close) return;
+      [content, end] = [xml.slice(end, close.index), closing.lastIndex];
+    }
+    yield { start: match.index, end, attributes, content };
+    opening.lastIndex = end;
+  }
 }
 
 function attribute(attributes: string, name: string): string | undefined {
@@ -212,13 +241,29 @@ function attribute(attributes: string, name: string): string | undefined {
   return match ? xmlText(match[1] ?? match[2]) : undefined;
 }
 
-/** The text of a string item without the readings over Japanese text and, as long as there is more, what is struck through. */
-function stringItem(xml: string): string {
+const isStruck = (font: string) => /<(?:\w+:)?strike(?=[\s/>])(?!\s+val="(?:0|false)")/.test(font);
+
+type StringItem = {
+  text: string;
+  /** the part with a font of its own, which stays when the one of its cell is struck through */
+  own: string;
+};
+
+/** A string item without the readings over Japanese text and what is struck through. */
+function stringItem(xml: string): StringItem {
   const read = (parts: string[]) =>
     parts.flatMap((part) => [...elements(part, "t")].map(({ content }) => xmlText(content))).join("");
-  const text = xml.replace(/<(?:\w+:)?rPh[\s>][\s\S]*?<\/(?:\w+:)?rPh>/g, "");
+  let text = "";
+  let end = 0;
+  for (const reading of elements(xml, "rPh")) {
+    text += xml.slice(end, reading.start);
+    end = reading.end;
+  }
+  text += xml.slice(end);
   const runs = [...elements(text, "r")].map(({ content }) => content);
-  return read(runs.filter((run) => !/<(?:\w+:)?strike(?!\s+val="(?:0|false)")/.test(run))) || read([text]);
+  if (runs.length === 0) return { text: read([text]), own: "" };
+  const shown = runs.filter((run) => !isStruck(run));
+  return { text: read(shown), own: read(shown.filter((run) => /<(?:\w+:)?rPr(?=[\s/>])/.test(run))) };
 }
 
 /** "AB12" → 27 */
@@ -234,7 +279,13 @@ function columnIndex(reference: string): number {
 // What a cell shows is its number and its format: a price of 35.3333 is 35.33,
 // 12.5 is US$12.5 and 46024 is a date. Cells that are pasted have it that way.
 
+/** One of the parts of a format, which are for numbers above zero, below it and for zero, or for those that meet a condition. */
 type NumberFormat = {
+  condition: ((value: number) => boolean) | null;
+  /** its text, which is all there is to see where a number has no place */
+  text: string;
+  /** whether a number has a place, and a zero too: "#,###" leaves that out */
+  shows: "text" | "numbers" | "zero";
   /** before the number, "" for none */
   currency: string;
   /** null: as many as there are */
@@ -246,36 +297,84 @@ type NumberFormat = {
   date: string;
 };
 
+type CellFormat = {
+  numbers: NumberFormat[];
+  /** what becomes of text, with @ where it goes; null: nothing */
+  text: string | null;
+};
+
 /** Formats that a file has only the number of; the others show what is stored. */
 const BUILT_IN_FORMATS: Record<number, string> = {
   1: "0",
   2: "0.00",
   3: "#,##0",
   4: "#,##0.00",
-  ...Object.fromEntries([5, 6, 42].map((id) => [id, "$#,##0"])),
-  ...Object.fromEntries([7, 8, 44].map((id) => [id, "$#,##0.00"])),
+  5: "$#,##0",
+  6: "$#,##0",
+  7: "$#,##0.00",
+  8: "$#,##0.00",
   9: "0%",
   10: "0.00%",
   ...Object.fromEntries([14, 15, 22, 27, 28, 29, 30, 31, 36, 50, 51, 54, 57, 58].map((id) => [id, "y/m/d"])),
   16: "m/d",
   17: "y/m",
-  ...Object.fromEntries([37, 38, 41].map((id) => [id, "#,##0"])),
-  ...Object.fromEntries([39, 40, 43].map((id) => [id, "#,##0.00"])),
+  37: "#,##0",
+  38: "#,##0",
+  39: "#,##0.00",
+  40: "#,##0.00",
+  // For accounting, with a dash for zero.
+  41: '#,##0;-#,##0;"-"',
+  42: '$#,##0;-$#,##0;$"-"',
+  43: '#,##0.00;-#,##0.00;"-"',
+  44: '$#,##0.00;-$#,##0.00;$"-"',
 };
 
-/** "text", \x, [$US$-409], [Red], the space of _x or *x, or a character of the pattern. */
-const FORMAT_PARTS = /"([^"]*)"|\\([^])|\[\$([^\]-]*)[^\]]*\]|\[[^\]]*\]|[_*][^]|([^])/g;
+/** "text", \x, [$US$-409], [>=1000], [Red], the space of _x or *x, or a character of the pattern. */
+const FORMAT_PARTS =
+  /"([^"]*)"|\\([^])|\[\$([^\]-]*)[^\]]*\]|\[(<=|>=|<>|[<>=])(-?[\d.]+)\]|\[[^\]]*\]|([_*][^])|([^])/g;
 
 /** Text in a format that is a currency and nothing else; not "個" or "元/個". */
 const CURRENCY_TEXT = /^(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}|[^\s\d/]{0,3}[元圓幣鎊銖盾])$/u;
 
-function parseFormat(code: string): NumberFormat {
+const CONDITIONS: Record<string, (value: number, limit: number) => boolean> = {
+  "<": (value, limit) => value < limit,
+  "<=": (value, limit) => value <= limit,
+  ">": (value, limit) => value > limit,
+  ">=": (value, limit) => value >= limit,
+  "=": (value, limit) => value === limit,
+  "<>": (value, limit) => value !== limit,
+};
+
+function parseFormat(code: string): CellFormat {
+  const parts: RegExpMatchArray[][] = [[]];
+  // Excel takes up to 255 characters.
+  for (const token of code.slice(0, 1000).matchAll(FORMAT_PARTS)) {
+    if (token[0] === ";") parts.push([]);
+    else parts.at(-1)!.push(token);
+  }
+  // The fourth part is for text, or else the last one if text has a place in it.
+  const last = parts.at(-1)!;
+  const forText = parts[3] ?? (parts.length > 1 && last.some(([token]) => token === "@") ? last : null);
+  return {
+    numbers: parts.filter((tokens, index) => index < 3 && tokens !== forText).map(parseNumberFormat),
+    text: forText && forText.map((token) => literal(token) ?? token[0]).join("").trim(),
+  };
+}
+
+/** What a part of a format writes as it is; null for the places of digits and the like. */
+function literal([token, quoted, escaped, named, , , space]: RegExpMatchArray): string | null {
+  if (space !== undefined) return " ";
+  if (token.startsWith("[")) return named ?? "";
+  return quoted ?? escaped ?? (/[\w#?.,%@]/.test(token) ? null : token);
+}
+
+function parseNumberFormat(tokens: RegExpMatchArray[]): NumberFormat {
   let pattern = "";
   let currency = "";
+  let condition: NumberFormat["condition"] = null;
   const texts = [""];
-  for (const [, quoted, escaped, named, plain] of code.matchAll(FORMAT_PARTS)) {
-    // What follows is for negative numbers, zero and text.
-    if (plain === ";") break;
+  for (const [, quoted, escaped, named, operator, limit, , plain] of tokens) {
+    if (operator) condition = (value) => CONDITIONS[operator](value, Number(limit));
     const text = quoted ?? escaped ?? (plain === "$" ? plain : undefined);
     if (text !== undefined) texts[texts.length - 1] += text;
     else {
@@ -286,15 +385,25 @@ function parseFormat(code: string): NumberFormat {
   }
   currency ||= texts.map((text) => text.trim()).find((text) => CURRENCY_TEXT.test(text)) ?? "";
 
-  const format: NumberFormat = { currency, decimals: null, digits: 0, percent: false, date: "" };
+  const format: NumberFormat = {
+    condition,
+    text: tokens.map((token) => literal(token) ?? "").join("").trim(),
+    shows: "zero",
+    currency,
+    decimals: null,
+    digits: 0,
+    percent: false,
+    date: "",
+  };
   if (/general|@/.test(pattern)) return format;
   if (!/[0#?]/.test(pattern)) {
     // Without a day or a year, the m of "h:mm" are minutes.
     if (/[dye]/.test(pattern) && pattern.includes("m")) {
       format.date = `${/[ye]/.test(pattern) ? "y" : ""}m${pattern.includes("d") ? "d" : ""}`;
     }
-    return format;
+    return /[dyemhs]/.test(pattern) ? format : { ...format, shows: "text" };
   }
+  if (!pattern.includes("0")) format.shows = "numbers";
   // Fractions, powers of ten and "in thousands" are shown as the number itself.
   if (/\/|e[+-]|[0#?],+(?![0#?,])/.test(pattern)) return format;
   return {
@@ -303,6 +412,18 @@ function parseFormat(code: string): NumberFormat {
     digits: /^0+$/.test(pattern) ? pattern.length : 0,
     percent: pattern.includes("%"),
   };
+}
+
+const GENERAL = parseFormat("General");
+
+/** The part of a format that is for a number. */
+function formatFor(value: number, numbers: NumberFormat[]): NumberFormat {
+  if (numbers.some(({ condition }) => condition)) {
+    const others = numbers.find(({ condition }) => !condition) ?? GENERAL.numbers[0];
+    return numbers.find(({ condition }) => condition?.(value)) ?? others;
+  }
+  const [first, second = first, third = first] = numbers;
+  return value > 0 ? first : value < 0 ? second : third;
 }
 
 /** Half a unit goes up, also where binary numbers fall just short of it: 1.005 is 1.01. */
@@ -317,8 +438,9 @@ function roundTo(value: number, decimals: number): number {
 const EPOCH = 25_569;
 const EPOCH_1904 = 24_107;
 
-function shownNumber(value: number, format: NumberFormat, epoch: number): string {
-  const { currency, decimals, digits, percent, date } = format;
+function shownNumber(value: number, { numbers }: CellFormat, epoch: number): string {
+  const { text, shows, currency, decimals, digits, percent, date } = formatFor(value, numbers);
+  if (shows === "text") return text;
   if (date && value >= 1) {
     const day = new Date((value - epoch) * 86_400_000);
     const parts: Record<string, number> = { y: day.getUTCFullYear(), m: day.getUTCMonth() + 1, d: day.getUTCDate() };
@@ -326,53 +448,73 @@ function shownNumber(value: number, format: NumberFormat, epoch: number): string
   }
   // Numbers are stored in binary: 1234.56 may be 1234.5599999999999.
   const exact = Number((percent ? value * 100 : value).toPrecision(15));
-  const number = String(decimals === null ? exact : roundTo(exact, decimals)).padStart(digits, "0");
-  return `${currency}${number}${percent ? "%" : ""}`;
+  const rounded = decimals === null ? exact : roundTo(exact, decimals);
+  // A dash for nothing, as in accounting, or whatever else is written there.
+  if (rounded === 0 && shows === "numbers") return text;
+  return `${currency}${String(rounded).padStart(digits, "0")}${percent ? "%" : ""}`;
 }
 
-/** The formats of a workbook, by the style that a cell names. */
-function readFormats(xml: string): NumberFormat[] {
+type CellStyle = { format: CellFormat; struck: boolean };
+
+const PLAIN: CellStyle = { format: GENERAL, struck: false };
+
+/** The styles that cells of a workbook name. */
+function readStyles(xml: string): CellStyle[] {
   const codes = new Map(Object.entries(BUILT_IN_FORMATS).map(([id, code]) => [Number(id), code]));
   for (const { content } of elements(xml, "numFmts")) {
     for (const { attributes } of elements(content, "numFmt")) {
       codes.set(Number(attribute(attributes, "numFmtId")), attribute(attributes, "formatCode") ?? "");
     }
   }
-  const parsed = new Map<number, NumberFormat>();
+  const parsed = new Map<number, CellFormat>();
+  const [fonts] = elements(xml, "fonts");
+  const struck = [...elements(fonts?.content ?? "", "font")].map(({ content }) => isStruck(content));
   const [styles] = elements(xml, "cellXfs");
   return [...elements(styles?.content ?? "", "xf")].map(({ attributes }) => {
     const id = Number(attribute(attributes, "numFmtId"));
     const format = parsed.get(id) ?? parseFormat(codes.get(id) || "General");
     parsed.set(id, format);
-    return format;
+    return { format, struck: struck[Number(attribute(attributes, "fontId"))] ?? false };
   });
 }
 
-type Workbook = { strings: string[]; formats: NumberFormat[]; epoch: number };
+type Workbook = { strings: StringItem[]; styles: CellStyle[]; epoch: number };
 
-/** The widest sheet Excel has; a reference beyond it is not one. */
-const MAX_COLUMNS = 16_384;
-
-function cellText(attributes: string, content: string, { strings, formats, epoch }: Workbook): string {
+function cellText(attributes: string, content: string, { strings, styles, epoch }: Workbook): string {
+  const { format, struck } = styles[Number(attribute(attributes, "s") ?? 0)] ?? PLAIN;
+  const shownText = (text: string) => (format.text === null || text === "" ? text : format.text.replace("@", () => text));
   const type = attribute(attributes, "t");
-  if (type === "inlineStr") return stringItem(content);
+  if (type === "inlineStr") {
+    const { text, own } = stringItem(content);
+    return shownText(struck ? own : text);
+  }
   const [value] = elements(content, "v");
   if (!value) return "";
   const text = xmlText(value.content);
-  if (type === "s") return strings[Number(text)] ?? "";
+  if (type === "s") {
+    const item = strings[Number(text)];
+    return shownText((struck ? item?.own : item?.text) ?? "");
+  }
+  if (struck) return "";
   if (type === "b") return text === "1" ? "TRUE" : "FALSE";
-  if (type === "str" || type === "e" || type === "d") return text;
+  if (type === "str") return shownText(text);
+  if (type === "e" || type === "d") return text;
   const number = Number(text);
-  if (!Number.isFinite(number) || text.trim() === "") return text;
-  return shownNumber(number, formats[Number(attribute(attributes, "s") ?? 0)] ?? parseFormat("General"), epoch);
+  return !Number.isFinite(number) || text.trim() === "" ? text : shownNumber(number, format, epoch);
 }
 
 const isHidden = (attributes: string) => /^(?:1|true)$/.test(attribute(attributes, "hidden") ?? "");
 
+/** Cells of a sheet up to its last one in each row, with room for lists of every size. */
+const MAX_CELLS = 2_000_000;
+
 /** What is to be seen of a sheet: rows and columns that are hidden stay out, like hidden sheets. */
 function readSheet(xml: string, workbook: Workbook): SheetRow[] {
   const hidden = new Set<number>();
+  let columns = 0;
   for (const { attributes } of elements(xml, "col")) {
+    // Each is for one column or more, so there cannot be more of them.
+    if (++columns > MAX_COLUMNS) break;
     if (!isHidden(attributes)) continue;
     const last = Math.min(Number(attribute(attributes, "max")), MAX_COLUMNS);
     for (let column = Number(attribute(attributes, "min")); column <= last; column++) hidden.add(column - 1);
@@ -380,6 +522,7 @@ function readSheet(xml: string, workbook: Workbook): SheetRow[] {
 
   const rows: SheetRow[] = [];
   let next = 1;
+  let size = 0;
   for (const { attributes, content } of elements(xml, "row")) {
     const row = Number(attribute(attributes, "r")) || next;
     next = row + 1;
@@ -397,18 +540,23 @@ function readSheet(xml: string, workbook: Workbook): SheetRow[] {
       }
       column++;
     }
+    size += cells.length;
+    if (size > MAX_CELLS) throw new UnreadableWorkbookError("too large");
     if (hasText(cells)) rows.push({ row, cells });
   }
 
   // One cell over several rows, such as a name beside its sizes, belongs to each of them.
   const byRow = new Map(rows.map((entry) => [entry.row, entry.cells]));
   const end = rows.at(-1)?.row ?? 0;
+  let steps = 0;
   for (const { attributes } of elements(xml, "mergeCell")) {
     const range = /^([A-Z]+)(\d+):[A-Z]+(\d+)$/.exec(attribute(attributes, "ref") ?? "");
     if (!range) continue;
     const column = columnIndex(range[1]);
     const text = byRow.get(Number(range[2]))?.[column];
     for (let row = Number(range[2]) + 1; text && row <= Math.min(Number(range[3]), end); row++) {
+      // They do not overlap, except in a file made to take long.
+      if (++steps > MAX_CELLS) return rows;
       const cells = byRow.get(row);
       if (!cells) continue;
       while (cells.length <= column) cells.push("");
@@ -431,7 +579,7 @@ export async function readXlsx(bytes: Uint8Array): Promise<Sheet[]> {
   const [properties] = elements(workbook, "workbookPr");
   const contents: Workbook = {
     strings: [...elements((await read("xl/sharedStrings.xml")) ?? "", "si")].map(({ content }) => stringItem(content)),
-    formats: readFormats((await read("xl/styles.xml")) ?? ""),
+    styles: readStyles((await read("xl/styles.xml")) ?? ""),
     epoch: /date1904="(?:1|true)"/.test(properties?.attributes ?? "") ? EPOCH_1904 : EPOCH,
   };
 

@@ -206,6 +206,35 @@ describe("readXlsx", () => {
       ).toEqual(["1/2", "2026/1/2", "2026/1/2", "2026/1", "0.5", "2026/1/2"]);
       expect(await shown([[44562, 14]], '<workbookPr date1904="1"/>')).toEqual(["2026/1/2"]);
     });
+
+    it("follow the part of the format that is for them", async () => {
+      const accounting = '_-"NT$"* #,##0_-;-"NT$"* #,##0_-;_-"NT$"* "-"??_-;_-@_-';
+      const request = '#,##0;-#,##0;"面議"';
+      const bySize = "[>=1000]#,##0;0.00";
+      expect(
+        await shown([
+          [0, accounting], [350, accounting], [0, request], [350, request], [0, "#,##0"], [0, "0;-0;-"], [0, 41], [0, 44], [350, 44],
+          [12.5, bySize], [1234.5, bySize], [35, '"面議"'], [5, "0;@"], [7, "[<5]0.0;[<10]0.00;0"], [12, "[<5]0.0;[<10]0.00;0"],
+        ])
+      ).toEqual(["NT$ -", "NT$350", "面議", "350", "0", "-", "-", "$-", "$350", "12.5", "1235", "面議", "5", "7", "12"]);
+      // Excel has nothing for a number that meets no condition: it stays as it is.
+      expect(await shown([[12.5, "[>=1000]#,##0"], [1234.5, "[>=1000]#,##0"]])).toEqual(["12.5", "1235"]);
+      // Nothing at all: "#,###" for a zero, or a format that hides what is there.
+      expect(await shown([[0, "#,###"], [0.4, "#"], [35, ";;;"], [350, "#,###"]])).toEqual(["", "", "", "350"]);
+      // Red or in brackets instead of with a sign, it is still below zero.
+      expect(await shown([[-5, "0;[Red]0"], [-1200, "#,##0;(#,##0)"], [-5, '0;"停售"']])).toEqual(["-5", "-1200", "停售"]);
+    });
+
+    it("are text the way its format has it", async () => {
+      const [sheet] = await readXlsx(
+        workbook({
+          styles: `<numFmts><numFmt numFmtId="200" formatCode="0;0;0;&quot;型號 &quot;@"/><numFmt numFmtId="201" formatCode=";;;"/></numFmts>
+            <cellXfs><xf numFmtId="0"/><xf numFmtId="200"/><xf numFmtId="201"/><xf numFmtId="49"/></cellXfs>`,
+          sheet: `<row>${["1", "2", "3"].map((s) => `<c s="${s}" t="inlineStr"><is><t>M3</t></is></c>`).join("")}<c s="3"><v>805</v></c></row>`,
+        })
+      );
+      expect(sheet.rows[0].cells).toEqual(["型號 M3", "", "M3", "805"]);
+    });
   });
 
   it("leaves out what is hidden or struck through, and repeats what is merged", async () => {
@@ -222,15 +251,52 @@ describe("readXlsx", () => {
           <row r="3"><c r="A3"/>${plain("B3", "5W")}${plain("E3", "80")}</row>
           <row r="4" hidden="1">${plain("B4", "2024")}${plain("E4", "60")}</row>
           <row r="5">${plain("B5", "10W")}${text("E5", "<r><rPr><strike/></rPr><t>120</t></r>")}</row>
-        </sheetData><mergeCells><mergeCell ref="A2:A5"/><mergeCell ref="B1:C1"/></mergeCells></worksheet>`,
+          <row r="6">${text("B6", '<r><rPr><strike val="0"/></rPr><t>12W</t></r>')}${plain("E6", "130")}</row>
+        </sheetData><mergeCells><mergeCell ref="A2:A6"/><mergeCell ref="B1:C1"/></mergeCells></worksheet>`,
       })
     );
     expect(sheet.rows).toEqual([
       { row: 1, cells: ["品名", "規格", "", "", "單價"] },
       { row: 2, cells: ["燈泡", "3W", "", "", " 990"] },
       { row: 3, cells: ["燈泡", "5W", "", "", "80"] },
-      { row: 5, cells: ["燈泡", "10W", "", "", "120"] },
+      { row: 5, cells: ["燈泡", "10W"] },
+      { row: 6, cells: ["燈泡", "12W", "", "", "130"] },
     ]);
+  });
+
+  it("leaves out cells whose font is struck through", async () => {
+    const [sheet] = await readXlsx(
+      workbook({
+        styles: `<fonts><font><sz val="12"/></font><font><b/><strike/></font><font><strike val="0"/></font></fonts>
+          <cellXfs><xf numFmtId="0" fontId="0"/><xf numFmtId="0" fontId="1"/><xf numFmtId="0" fontId="2"/></cellXfs>`,
+        strings: ["螺絲", "停產螺帽", "<r><t>120</t></r><r><rPr><b/></rPr><t> 100</t></r>"],
+        sheet: `<row><c t="s"><v>0</v></c><c s="1"><v>40</v></c><c s="2"><v>35</v></c></row>
+          <row><c s="1" t="s"><v>1</v></c><c s="1"><v>3</v></c></row>
+          <row><c t="s"><v>0</v></c><c s="1" t="s"><v>2</v></c></row>`,
+      })
+    );
+    // The new price in a cell keeps its own font.
+    expect(sheet.rows).toEqual([
+      { row: 1, cells: ["螺絲", "", "35"] },
+      { row: 3, cells: ["螺絲", " 100"] },
+    ]);
+  });
+
+  it("does not take long over files made to", async () => {
+    const started = performance.now();
+    // Each of these took from half a minute to forever.
+    await expect(readXlsx(workbook({ sheet: `<row>${"<c>".repeat(200_000)}</row>` }))).resolves.toEqual([]);
+    await expect(readXlsx(workbook({ sheet: "<c ".repeat(200_000) }))).resolves.toEqual([]);
+    await expect(readXlsx(workbook({ strings: ["<rPh>".repeat(200_000)], sheet: "" }))).resolves.toEqual([]);
+    await expect(readXlsx(workbook({ sheet: '<row><c r="XFD1"><v>1</v></c></row>'.repeat(20_000) }))).resolves.toEqual([]);
+    await expect(readXlsx(workbook({ sheet: '<row><c r="IV1"><v>1</v></c></row>'.repeat(20_000) }))).rejects.toThrow("too large");
+    const styles = `<numFmts><numFmt numFmtId="200" formatCode="${"[".repeat(200_000)}"/></numFmts><cellXfs><xf numFmtId="200"/></cellXfs>`;
+    await expect(readXlsx(workbook({ styles, sheet: "<row><c><v>1</v></c></row>" }))).resolves.toEqual([]);
+    const merged = `<row><c><v>1</v></c></row>${"<row><c r='B1'><v>1</v></c></row>".repeat(5000)}`;
+    const [sheet] = await readXlsx(workbook({ sheet: merged, after: '<mergeCell ref="A1:A5001"/>'.repeat(100_000) }));
+    expect(sheet.rows[5000].cells).toEqual(["1", "1"]);
+    expect(cells(`螺絲${",".repeat(1_000_000)}`)[0].length).toBeLessThanOrEqual(256);
+    expect(performance.now() - started).toBeLessThan(10_000);
   });
 
   it("copes with prefixes, odd references and characters written as escapes", async () => {
@@ -251,6 +317,17 @@ describe("readXlsx", () => {
     ]);
   });
 });
+
+/** A workbook with one sheet of these rows; `strings` are shared, as text or as XML. */
+function workbook({ sheet, after = "", styles = "", strings = [] }: { sheet: string; after?: string; styles?: string; strings?: string[] }) {
+  return zip({
+    "xl/workbook.xml": `<workbook><sheets><sheet name="S" sheetId="1" r:id="r1"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<Relationships><Relationship Id="r1" Target="s.xml"/></Relationships>`,
+    "xl/styles.xml": `<styleSheet>${styles}</styleSheet>`,
+    "xl/sharedStrings.xml": `<sst>${strings.map((text) => `<si>${text.startsWith("<") ? text : `<t>${text}</t>`}</si>`).join("")}</sst>`,
+    "xl/s.xml": `<worksheet><sheetData>${sheet}</sheetData><mergeCells>${after}</mergeCells></worksheet>`,
+  });
+}
 
 /** A minimal zip archive of deflated files. */
 function zip(files: Record<string, string>): Uint8Array {
