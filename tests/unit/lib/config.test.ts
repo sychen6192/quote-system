@@ -221,6 +221,15 @@ describe("getAppConfig — v1.0 env vars", () => {
     expect(getAppConfig({ BRAND_COLOR: value }).appearance.brandColor).toBe("#1D4ED8");
   });
 
+  it.each([
+    ["NTD", "TWD"],
+    ["ntd", "TWD"],
+    ["RMB", "CNY"],
+    ["TWD", "TWD"],
+  ])("reads CURRENCY=%s as %s", (value, currency) => {
+    expect(getAppConfig({ CURRENCY: value }).money.currency).toBe(currency);
+  });
+
   it("upper-cases the currency and ignores an unsupported currency locale", () => {
     const config = getAppConfig({ CURRENCY: "usd", CURRENCY_LOCALE: "not a locale" });
     expect(config.money.currency).toBe("USD");

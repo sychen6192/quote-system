@@ -37,6 +37,19 @@ describe("currencyFractionDigits", () => {
   ])("%s → %i", (currency, digits) => {
     expect(currencyFractionDigits(currency)).toBe(digits);
   });
+
+  it("does not leave it to the browser where they disagree", () => {
+    const { NumberFormat } = Intl;
+    const asked: string[] = [];
+    jest.spyOn(Intl, "NumberFormat").mockImplementation((locale, options) => {
+      asked.push(options?.currency ?? "");
+      return new NumberFormat(locale, options);
+    });
+    const zero = Intl.supportedValuesOf("currency").filter((currency) => currencyFractionDigits(currency) === 0);
+    jest.restoreAllMocks();
+    expect(zero).toContain("IDR");
+    expect(asked.filter((currency) => zero.includes(currency))).toEqual([]);
+  });
 });
 
 describe("toCents / basis points", () => {

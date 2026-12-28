@@ -17,6 +17,7 @@ import {
   type SettingsLayer,
   type SmtpSecurity,
 } from "@/lib/settings/schema";
+import { CURRENCY_NICKNAMES } from "@/lib/currencies";
 import { parsePublicUrl } from "@/lib/public-url";
 import { validateQuoteNumberPattern } from "@/lib/quote-number";
 import type { BrandingKind } from "@/lib/settings/types";
@@ -159,7 +160,8 @@ function compact<T extends Record<string, unknown>>(fields: T): Partial<T> | und
 
 /** The env-var layer of the settings (only variables that are set and valid). */
 export function getEnvSettings(env: Env = process.env): EnvSettings {
-  const currency = clean(env.CURRENCY).toUpperCase();
+  const code = clean(env.CURRENCY).toUpperCase();
+  const currency = CURRENCY_NICKNAMES[code] ?? code;
   const currencyLocale = clean(env.CURRENCY_LOCALE);
   const pattern = clean(env.QUOTE_NUMBER_PATTERN);
   const smtpHost = isHostName(clean(env.SMTP_HOST)) ? clean(env.SMTP_HOST) : "";

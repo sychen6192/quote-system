@@ -36,6 +36,9 @@ export const COMMON_CURRENCIES = [
   "MXN",
 ] as const;
 
+/** What people call them besides the ISO 4217 code. */
+export const CURRENCY_NICKNAMES: Readonly<Record<string, string>> = { NTD: "TWD", RMB: "CNY" };
+
 /** What a quote can be in: the configured currency, the one it has, then the common ones. */
 export function currencyOptions(configured: string, current: string): string[] {
   return [...new Set([configured, current, ...COMMON_CURRENCIES])];

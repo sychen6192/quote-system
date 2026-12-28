@@ -62,18 +62,15 @@ export type CurrencyAmount = {
 /** 1 % = 100 basis points */
 export const BASIS_POINTS_PER_PERCENT = 100;
 
-// Currencies whose minor unit is not used in practice even though ISO 4217
-// (and therefore Intl) says otherwise, e.g. NT$ prices are always whole.
-const ZERO_DECIMAL_CURRENCIES = new Set([
-  "TWD",
-  "JPY",
-  "KRW",
-  "VND",
-  "CLP",
-  "ISK",
-  "HUF",
-  "UGX",
-]);
+// Currencies written without decimals, some of them against ISO 4217: NT$ and
+// Rp prices are always whole. Browsers do not agree about these (Firefox
+// follows ISO), and the preview must add up to what the server saves.
+const ZERO_DECIMAL_CURRENCIES = new Set(
+  (
+    "TWD JPY KRW VND IDR CLP ISK HUF UGX " +
+    "AFN ALL BIF COP DJF GNF IQD IRR KMF KPW LAK LBP MGA MMK PKR PYG RWF SLL SOS SYP VUV XAF XOF XPF YER"
+  ).split(" ")
+);
 
 const intlDigits = new Map<string, number>();
 
