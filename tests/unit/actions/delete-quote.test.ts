@@ -1,14 +1,12 @@
 jest.mock("@/db", () => ({ db: { transaction: jest.fn() } }));
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 
 import { revalidatePath } from "next/cache";
 import { deleteQuote } from "@/actions/delete-quote";
 import { db } from "@/db";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { createTxMock } from "./helpers";
 
 const mockTransaction = db.transaction as jest.Mock;
@@ -22,7 +20,7 @@ function useTx(queues: Parameters<typeof createTxMock>[0]) {
 }
 
 beforeEach(() => {
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   jest.spyOn(console, "error").mockImplementation(() => {});
 });
 

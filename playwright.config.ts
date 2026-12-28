@@ -14,6 +14,7 @@ const PORT = Number(process.env.E2E_PORT ?? 3100);
 const externalBaseURL = process.env.E2E_BASE_URL?.replace(/\/$/, "");
 const baseURL = externalBaseURL ?? `http://127.0.0.1:${PORT}`;
 const CI = !!process.env.CI;
+const ACCOUNTS = "**/accounts.e2e.ts";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -41,12 +42,14 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
+      testIgnore: ACCOUNTS,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
       // Chromium at 375 px rather than an iPhone preset: those run on WebKit,
       // a second browser download for everyone and for CI.
       name: "mobile",
+      testIgnore: ACCOUNTS,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 375, height: 812 },
@@ -55,6 +58,13 @@ export default defineConfig({
         deviceScaleFactor: 2,
       },
     },
+    {
+      // Last: while there are user accounts, the sign-in of the others is not valid.
+      name: "accounts",
+      testMatch: ACCOUNTS,
+      dependencies: ["desktop", "mobile"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
   ],
 
   webServer: externalBaseURL
@@ -62,7 +72,12 @@ export default defineConfig({
     : {
         command: "npm run build && node tests/e2e/start-server.mjs",
         url: `${baseURL}/api/health`,
-        env: { PORT: String(PORT), NEXT_TELEMETRY_DISABLED: "1" },
+        env: {
+          PORT: String(PORT),
+          NEXT_TELEMETRY_DISABLED: "1",
+          // User accounts need one.
+          AUTH_SECRET: process.env.AUTH_SECRET || "e2e-only-0123456789abcdef0123456789abcdef",
+        },
         reuseExistingServer: !CI,
         // A cold production build is slow.
         timeout: 10 * 60 * 1000,

@@ -19,7 +19,8 @@
 - **Set up in the app.** Company details, logo, company stamp, app icon, brand colour, quote numbering (`QT-{YYYY}{MM}{DD}-{SEQ:3}`, ROC years supported), default tax, terms, bank details, email sender, currency and time zone, all on the Settings page.
 - **Installable app (PWA).** Add it to your phone's home screen or your computer's dock; it opens in its own window and shows a friendly offline page when the network is gone.
 - **Built for phones and desktops.** Bottom tab bar and sticky action bars on phones, where the lines of a quote fold to one row each; keyboard shortcuts on desktop; light and dark themes; English and Traditional Chinese.
-- **Safe to run yourself.** Optional password sign-in, automatic database migrations, CSV export, scheduled backups, a multi-arch Docker image (amd64 and arm64) that runs as a non-root user.
+- **One password or a user account each.** Start with a shared password; when more people join, give everyone their own sign-in (administrators and members), and the activity log of a quote names who did what.
+- **Safe to run yourself.** Automatic database migrations, CSV export, scheduled backups, a multi-arch Docker image (amd64 and arm64) that runs as a non-root user.
 
 <p align="center">
   <img src="docs/images/quote-editor.png" alt="Quote editor with a live A4 preview next to the form" width="860">
@@ -90,6 +91,7 @@ Open **Settings** (the dashboard shows a checklist until this is done):
 | Payment | Bank name, bank code, account name and number (printed on quotes) |
 | Email | How mail is sent (your mailbox over SMTP, or Resend), sender name and address, CC, reply-to, and a test email ([guide](docs/deploy/email.md)) |
 | Regional | Currency, money format, time zone, Taiwan 統編 lookup |
+| Users | Optional: a user account for each person instead of the shared password ([guide](docs/deploy/users.md)) |
 | About | Version, email and sign-in status, install the app, CSV export |
 
 Everything saved here is stored in the database, takes precedence over `.env`, and is included in database backups.
@@ -120,8 +122,8 @@ Set values on the Settings page where you can; environment variables in `.env` p
 |---|---|---|
 | `DATABASE_URL` | set by `docker-compose.yml` | PostgreSQL connection string (required when running without the bundle) |
 | `POSTGRES_PASSWORD` | none, required | Database password for the bundled PostgreSQL (letters and digits). Only used when the database is first created |
-| `APP_PASSWORD` | empty (sign-in off) | Shared sign-in password. Changing it signs everyone out |
-| `AUTH_SECRET` | derived from `APP_PASSWORD`, with a warning | Random string of at least 32 characters that signs session cookies |
+| `APP_PASSWORD` | empty (sign-in off) | Shared sign-in password. Changing it signs everyone out. Opens nothing once there are user accounts |
+| `AUTH_SECRET` | derived from `APP_PASSWORD`, with a warning | Random string of at least 32 characters that signs session cookies. Required for user accounts and for saving a mail password in the app |
 | `APP_HOSTS` | empty (any host name) | Only used with sign-in off. Empty, the app answers under any name and logs a warning, once per start, the first time it is reached under a name that is not local. Set it to the names you use, comma-separated (`quote.example.com`, `*.example.com`), and every other name gets "Unknown host" (HTTP 421), which protects against DNS rebinding. IP addresses, `localhost`, single-label names, names ending in `.local`, `.lan`, `.home`, `.home.arpa`, `.internal`, `.localdomain` or `.localhost`, and `SITE_ADDRESS` always work; `*` allows every name and silences the warning |
 | `TRUST_PROXY_HOPS` | `1` | Reverse proxies in front of the app that each append to `X-Forwarded-For`. Only tells clients apart for the sign-in, email and VAT-number lookup rate limits; set `2` for e.g. Cloudflare in front of a NAS reverse proxy |
 | `APP_NAME` | company name, then "Quote System" | Name of the installed app |
@@ -176,19 +178,22 @@ Set values on the Settings page where you can; environment variables in `.env` p
 
 Write `KEY=value` without quotes; the one exception is an `APP_PASSWORD` with characters other than letters, digits and `. _ ~ ! @ % ^ * + = : , -`, which goes in single quotes (see [Install](#by-hand-with-docker-compose)). Branding images can still be mounted the old way, as `branding/logo.png`, `branding/stamp.png` and `branding/icon.png` next to `docker-compose.yml`; uploads on the Settings page take precedence.
 
-## Password protection
+## Sign-in
 
 Sign-in is on when `APP_PASSWORD` is set (the installer sets a random one). Everyone shares that password; a session lasts 30 days.
 
-- Change the password in `.env` and run `docker compose up -d`: everyone is signed out. Use letters, digits and `. _ ~ ! @ % ^ * + = : , -`, or put the whole password in single quotes.
+With more than one or two people, switch to **user accounts** under Settings → Users: everyone gets their own email address and password, members cannot change settings, and somebody who leaves can be shut out alone. Accounts replace the shared password. See [User accounts](docs/deploy/users.md), also for getting back in when no administrator can sign in.
+
+- Change the shared password in `.env` and run `docker compose up -d`: everyone is signed out. Use letters, digits and `. _ ~ ! @ % ^ * + = : , -`, or put the whole password in single quotes.
 - Wrong passwords are throttled. The counts are kept in memory (a restart clears them); a successful sign-in resets the count of that browser or address and does not count toward the shared limit.
   - A browser that has signed in here before keeps a device cookie (`qs_device`, 400 days, sent only to the sign-in API) and is limited on its own: after 5 wrong passwords it waits up to 15 minutes. The limits below never apply to it, so wrong guesses from elsewhere cannot lock it out. Changing `APP_PASSWORD` or `AUTH_SECRET` forgets every device.
   - Any other browser: after 5 wrong passwords from one client address, sign-in pauses for up to 15 minutes for that address. On top of that, all such browsers together get at most 30 failed attempts a minute, because a client that talks to the app directly can make up its address. While that shared limit is reached, browsers that never signed in here wait up to a minute; browsers that have, and everyone already signed in, are not affected.
+  - With user accounts, a known browser only counts as known for the account it signed in with, and all other browsers together get 10 wrong passwords per account in 15 minutes.
   - The client address is the `X-Forwarded-For` entry written by the nearest proxy (the bundled Caddy sets it). If several proxies in front of the app each add one, set `TRUST_PROXY_HOPS` to their number.
 - Session cookies are `HttpOnly` and `SameSite=Lax`, and `Secure` when the request came over HTTPS (Caddy tells the app).
 - `/api/health` and the app's icons and manifest stay public so health checks and installs work.
 
-Without a password, anyone who can reach the port can read and change your quotes, so keep the one the installer set. Never expose an instance without `APP_PASSWORD` to the internet, and prefer HTTPS when you do. If you turn sign-in off on a trusted network and reach the app by a domain name (a NAS reverse proxy, Tailscale's `*.ts.net`, a tunnel), also list those names in `APP_HOSTS`: every other name is then refused with "Unknown host", so a web page cannot reach the app through DNS rebinding. Without `APP_HOSTS` the app answers under any name and logs a warning the first time it is reached under one that is not local (an IP address, `localhost`, a single-label or `.local`-style name, or `SITE_ADDRESS`). Docker publishes ports past host firewalls such as ufw, so use `APP_BIND=127.0.0.1` when only Caddy should be reachable.
+Without a sign-in, anyone who can reach the port can read and change your quotes, so keep the password the installer set. Never expose an instance without `APP_PASSWORD` or user accounts to the internet, and prefer HTTPS when you do. If you turn sign-in off on a trusted network and reach the app by a domain name (a NAS reverse proxy, Tailscale's `*.ts.net`, a tunnel), also list those names in `APP_HOSTS`: every other name is then refused with "Unknown host", so a web page cannot reach the app through DNS rebinding. Without `APP_HOSTS` the app answers under any name and logs a warning the first time it is reached under one that is not local (an IP address, `localhost`, a single-label or `.local`-style name, or `SITE_ADDRESS`). Docker publishes ports past host firewalls such as ufw, so use `APP_BIND=127.0.0.1` when only Caddy should be reachable.
 
 ## Backup and restore
 
@@ -338,7 +343,6 @@ tests/         Jest unit tests (tests/unit) and Playwright smoke tests (tests/e2
 - Public share links where customers can view and accept a quote
 - Convert an accepted quote into an invoice
 - A different currency per quote
-- Multiple users with roles
 - Creating and editing quotes while offline
 - More languages
 

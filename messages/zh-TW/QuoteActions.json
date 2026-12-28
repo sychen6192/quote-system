@@ -61,7 +61,8 @@
     },
     "disabled": {
       "title": "尚未設定寄信功能",
-      "settings": "寄信設定"
+      "settings": "寄信設定",
+      "askAdmin": "請管理員在設定裡開啟。"
     }
   }
 }

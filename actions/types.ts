@@ -2,7 +2,8 @@
 // facing English summary for logs; the UI picks its text from `code` (and
 // from the Validation-namespace keys in `fieldErrors`). Raw DB / Resend
 // error text never goes into a result.
-import { assertAuthenticated, isUnauthenticatedError } from "@/lib/auth/guard";
+import type { Viewer } from "@/lib/auth/accounts";
+import { assertAdmin, assertAuthenticated, isForbiddenError, isUnauthenticatedError } from "@/lib/auth/guard";
 
 export type ActionFailure =
   | {
@@ -16,6 +17,8 @@ export type ActionFailure =
   | { success: false; code: "CONFLICT"; message: string }
   | { success: false; code: "INTERNAL"; message: string }
   | { success: false; code: "UNAUTHORIZED"; message: string }
+  /** Signed in, but only administrators may do this. */
+  | { success: false; code: "FORBIDDEN"; message: string }
   | {
       success: false;
       code: "RATE_LIMITED";
@@ -92,18 +95,40 @@ export const validationError = (
   fieldErrors: Record<string, string[] | undefined>
 ): ActionFailure => ({ success: false, code: "VALIDATION", fieldErrors });
 
-/**
- * First line of every server action: null when the caller may proceed,
- * otherwise the UNAUTHORIZED result to return as-is.
- */
-export async function requireAuth(): Promise<ActionFailure | null> {
+export const forbidden = (): ActionFailure => ({
+  success: false,
+  code: "FORBIDDEN",
+  message: "Administrators only",
+});
+
+type Authorized = { viewer: Viewer; denied: null } | { viewer: null; denied: ActionFailure };
+
+async function authorizeWith(check: () => Promise<Viewer>): Promise<Authorized> {
   try {
-    await assertAuthenticated();
-    return null;
+    return { viewer: await check(), denied: null };
   } catch (error) {
-    if (isUnauthenticatedError(error)) return unauthorized();
+    if (isUnauthenticatedError(error)) return { viewer: null, denied: unauthorized() };
+    if (isForbiddenError(error)) return { viewer: null, denied: forbidden() };
     throw error;
   }
+}
+
+/** First line of a server action that records who called it. Return `denied` as-is. */
+export const authorize = (): Promise<Authorized> => authorizeWith(assertAuthenticated);
+
+/** The same for what only administrators may do. */
+export const authorizeAdmin = (): Promise<Authorized> => authorizeWith(assertAdmin);
+
+/**
+ * First line of every other server action: null when the caller may proceed,
+ * otherwise the failure to return as-is.
+ */
+export async function requireAuth(): Promise<ActionFailure | null> {
+  return (await authorize()).denied;
+}
+
+export async function requireAdmin(): Promise<ActionFailure | null> {
+  return (await authorizeAdmin()).denied;
 }
 
 /** Postgres SQLSTATE of an error, looking through drizzle's wrappers. */

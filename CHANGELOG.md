@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- **User accounts.** Settings → Users switches from the shared password to an account per person: everyone signs in with their own email address and password, administrators manage settings and users, members work with quotes and customers, and the activity log of a quote names who did what. New users and people who forgot their password get a one-time link (sent by email when that is set up), so nobody ever handles somebody else's password. Deactivating someone signs them out everywhere at once. Nothing changes until you switch: installs with `APP_PASSWORD` keep working as before. If no administrator can sign in, `docker compose exec app node password-link.mjs you@example.com` is the way back in. See [User accounts](docs/deploy/users.md).
 - **Send email from your own mailbox.** Settings → Email now offers three ways: off, your own mail server or mailbox (SMTP; one button fills in Gmail's), or Resend. "Send test email" sends one message and, if it fails, says why in plain words along with the server's own reply. The password or API key is stored encrypted with `AUTH_SECRET`, is never sent to a browser, and still can come from `.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD`, `RESEND_API_KEY`). Installs with only `RESEND_API_KEY` keep working unchanged. See the [email guide](docs/deploy/email.md).
 - **A failed send says why.** Sending a quote now tells a refused address from a wrong password, an unreachable server or a sending limit.
 - **Pick a customer from a list.** Clicking the empty company name field on a quote (or its ▾ button) lists the customers you quoted most recently. Picking one fills in the contact person, email, phone, VAT number and address from their last quote, plus its payment terms and delivery method (only into those fields while they are empty or still hold what an earlier pick put there, so nothing typed by hand is replaced; a message says what was carried over). Typing still searches every saved customer, as before. "New quote" from the customer list carries the terms too.
@@ -33,6 +34,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Messages that report success, a warning or an error are easier to read in the light theme: their text colours missed the 4.5:1 contrast that the rest of the app keeps.
 - Table headings no longer wrap: in Chinese a heading next to a wide column broke after every character ("報價單" took three lines in Customers).
 - In the quote editor on a 1280px screen with the preview open, the item name field was about ten characters wide. It is wider now, and the number columns are narrower.
 - Clicking a button in a message (Undo, Reload…) no longer takes focus, which could make a menu opened right afterwards close by itself once the messages went away.

@@ -57,7 +57,7 @@ export default async function NewQuotePage({
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
   const query = await searchParams;
-  await requireSession(locale, pagePath(locale, "/quotes/new", query));
+  const { user } = await requireSession(locale, pagePath(locale, "/quotes/new", query));
   setRequestLocale(locale);
 
   const [settings, branding, cookieStore] = await Promise.all([
@@ -70,8 +70,10 @@ export default async function NewQuotePage({
     today,
     validityDays: settings.quote.validityDays,
     taxRate: settings.quote.defaultTaxRate,
-    // Settings' default salesperson, else whoever saved the last quote on this device.
+    // Whoever is signed in; without accounts Settings' default salesperson,
+    // else the one on the last quote saved on this device.
     salesperson:
+      user?.name ||
       settings.quote.defaultSalesperson ||
       readLastSalesperson(cookieStore.get(LAST_SALESPERSON_COOKIE)?.value),
     notes: settings.quote.defaultNotes,

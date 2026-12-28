@@ -10,10 +10,10 @@ import { quoteFormSchema, quoteIdSchema, toFieldErrors } from "@/lib/schemas/quo
 import { recordQuoteEvent } from "@/services/events";
 import { getSettings } from "@/services/settings";
 import {
+  authorize,
   conflict,
   internalError,
   notFound,
-  requireAuth,
   validationError,
   type ActionResult,
   type QuoteVersion,
@@ -50,7 +50,7 @@ export async function updateQuote(
   data: unknown,
   expectedUpdatedAt?: QuoteVersion
 ): Promise<ActionResult> {
-  const denied = await requireAuth();
+  const { viewer, denied } = await authorize();
   if (denied) return denied;
 
   const idResult = quoteIdSchema.safeParse(id);
@@ -115,7 +115,7 @@ export async function updateQuote(
         .insert(quotationItems)
         .values(values.items.map((item) => ({ ...item, quotationId: quoteId })));
 
-      await recordQuoteEvent(tx, quoteId, "updated");
+      await recordQuoteEvent(tx, viewer, quoteId, "updated");
     });
   } catch (error) {
     if (error instanceof QuoteNotFound) return notFound(`Quote ${quoteId}`);

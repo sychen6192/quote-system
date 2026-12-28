@@ -86,7 +86,6 @@ describe("mergeSettings — env only (existing deployments)", () => {
         replyTo: "",
       },
       features: { twVatLookup: false },
-      auth: { enabled: false },
       version: expect.any(String),
     });
   });
@@ -133,7 +132,6 @@ describe("mergeSettings — env only (existing deployments)", () => {
       replyTo: "sales@acme.test",
     });
     expect(s.features.twVatLookup).toBe(true);
-    expect(s.auth.enabled).toBe(true);
   });
 
   it.each<[string, Env]>([

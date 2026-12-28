@@ -40,6 +40,7 @@ export function AboutSection() {
   const locale = useLocale();
   const headingId = useId();
   const { data } = useSettingsPage();
+  const signInOn = data.authMode !== "off";
   const install = useSyncExternalStore<InstallState | null>(noSubscribe, readInstallState, () => null);
   // What <InstallAppButton> offers here (the browser's prompt, or its own
   // iOS / Safari steps); the generic instructions are only for the rest.
@@ -67,12 +68,10 @@ export function AboutSection() {
               </span>
             </Row>
             <Row label={t("signIn")}>
-              <span className={data.authEnabled ? "text-success" : "text-warning"}>
-                {data.authEnabled ? t("on") : t("off")}
-              </span>
+              <span className={signInOn ? "text-success" : "text-warning"}>{signInOn ? t("on") : t("off")}</span>
             </Row>
           </dl>
-          {data.authEnabled ? (
+          {signInOn ? (
             <div className="mt-4">
               <LogoutButton variant="outline" size="default" className="h-11 md:h-9" />
             </div>

@@ -33,5 +33,8 @@
   "imageDimensionsTooLarge": "圖片解析度過高，請縮小至約 400 萬像素以內（例如 2048 × 2048）。",
   "invalidHost": "請輸入伺服器名稱，例如 smtp.example.com。",
   "invalidPort": "連接埠須介於 1 到 65535 之間。",
-  "needsAuthSecret": "請先在 .env 設定 AUTH_SECRET，才能在這裡儲存。"
+  "needsAuthSecret": "請先在 .env 設定 AUTH_SECRET，才能在這裡儲存。",
+  "passwordTooShort": "密碼至少要 10 個字元。",
+  "wrongPassword": "目前的密碼不正確。",
+  "emailTaken": "這個電子郵件已經有帳號了。"
 }

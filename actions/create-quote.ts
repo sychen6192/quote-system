@@ -14,10 +14,10 @@ import { quoteFormSchema, toFieldErrors } from "@/lib/schemas/quote";
 import { recordQuoteEvent } from "@/services/events";
 import { getSettings } from "@/services/settings";
 import {
+  authorize,
   internalError,
   pgConstraintName,
   pgErrorCode,
-  requireAuth,
   validationError,
   type ActionResult,
 } from "./types";
@@ -32,7 +32,7 @@ function isNumberCollision(error: unknown): boolean {
 }
 
 export async function createQuote(data: unknown): Promise<ActionResult> {
-  const denied = await requireAuth();
+  const { viewer, denied } = await authorize();
   if (denied) return denied;
 
   const parsed = quoteFormSchema.safeParse(data);
@@ -81,7 +81,7 @@ export async function createQuote(data: unknown): Promise<ActionResult> {
           .insert(quotationItems)
           .values(values.items.map((item) => ({ ...item, quotationId: quote.id })));
 
-        await recordQuoteEvent(tx, quote.id, "created", { quotationNumber });
+        await recordQuoteEvent(tx, viewer, quote.id, "created", { quotationNumber });
         return quote.id;
       });
 

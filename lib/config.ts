@@ -1,5 +1,4 @@
 import * as path from "node:path";
-import { authEnabled } from "@/lib/auth/session";
 import {
   SETTINGS_DEFAULTS,
   mergeSettings,
@@ -214,7 +213,6 @@ export function getEnvSettings(env: Env = process.env): EnvSettings {
   return {
     layer,
     secrets: { resendApiKey, smtpPassword: clean(env.SMTP_PASSWORD) },
-    authEnabled: authEnabled(env),
   };
 }
 

@@ -18,8 +18,12 @@ describe("isPublicPath", () => {
     "/api/branding/logo",
     "/api/branding/icon",
     "/api/branding-icon",
+    "/api/auth/setup",
     "/en/login",
     "/zh-TW/login",
+    // One-time links; next-intl adds a missing locale.
+    "/zh-TW/join/abc_DEF-123",
+    "/join/abc_DEF-123",
   ])("%s is public", (p) => expect(isPublicPath(p)).toBe(true));
 
   // The company seal authenticates documents: only signed-in views need it
@@ -46,6 +50,12 @@ describe("isPublicPath", () => {
     "/api/quotes/1/pdf",
     "/api/export/quotes",
     "/API/health",
+    "/en/join",
+    "/en/join/",
+    "/en/join/abc/extra",
+    "/fr/join/abc",
+    "/en/account",
+    "/en/settings",
   ])("%s is private", (p) => expect(isPublicPath(p)).toBe(false));
 });
 

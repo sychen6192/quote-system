@@ -67,8 +67,6 @@ export type EnvSettings = {
   layer: SettingsLayer;
   /** RESEND_API_KEY and SMTP_PASSWORD ("" when unset): never sent to the client */
   secrets: Record<SecretName, string>;
-  /** APP_PASSWORD is set */
-  authEnabled: boolean;
 };
 
 export type SettingsMeta = {
@@ -255,7 +253,6 @@ export function mergeSettings(
       replyTo: pick("mail", "replyTo"),
     },
     features: { twVatLookup: pick("features", "twVatLookup") },
-    auth: { enabled: env.authEnabled },
     version: "",
   };
 

@@ -21,5 +21,12 @@
   "textRow": "{label}: {value}",
   "openOnline": "View the quotation online",
   "testSubject": "Email test from {company}",
-  "testBody": "If you can read this, your quote system can send email."
+  "testBody": "If you can read this, your quote system can send email.",
+  "inviteSubject": "Your account for {company}'s quotation system",
+  "inviteBody": "{inviter} has set up an account for you in the quotation system. Choose a password, then sign in with this email address.",
+  "inviteExpiry": "The link works once, within 7 days.",
+  "resetSubject": "Reset your password for {company}'s quotation system",
+  "resetBody": "{inviter} has sent you a link to choose a new password.",
+  "resetExpiry": "The link works once, within 24 hours.",
+  "choosePassword": "Choose a password"
 }

@@ -47,7 +47,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 export default async function DashboardPage({ params }: { params: Params }) {
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
-  await requireSession(locale, pagePath(locale, ""));
+  const { isAdmin } = await requireSession(locale, pagePath(locale, ""));
   setRequestLocale(locale);
   const t = await getTranslations("Dashboard");
 
@@ -73,7 +73,9 @@ export default async function DashboardPage({ params }: { params: Params }) {
     firstQuote: metrics.totalQuotes > 0,
     install: cookieStore.get(APP_INSTALLED_COOKIE)?.value === "1",
   };
+  // Its first steps are in Settings, which only administrators can open.
   const showChecklist =
+    isAdmin &&
     cookieStore.get(SETUP_DISMISSED_COOKIE)?.value !== "1" && !setupProgress(setupDone).complete;
   const checklist = showChecklist ? <SetupChecklist done={setupDone} /> : null;
   const firstRun = metrics.totalQuotes === 0;
@@ -97,7 +99,7 @@ export default async function DashboardPage({ params }: { params: Params }) {
       <PageContainer className="space-y-6">
         {header}
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-          <FirstRunHero showCompanyLink={!setupDone.company} />
+          <FirstRunHero showCompanyLink={isAdmin && !setupDone.company} />
           {checklist}
         </div>
       </PageContainer>

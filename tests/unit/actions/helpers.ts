@@ -38,7 +38,6 @@ export function testSettings(overrides: Partial<EffectiveSettings> = {}): Effect
       replyTo: "",
     },
     features: { twVatLookup: true },
-    auth: { enabled: false },
     version: "1",
     ...overrides,
   };

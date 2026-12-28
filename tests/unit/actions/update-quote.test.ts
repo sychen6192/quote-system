@@ -1,15 +1,13 @@
 jest.mock("@/db", () => ({ db: { transaction: jest.fn() } }));
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/services/settings", () => ({ getSettings: jest.fn() }));
 
 import { revalidatePath } from "next/cache";
 import { updateQuote } from "@/actions/update-quote";
 import { db } from "@/db";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { getSettings } from "@/services/settings";
 import { createTxMock, testSettings } from "./helpers";
 
@@ -54,7 +52,7 @@ function useTx(queues: Parameters<typeof createTxMock>[0]) {
 }
 
 beforeEach(() => {
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   mockSettings.mockResolvedValue(testSettings());
   useTx({ select: [[{ id: 1, customerId: 42 }], [{ n: 0 }]] });
   jest.spyOn(console, "error").mockImplementation(() => {});
@@ -129,7 +127,16 @@ describe("updateQuote", () => {
       { position: 0, productName: "Widget", description: null, unit: null, quantity: 2, unitPrice: 10_000, isTaxable: true, quotationId: 1 },
       { position: 1, productName: "Manual", description: "PDF", unit: null, quantity: 1, unitPrice: 0, isTaxable: false, quotationId: 1 },
     ]);
-    expect(event).toEqual({ quoteId: 1, type: "updated", data: {} });
+    expect(event).toEqual({ quoteId: 1, type: "updated", data: {}, userId: null, actorName: null });
+  });
+
+  it("records who saved it", async () => {
+    mockAuth.mockResolvedValue({
+      user: { id: 7, name: "Alice", email: "alice@acme.test", role: "member" },
+      isAdmin: false,
+    });
+    await updateQuote(1, validInput());
+    expect(txMock.argsOf("insert", "values").at(-1)).toMatchObject({ userId: 7, actorName: "Alice" });
     expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
   });
 

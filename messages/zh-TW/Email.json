@@ -21,5 +21,12 @@
   "textRow": "{label}：{value}",
   "openOnline": "線上檢視報價單",
   "testSubject": "寄信測試：{company}",
-  "testBody": "收到這封信，表示報價系統的寄信設定已經可以使用。"
+  "testBody": "收到這封信，表示報價系統的寄信設定已經可以使用。",
+  "inviteSubject": "{company} 邀請您使用報價系統",
+  "inviteBody": "{inviter} 為您開了報價系統的帳號。請先設定密碼，之後用這個信箱登入。",
+  "inviteExpiry": "連結 7 天內有效，只能使用一次。",
+  "resetSubject": "重新設定 {company} 報價系統的密碼",
+  "resetBody": "{inviter} 為您準備了重新設定密碼的連結。",
+  "resetExpiry": "連結 24 小時內有效，只能使用一次。",
+  "choosePassword": "設定密碼"
 }

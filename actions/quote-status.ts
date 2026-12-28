@@ -8,9 +8,9 @@ import { quoteIdSchema } from "@/lib/schemas/quote";
 import { canTransition, isQuoteStatus, normalizeStatus, type QuoteStatus } from "@/lib/status";
 import { recordQuoteEvent } from "@/services/events";
 import {
+  authorize,
   internalError,
   notFound,
-  requireAuth,
   validationError,
   type ActionResult,
 } from "./types";
@@ -23,7 +23,7 @@ class QuoteNotFound extends Error {}
  * again is a successful no-op (double clicks, stale tabs).
  */
 export async function setQuoteStatus(id: unknown, status: unknown): Promise<ActionResult> {
-  const denied = await requireAuth();
+  const { viewer, denied } = await authorize();
   if (denied) return denied;
 
   const idResult = quoteIdSchema.safeParse(id);
@@ -57,7 +57,7 @@ export async function setQuoteStatus(id: unknown, status: unknown): Promise<Acti
           decidedAt: to === "accepted" || to === "rejected" ? now : null,
         })
         .where(eq(quotations.id, quoteId));
-      await recordQuoteEvent(tx, quoteId, "status_changed", { from, to });
+      await recordQuoteEvent(tx, viewer, quoteId, "status_changed", { from, to });
       return true;
     });
   } catch (error) {

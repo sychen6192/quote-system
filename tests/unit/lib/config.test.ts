@@ -242,7 +242,6 @@ describe("getEnvSettings", () => {
         features: undefined,
       },
       secrets: { smtpPassword: "", resendApiKey: "" },
-      authEnabled: false,
     });
   });
 
@@ -270,10 +269,9 @@ describe("getEnvSettings", () => {
     expect(JSON.stringify(env.layer)).not.toContain("p@ss");
   });
 
-  it("treats TW_VAT_LOOKUP=0 as an explicit false and APP_PASSWORD as auth", () => {
-    const env = getEnvSettings({ TW_VAT_LOOKUP: "0", APP_PASSWORD: "'pw'" });
+  it("treats TW_VAT_LOOKUP=0 as an explicit false", () => {
+    const env = getEnvSettings({ TW_VAT_LOOKUP: "0" });
     expect(env.layer.features).toEqual({ twVatLookup: false });
-    expect(env.authEnabled).toBe(true);
   });
 
   it("getAppNameOverride strips quotes", () => {

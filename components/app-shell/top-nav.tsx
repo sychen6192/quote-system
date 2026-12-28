@@ -4,13 +4,15 @@ import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { Link, usePathname } from "@/navigation";
 import { useAppConfig } from "@/components/providers/app-config-provider";
+import { useViewer } from "@/components/providers/viewer-provider";
 import LanguageSwitcher from "@/components/language-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { InstallAppButton } from "@/components/pwa/install-app-button";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { cn } from "@/lib/utils";
 import { brandDisplayName } from "./brand-name";
-import { NAV_ITEMS, isNavActive } from "./nav-config";
+import { isNavActive, navItems } from "./nav-config";
+import { UserMenu } from "./user-menu";
 
 /**
  * Sticky top bar. md+: brand, section links and the preference controls.
@@ -20,6 +22,7 @@ export function TopNav() {
   const t = useTranslations("Nav");
   const tMeta = useTranslations("Metadata");
   const config = useAppConfig();
+  const { user, isAdmin } = useViewer();
   const locale = useLocale();
   const pathname = usePathname();
   const brand = brandDisplayName(config, locale, tMeta("title"));
@@ -46,7 +49,7 @@ export function TopNav() {
 
         <nav aria-label={t("mainNavigation")} className="hidden md:block">
           <ul className="flex items-center gap-1">
-            {NAV_ITEMS.map((item) => {
+            {navItems(isAdmin).map((item) => {
               const active = isNavActive(item.href, pathname);
               return (
                 <li key={item.key}>
@@ -72,7 +75,9 @@ export function TopNav() {
           <InstallAppButton variant="icon" />
           <LanguageSwitcher />
           <ThemeToggle />
-          {config.authEnabled ? (
+          {user ? (
+            <UserMenu user={user} />
+          ) : config.authEnabled ? (
             <LogoutButton
               showLabel={false}
               className="h-11 w-11 text-muted-foreground hover:text-foreground md:h-9 md:w-9"

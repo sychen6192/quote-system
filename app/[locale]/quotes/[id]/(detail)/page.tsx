@@ -14,6 +14,7 @@ import { DocumentViewer } from "@/components/quote-detail/document-viewer";
 import type { QuoteEventRecord } from "@/components/quote-detail/model";
 import { MobileActionBar } from "@/components/quote-detail/quote-actions";
 import { ActivityCard, CustomerCard, DetailsCard } from "@/components/quote-detail/side-cards";
+import { authMode } from "@/lib/auth/accounts";
 import { isAuthenticated } from "@/lib/auth/guard";
 import { pickCompanyName } from "@/lib/company-name";
 import { todayInTimeZone } from "@/lib/dates";
@@ -73,7 +74,8 @@ export default async function QuoteDetailPage({ params }: { params: Params }) {
   const quoteId = parseQuoteId(id);
   if (quoteId === null) notFound();
 
-  const [quote, settings, branding, labels, t] = await Promise.all([
+  const [mode, quote, settings, branding, labels, t] = await Promise.all([
+    authMode(),
     loadQuote(quoteId),
     getSettings(),
     getDocumentBranding("html"),
@@ -105,7 +107,7 @@ export default async function QuoteDetailPage({ params }: { params: Params }) {
     customerEmail: view.customer.email,
     companyName: pickCompanyName(settings.company.name, settings.company.nameLocal, lang),
     mailEnabled: settings.mail.enabled,
-    authEnabled: settings.auth.enabled,
+    authEnabled: mode !== "off",
     locale: lang,
     pdfFilename: localizedPdfFilename(quote.quotationNumber, lang),
   };
@@ -114,11 +116,12 @@ export default async function QuoteDetailPage({ params }: { params: Params }) {
     id: event.id,
     type: event.type,
     data: event.data ?? null,
+    actor: event.actorName,
     createdAt: event.createdAt.toISOString(),
   }));
   // Quotes from before the activity log still show when they were created.
   if (!events.some((event) => event.type === "created") && quote.createdAt) {
-    events.push({ id: -1, type: "created", data: null, createdAt: quote.createdAt.toISOString() });
+    events.push({ id: -1, type: "created", data: null, actor: null, createdAt: quote.createdAt.toISOString() });
   }
 
   const validUntilLabel = date(view.validUntil);

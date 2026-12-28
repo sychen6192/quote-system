@@ -61,7 +61,8 @@
     },
     "disabled": {
       "title": "Email isn't set up yet",
-      "settings": "Email settings"
+      "settings": "Email settings",
+      "askAdmin": "Ask an administrator to set it up."
     }
   }
 }

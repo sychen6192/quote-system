@@ -1,6 +1,7 @@
 import "server-only";
 import type { db } from "@/db";
 import { quoteEvents } from "@/db/schema";
+import type { Viewer } from "@/lib/auth/accounts";
 
 export const QUOTE_EVENT_TYPES = [
   "created",
@@ -20,9 +21,13 @@ export type DbExecutor =
 /** Appends to a quote's activity log; call inside the transaction that made the change. */
 export async function recordQuoteEvent(
   tx: DbExecutor,
+  viewer: Viewer,
   quoteId: number,
   type: QuoteEventType,
   data: Record<string, unknown> = {}
 ): Promise<void> {
-  await tx.insert(quoteEvents).values({ quoteId, type, data });
+  const { user } = viewer;
+  await tx
+    .insert(quoteEvents)
+    .values({ quoteId, type, data, userId: user?.id ?? null, actorName: user?.name ?? null });
 }

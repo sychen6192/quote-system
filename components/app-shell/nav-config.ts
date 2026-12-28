@@ -2,14 +2,26 @@
 // mobile tab bar and the layout. Pathnames are locale-less ("/quotes/12"),
 // as next-intl's usePathname() returns them.
 
-export type NavKey = "dashboard" | "quotes" | "customers" | "settings";
+export type NavKey = "dashboard" | "quotes" | "customers" | "settings" | "account";
+export type NavItem = { key: NavKey; href: string };
 
-export const NAV_ITEMS: readonly { key: NavKey; href: string }[] = [
+const SECTIONS: readonly NavItem[] = [
   { key: "dashboard", href: "/" },
   { key: "quotes", href: "/quotes" },
   { key: "customers", href: "/customers" },
-  { key: "settings", href: "/settings" },
 ];
+const SETTINGS: NavItem = { key: "settings", href: "/settings" };
+export const ACCOUNT_HREF = "/account";
+
+/** The links in the top bar: Settings is for administrators only. */
+export function navItems(isAdmin: boolean): readonly NavItem[] {
+  return isAdmin ? [...SECTIONS, SETTINGS] : SECTIONS;
+}
+
+/** The phone tab bar always has four sections around its "new quote" button. */
+export function tabItems(isAdmin: boolean): readonly NavItem[] {
+  return [...SECTIONS, isAdmin ? SETTINGS : { key: "account", href: ACCOUNT_HREF }];
+}
 
 export const NEW_QUOTE_HREF = "/quotes/new";
 
@@ -34,7 +46,7 @@ const OWN_ACTION_BAR: readonly RegExp[] = [
 ];
 
 // Pages without any app chrome (no top nav, no tab bar).
-const BARE_PAGES: readonly RegExp[] = [/^\/login$/];
+const BARE_PAGES: readonly RegExp[] = [/^\/login$/, /^\/join\//];
 
 export type ShellChrome = {
   /** top nav + skip link */

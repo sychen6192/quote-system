@@ -1,4 +1,8 @@
+jest.mock("@/db", () => jest.requireActual("../../helpers/accounts-db").accountsDbMock());
+jest.mock("@/services/users", () => ({}));
+
 import { NextRequest } from "next/server";
+import { forgetAccounts } from "@/lib/auth/accounts";
 import { createDeviceToken, verifyDeviceToken, verifySessionToken } from "@/lib/auth/session";
 
 const ORIGINAL = { ...process.env };
@@ -52,6 +56,7 @@ async function fillOverallCap(login: LoginRoute) {
 }
 
 beforeEach(() => {
+  forgetAccounts(false);
   process.env.APP_PASSWORD = "s3cret";
   process.env.AUTH_SECRET = "0123456789abcdef0123456789abcdef";
 });

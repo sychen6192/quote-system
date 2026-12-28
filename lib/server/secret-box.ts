@@ -3,7 +3,7 @@
 // key comes from AUTH_SECRET, which lives in .env and not in the database.
 import "server-only";
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
-import { cleanEnv } from "@/lib/auth/session";
+import { authSecretSet, cleanEnv } from "@/lib/auth/session";
 import type { SecretName } from "@/lib/settings/secrets";
 
 type Env = Record<string, string | undefined>;
@@ -13,9 +13,7 @@ const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
 /** Without AUTH_SECRET there is nothing to encrypt with: secrets can only come from .env. */
-export function canStoreSecrets(env: Env = process.env): boolean {
-  return cleanEnv(env.AUTH_SECRET) !== "";
-}
+export const canStoreSecrets = authSecretSet;
 
 function key(env: Env): Buffer {
   const secret = cleanEnv(env.AUTH_SECRET);

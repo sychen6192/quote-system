@@ -18,7 +18,8 @@
     "payment": "付款資訊",
     "email": "電子郵件",
     "regional": "地區與幣別",
-    "about": "關於"
+    "about": "關於",
+    "users": "使用者"
   },
   "guard": {
     "title": "要儲存變更嗎？",
@@ -294,5 +295,66 @@
     "installNeedsHttps": "需要 https:// 網址才能安裝。",
     "dataTitle": "資料管理",
     "export": "匯出報價單（CSV）"
+  },
+  "users": {
+    "title": "使用者",
+    "introPassword": "現在大家共用一組密碼。改用個人帳號後，每個人用自己的電子郵件登入，操作紀錄也會留下是誰做的；共用密碼就不能再登入。",
+    "introOff": "現在只要連得上這個系統就能使用。改用個人帳號後，每個人用自己的電子郵件登入，操作紀錄也會留下是誰做的。",
+    "start": "改用個人帳號",
+    "needsAuthSecret": "請先在 .env 設定 AUTH_SECRET 並重新啟動。",
+    "name": "姓名",
+    "email": "電子郵件",
+    "password": "密碼",
+    "role": "權限",
+    "roles": {
+      "admin": "管理員",
+      "member": "成員"
+    },
+    "roleHints": {
+      "admin": "可以使用全部功能，包括設定與使用者",
+      "member": "可以處理報價單與客戶，不能更改設定"
+    },
+    "first": {
+      "title": "建立您的帳號",
+      "description": "您會成為管理員，接著就能新增其他人。",
+      "submit": "建立並登入",
+      "done": "帳號已建立，接著可以新增其他使用者。"
+    },
+    "add": "新增使用者",
+    "addTitle": "新增使用者",
+    "addSubmit": "新增",
+    "edit": "編輯",
+    "editTitle": "編輯使用者",
+    "save": "儲存",
+    "you": "您",
+    "invited": "尚未設定密碼",
+    "inactive": "已停用",
+    "lastSignIn": "最近登入：{date}",
+    "menu": "{name}：更多操作",
+    "inviteLink": "產生新的邀請連結",
+    "resetLink": "產生重設密碼的連結",
+    "deactivate": "停用",
+    "activate": "恢復使用",
+    "delete": "刪除",
+    "deleteTitle": "要刪除{name}的帳號嗎？",
+    "deleteDescription": "對方會立刻登出，無法再登入。報價單與操作紀錄都會保留。",
+    "link": {
+      "title": "把連結傳給{name}",
+      "sentTitle": "已寄給{name}",
+      "description": "對方打開後設定密碼就能登入。連結只能使用一次，{date} 前有效。",
+      "notSent": "信沒有寄出，請自己把連結傳給對方。",
+      "label": "連結",
+      "copy": "複製",
+      "copied": "已複製連結",
+      "done": "完成"
+    },
+    "toast": {
+      "saved": "已儲存",
+      "deactivated": "{name}已停用",
+      "activated": "{name}可以登入了",
+      "deleted": "{name}的帳號已刪除",
+      "failed": "沒有完成，請再試一次。",
+      "forbidden": "只有管理員可以這麼做。"
+    }
   }
 }

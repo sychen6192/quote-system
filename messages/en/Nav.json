@@ -9,7 +9,8 @@
     "quotes": "Quotes",
     "new": "New",
     "customers": "Customers",
-    "settings": "Settings"
+    "settings": "Settings",
+    "account": "Account"
   },
   "mainNavigation": "Main navigation",
   "home": "{name} home",
@@ -22,5 +23,7 @@
     "light": "Light",
     "dark": "Dark",
     "system": "System"
-  }
+  },
+  "account": "My account",
+  "userMenu": "Account menu: {name}"
 }

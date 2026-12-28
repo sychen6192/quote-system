@@ -64,23 +64,25 @@ describe("activityEntries", () => {
   const at = "2026-10-09T03:00:00.000Z";
   it("normalises the stored events", () => {
     expect(
-      activityEntries([
-        { id: 1, type: "created", data: { quotationNumber: "QT-1" }, createdAt: at },
-        { id: 2, type: "status_changed", data: { from: "draft", to: "sent" }, createdAt: at },
-        { id: 3, type: "status_changed", data: { to: "bogus" }, createdAt: at },
-        { id: 4, type: "emailed", data: { to: "a@x.tw", cc: ["b@x.tw", 3, ""] }, createdAt: at },
-        { id: 5, type: "emailed", data: null, createdAt: at },
-        { id: 6, type: "something_new", data: {}, createdAt: at },
-        { id: 7, type: "status_changed", data: { from: "nope", to: "accepted" }, createdAt: at },
-      ])
+      activityEntries(
+        [
+          { id: 1, type: "created", data: { quotationNumber: "QT-1" }, actor: "Alice" },
+          { id: 2, type: "status_changed", data: { from: "draft", to: "sent" }, actor: "Bob" },
+          { id: 3, type: "status_changed", data: { to: "bogus" }, actor: null },
+          { id: 4, type: "emailed", data: { to: "a@x.tw", cc: ["b@x.tw", 3, ""] }, actor: null },
+          { id: 5, type: "emailed", data: null, actor: null },
+          { id: 6, type: "something_new", data: {}, actor: null },
+          { id: 7, type: "status_changed", data: { from: "nope", to: "accepted" }, actor: null },
+        ].map((event) => ({ ...event, createdAt: at }))
+      )
     ).toEqual([
-      { id: 1, at, kind: "created" },
-      { id: 2, at, kind: "status", from: "draft", to: "sent" },
-      { id: 3, at, kind: "updated" },
-      { id: 4, at, kind: "emailed", to: "a@x.tw", cc: ["b@x.tw"] },
-      { id: 5, at, kind: "emailed", to: "", cc: [] },
-      { id: 6, at, kind: "unknown" },
-      { id: 7, at, kind: "status", from: null, to: "accepted" },
+      { id: 1, at, actor: "Alice", kind: "created" },
+      { id: 2, at, actor: "Bob", kind: "status", from: "draft", to: "sent" },
+      { id: 3, at, actor: null, kind: "updated" },
+      { id: 4, at, actor: null, kind: "emailed", to: "a@x.tw", cc: ["b@x.tw"] },
+      { id: 5, at, actor: null, kind: "emailed", to: "", cc: [] },
+      { id: 6, at, actor: null, kind: "unknown" },
+      { id: 7, at, actor: null, kind: "status", from: null, to: "accepted" },
     ]);
   });
 });

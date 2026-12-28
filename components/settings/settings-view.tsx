@@ -42,6 +42,7 @@ import { QuotesSection } from "./quotes-section";
 import { PaymentSection } from "./payment-section";
 import { EmailSection } from "./email-section";
 import { RegionalSection } from "./regional-section";
+import { UsersSection } from "./users-section";
 import { AboutSection } from "./about-section";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -391,6 +392,7 @@ export function SettingsView({ data }: { data: SettingsPageData }) {
               {tab === "payment" ? <PaymentSection /> : null}
               {tab === "email" ? <EmailSection /> : null}
               {tab === "regional" ? <RegionalSection /> : null}
+              {tab === "users" ? <UsersSection /> : null}
               {tab === "about" ? <AboutSection /> : null}
             </div>
           ))}

@@ -1,9 +1,6 @@
 jest.mock("@/db", () => ({ db: { transaction: jest.fn() } }));
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/services/settings", () => ({ getSettings: jest.fn() }));
 jest.mock("@/lib/quote-number", () => ({
   ...jest.requireActual("@/lib/quote-number"),
@@ -14,6 +11,7 @@ import { revalidatePath } from "next/cache";
 import { createQuote } from "@/actions/create-quote";
 import { db } from "@/db";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { allocateQuoteNumber } from "@/lib/quote-number";
 import { getSettings } from "@/services/settings";
 import { createTxMock, testSettings } from "./helpers";
@@ -62,7 +60,7 @@ function uniqueViolation(constraint = "quotations_quotation_number_unique") {
 let txMock: ReturnType<typeof createTxMock>;
 
 beforeEach(() => {
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   mockSettings.mockResolvedValue(testSettings());
   mockAllocate.mockResolvedValue("QT-20260401-001");
   txMock = createTxMock({ insert: [[{ id: 11 }], [{ id: 5 }], [], []] });
@@ -171,7 +169,13 @@ describe("createQuote", () => {
         { position: 0, productName: "Widget", description: "Blue", unit: "個", quantity: 2, unitPrice: 10_000, isTaxable: true, quotationId: 5 },
         { position: 1, productName: "Shipping box", description: null, unit: null, quantity: 1, unitPrice: 5_000, isTaxable: true, quotationId: 5 },
       ]);
-      expect(event).toEqual({ quoteId: 5, type: "created", data: { quotationNumber: "QT-20260401-001" } });
+      expect(event).toEqual({
+        quoteId: 5,
+        type: "created",
+        data: { quotationNumber: "QT-20260401-001" },
+        userId: null,
+        actorName: null,
+      });
       expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
     });
 

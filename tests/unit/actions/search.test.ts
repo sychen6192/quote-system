@@ -1,7 +1,4 @@
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/services/customers", () => ({
   searchCustomerOptions: jest.fn(),
   recentCustomerOptions: jest.fn(),
@@ -13,6 +10,7 @@ jest.mock("@/services/products", () => ({
 
 import { searchCustomers, searchProducts } from "@/actions/search";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { recentCustomerOptions, searchCustomerOptions } from "@/services/customers";
 import { recentProductOptions, searchProductOptions } from "@/services/products";
 
@@ -23,7 +21,7 @@ const mockProducts = searchProductOptions as jest.Mock;
 const mockRecentProducts = recentProductOptions as jest.Mock;
 
 beforeEach(() => {
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   mockCustomers.mockResolvedValue([{ companyName: "Acme" }]);
   mockRecent.mockResolvedValue([{ companyName: "Recent Co" }]);
   mockProducts.mockResolvedValue([{ productName: "Widget", unitPrice: 100 }]);

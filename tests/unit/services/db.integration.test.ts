@@ -3,10 +3,7 @@
 // WARNING: truncates every quote table in that database.
 //   TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/qs_a2 npx jest tests/unit/services/db.integration
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(async () => undefined),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/services/settings", () => ({ getSettings: jest.fn() }));
 
 import { sql } from "drizzle-orm";

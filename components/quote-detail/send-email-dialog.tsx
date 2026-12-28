@@ -24,6 +24,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { LOCALES, type AppLocale } from "@/i18n/locales";
 import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/navigation";
+import { useViewer } from "@/components/providers/viewer-provider";
 import { useQuoteDetail } from "./detail-context";
 import { MAX_CC, looksLikeEmail, splitEmailList } from "./model";
 
@@ -57,6 +58,7 @@ export function SendEmailDialog({
   const tCommon = useTranslations("Common");
   const tMail = useTranslations("Errors.mail");
   const router = useRouter();
+  const { isAdmin } = useViewer();
   const { quote, status, downloadHref } = useQuoteDetail();
   const ids = useId();
   const id = (name: string) => `${ids}-${name}`;
@@ -142,6 +144,8 @@ export function SendEmailDialog({
       case "UNAUTHORIZED":
         reloadForSignIn(tCommon("sessionExpired"));
         return;
+      default:
+        toast.error(t("errors.sendFailed"));
     }
   };
 
@@ -218,12 +222,16 @@ export function SendEmailDialog({
                 <MailWarning aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-warning" />
                 <div className="space-y-1">
                   <p className="font-semibold">{t("disabled.title")}</p>
-                  <Link
-                    href="/settings"
-                    className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline sm:min-h-0 sm:pt-1"
-                  >
-                    {t("disabled.settings")}
-                  </Link>
+                  {isAdmin ? (
+                    <Link
+                      href="/settings#email"
+                      className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline sm:min-h-0 sm:pt-1"
+                    >
+                      {t("disabled.settings")}
+                    </Link>
+                  ) : (
+                    <p>{t("disabled.askAdmin")}</p>
+                  )}
                 </div>
               </div>
             ) : null}

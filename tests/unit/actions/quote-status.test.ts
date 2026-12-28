@@ -1,14 +1,12 @@
 jest.mock("@/db", () => ({ db: { transaction: jest.fn() } }));
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 
 import { revalidatePath } from "next/cache";
 import { setQuoteStatus } from "@/actions/quote-status";
 import { db } from "@/db";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { createTxMock } from "./helpers";
 
 const mockTransaction = db.transaction as jest.Mock;
@@ -25,7 +23,7 @@ const lastSet = () => txMock.argsOf("update", "set")[0] as Record<string, unknow
 const lastEvent = () => txMock.argsOf("insert", "values")[0];
 
 beforeEach(() => {
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   jest.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -61,7 +59,7 @@ describe("setQuoteStatus", () => {
     expect(set).toMatchObject({ status: "sent", decidedAt: null });
     expect(set?.sentAt).toBeInstanceOf(Date);
     expect(set?.updatedAt).toBeInstanceOf(Date);
-    expect(lastEvent()).toEqual({ quoteId: 5, type: "status_changed", data: { from: "draft", to: "sent" } });
+    expect(lastEvent()).toMatchObject({ quoteId: 5, type: "status_changed", data: { from: "draft", to: "sent" } });
     expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
   });
 

@@ -43,6 +43,11 @@ export function safeNextPath(raw: unknown, fallback = `/${DEFAULT_LOCALE}`): str
   }
 }
 
+/** Where a one-time link for choosing a password leads. */
+export function joinPath(locale: AppLocale, token: string): string {
+  return `/${locale}/join/${encodeURIComponent(token)}`;
+}
+
 export function loginPath(locale: AppLocale, next?: string | null): string {
   const base = `/${locale}/login`;
   return next ? `${base}?next=${encodeURIComponent(next)}` : base;

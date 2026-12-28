@@ -70,14 +70,17 @@ export type QuoteEventRecord = {
   id: number;
   type: string;
   data: Record<string, unknown> | null;
+  /** who did it; null without user accounts */
+  actor: string | null;
   /** ISO timestamp */
   createdAt: string;
 };
 
-export type ActivityEntry =
-  | { id: number; at: string; kind: "created" | "updated" | "duplicated" | "unknown" }
-  | { id: number; at: string; kind: "status"; from: QuoteStatus | null; to: QuoteStatus }
-  | { id: number; at: string; kind: "emailed"; to: string; cc: string[] };
+export type ActivityEntry = { id: number; at: string; actor: string | null } & (
+  | { kind: "created" | "updated" | "duplicated" | "unknown" }
+  | { kind: "status"; from: QuoteStatus | null; to: QuoteStatus }
+  | { kind: "emailed"; to: string; cc: string[] }
+);
 
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.trim() !== "") : [];
@@ -86,7 +89,7 @@ const strings = (value: unknown): string[] =>
 export function activityEntries(events: readonly QuoteEventRecord[]): ActivityEntry[] {
   return events.map((event): ActivityEntry => {
     const data = event.data ?? {};
-    const base = { id: event.id, at: event.createdAt };
+    const base = { id: event.id, at: event.createdAt, actor: event.actor };
     switch (event.type) {
       case "created":
       case "updated":

@@ -3,8 +3,9 @@
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/navigation";
+import { useViewer } from "@/components/providers/viewer-provider";
 import { cn } from "@/lib/utils";
-import { NAV_ITEMS, NEW_QUOTE_HREF, isNavActive, type NavKey } from "./nav-config";
+import { NEW_QUOTE_HREF, isNavActive, tabItems, type NavKey } from "./nav-config";
 import { NAV_ICONS } from "./nav-icons";
 
 function TabLink({ navKey, href, pathname }: { navKey: NavKey; href: string; pathname: string }) {
@@ -38,7 +39,8 @@ function TabLink({ navKey, href, pathname }: { navKey: NavKey; href: string; pat
 export function BottomTabBar() {
   const t = useTranslations("Nav");
   const pathname = usePathname();
-  const [dashboard, quotes, customers, settings] = NAV_ITEMS;
+  const { isAdmin } = useViewer();
+  const items = tabItems(isAdmin);
   const creating = isNavActive(NEW_QUOTE_HREF, pathname);
 
   return (
@@ -47,7 +49,7 @@ export function BottomTabBar() {
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-safe backdrop-blur-md supports-[backdrop-filter]:bg-background/90 md:hidden print:hidden"
     >
       <ul className="mx-auto grid h-16 max-w-lg grid-cols-5 items-stretch pl-safe-1 pr-safe-1">
-        {[dashboard, quotes].map((item) => (
+        {items.slice(0, 2).map((item) => (
           <li key={item.key} className="min-w-0">
             <TabLink navKey={item.key} href={item.href} pathname={pathname} />
           </li>
@@ -68,7 +70,7 @@ export function BottomTabBar() {
             <span aria-hidden="true">{t("short.new")}</span>
           </Link>
         </li>
-        {[customers, settings].map((item) => (
+        {items.slice(2).map((item) => (
           <li key={item.key} className="min-w-0">
             <TabLink navKey={item.key} href={item.href} pathname={pathname} />
           </li>

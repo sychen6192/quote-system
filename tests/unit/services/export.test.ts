@@ -1,12 +1,10 @@
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/services/settings", () => ({ getSettings: jest.fn() }));
 jest.mock("@/services/quotes", () => ({ quoteExportBatches: jest.fn() }));
 
 import { GET } from "@/app/api/export/quotes/route";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { csvEscape, exportFilename, quotesCsvStream, quotesToCsv, toCsv } from "@/services/export";
 import { quoteExportBatches, type QuoteListItem } from "@/services/quotes";
 import { getSettings } from "@/services/settings";
@@ -226,7 +224,7 @@ describe("GET /api/export/quotes", () => {
   }
 
   beforeEach(() => {
-    (assertAuthenticated as jest.Mock).mockResolvedValue(undefined);
+    (assertAuthenticated as jest.Mock).mockResolvedValue(SHARED_VIEWER);
     (getSettings as jest.Mock).mockResolvedValue(testSettings());
     exportBatches.mockImplementation(batchesOf([[quote({ subtotal: 123500, taxAmount: 6200, totalAmount: 129700 })]]));
     jest.spyOn(console, "error").mockImplementation(() => {});

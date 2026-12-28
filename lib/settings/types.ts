@@ -55,7 +55,6 @@ export type EffectiveSettings = {
     replyTo: string;
   };
   features: { twVatLookup: boolean };
-  auth: { enabled: boolean };
   /** Changes whenever settings or branding assets change (cache busting). */
   version: string;
 };
@@ -77,6 +76,7 @@ export type PublicAppConfig = {
   brandColor: string;
   twVatLookup: boolean;
   mailEnabled: boolean;
+  /** people sign in, with a shared password or with their own account */
   authEnabled: boolean;
   /** e.g. /api/branding/logo?v=<version> */
   logoUrl: string;

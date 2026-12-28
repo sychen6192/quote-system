@@ -32,6 +32,8 @@ export type ProxyDecision =
 
 const localeAlternation = LOCALES.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
 const LOGIN_PAGE = new RegExp(`^/(${localeAlternation})/login$`);
+// One-time links for choosing a password. Without a locale too: next-intl adds it.
+const JOIN_PAGE = new RegExp(`^(/(${localeAlternation}))?/join/[A-Za-z0-9_-]+$`);
 
 const PUBLIC_PATHS: readonly RegExp[] = [
   /^\/api\/health$/,
@@ -41,6 +43,7 @@ const PUBLIC_PATHS: readonly RegExp[] = [
   /^\/api\/branding\/(logo|icon)$/,
   /^\/api\/branding-icon$/,
   LOGIN_PAGE,
+  JOIN_PAGE,
 ];
 
 export function isPublicPath(pathname: string): boolean {

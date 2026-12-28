@@ -1,4 +1,4 @@
-import { NAV_ITEMS, isNavActive, shellChrome } from "@/components/app-shell/nav-config";
+import { isNavActive, navItems, shellChrome, tabItems } from "@/components/app-shell/nav-config";
 import { firstParam, mergeQuery, withQuery } from "@/components/app-shell/query";
 
 describe("isNavActive", () => {
@@ -22,8 +22,23 @@ describe("isNavActive", () => {
 
   it("has exactly one active item for each section page", () => {
     for (const path of ["/", "/quotes", "/quotes/3/edit", "/customers", "/settings"]) {
-      expect(NAV_ITEMS.filter((item) => isNavActive(item.href, path))).toHaveLength(1);
+      expect(navItems(true).filter((item) => isNavActive(item.href, path))).toHaveLength(1);
+      expect(tabItems(true).filter((item) => isNavActive(item.href, path))).toHaveLength(1);
     }
+  });
+});
+
+describe("navItems / tabItems", () => {
+  const keys = (items: readonly { key: string }[]) => items.map((item) => item.key);
+
+  it("shows Settings to administrators only", () => {
+    expect(keys(navItems(true))).toEqual(["dashboard", "quotes", "customers", "settings"]);
+    expect(keys(navItems(false))).toEqual(["dashboard", "quotes", "customers"]);
+  });
+
+  it("gives everyone else their account in the phone tab bar, which needs four sections", () => {
+    expect(keys(tabItems(true))).toEqual(["dashboard", "quotes", "customers", "settings"]);
+    expect(keys(tabItems(false))).toEqual(["dashboard", "quotes", "customers", "account"]);
   });
 });
 
@@ -44,8 +59,9 @@ describe("shellChrome", () => {
     expect(shellChrome("/quotes/abc").tabBar).toBe(true);
   });
 
-  it("hides all chrome on the login page", () => {
+  it("hides all chrome on the sign-in and choose-a-password pages", () => {
     expect(shellChrome("/login")).toEqual({ nav: false, tabBar: false });
+    expect(shellChrome("/join/abc_DEF-123")).toEqual({ nav: false, tabBar: false });
   });
 });
 

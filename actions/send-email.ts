@@ -24,9 +24,9 @@ import { recordQuoteEvent } from "@/services/events";
 import { getQuoteById } from "@/services/quotes";
 import { getDocumentBranding, getSettings } from "@/services/settings";
 import {
+  authorize,
   notFound,
   rateLimited,
-  requireAuth,
   validationError,
   type ActionFailure,
 } from "./types";
@@ -73,7 +73,7 @@ function defaultLocale(currencyLocale: string): AppLocale {
  * language.
  */
 export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
-  const denied = await requireAuth();
+  const { viewer, denied } = await authorize();
   if (denied) return denied;
 
   const parsed = sendEmailSchema.safeParse(input);
@@ -142,9 +142,9 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
           .update(quotations)
           .set({ ...(from === "draft" ? { status: "sent" as const } : {}), sentAt: now, updatedAt: now })
           .where(eq(quotations.id, id));
-        await recordQuoteEvent(tx, id, "emailed", { to: recipient, cc: ccList });
+        await recordQuoteEvent(tx, viewer, id, "emailed", { to: recipient, cc: ccList });
         if (from === "draft") {
-          await recordQuoteEvent(tx, id, "status_changed", { from, to: "sent" });
+          await recordQuoteEvent(tx, viewer, id, "status_changed", { from, to: "sent" });
         }
       });
       revalidatePath("/[locale]", "layout");

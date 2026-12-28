@@ -4,10 +4,7 @@ jest.mock("@/db", () => {
   return { db };
 });
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/services/settings", () => ({ invalidateSettingsCache: jest.fn() }));
 
 import { revalidatePath } from "next/cache";
@@ -16,6 +13,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { deleteBrandingAsset, saveSecrets, saveSettings, uploadBrandingAsset } from "@/actions/settings";
 import { db } from "@/db";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { openSecret } from "@/lib/server/secret-box";
 import { MAX_BRANDING_BYTES } from "@/lib/settings/branding";
 import type { SettingsSection } from "@/lib/settings/schema";
@@ -75,7 +73,7 @@ function form(fields: Record<string, string | Blob>): FormData {
 beforeEach(() => {
   chains = [];
   failWith = null;
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   mockInsert.mockImplementation((...args: unknown[]) => {
     const b = builder();
     chains[chains.length - 1].push({ method: "insert", args });

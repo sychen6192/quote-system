@@ -76,3 +76,20 @@ export async function settle(page: Page, ms = 1000): Promise<void> {
   await page.waitForLoadState("load");
   await page.waitForTimeout(ms);
 }
+
+/** Creates a quote through the editor and returns its id (the page ends on the quote). */
+export async function createQuote(page: Page, company: string): Promise<number> {
+  await page.goto("/en/quotes/new");
+  await page.locator('[name="companyName"]').fill(company);
+  const salesperson = page.locator('[name="salesperson"]');
+  if ((await salesperson.inputValue()) === "") await salesperson.fill("E2E Sales");
+  await page.locator('[name="items.0.productName"]').fill("Leak probe");
+  await page.locator('[name="items.0.unitPrice"]').fill("100");
+  await page
+    .getByRole("button", { name: /^(Save quote|Save)$/ })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
+  return Number(new URL(page.url()).pathname.split("/").pop());
+}

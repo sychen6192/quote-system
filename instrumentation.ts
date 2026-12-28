@@ -5,5 +5,9 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { migrateOnBoot } = await import("./lib/db/migrate");
     await migrateOnBoot();
+    // Know from the start whether people sign in with accounts, so a database
+    // outage right after a restart cannot leave that question open.
+    const { accountsExist } = await import("./lib/auth/accounts");
+    await accountsExist();
   }
 }

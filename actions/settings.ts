@@ -17,7 +17,7 @@ import type { BrandingKind } from "@/lib/settings/types";
 import { invalidateSettingsCache } from "@/services/settings";
 import {
   internalError,
-  requireAuth,
+  requireAdmin,
   validationError,
   type ActionResult,
 } from "./types";
@@ -36,7 +36,7 @@ export async function saveSettings(
   section: SettingsSection,
   data: Record<string, unknown>
 ): Promise<ActionResult> {
-  const denied = await requireAuth();
+  const denied = await requireAdmin();
   if (denied) return denied;
 
   if (!isSettingsSection(section)) return validationError({ section: ["invalidValue"] });
@@ -85,7 +85,7 @@ export async function saveSettings(
 export async function saveSecrets(
   data: Partial<Record<SecretName, string | null>>
 ): Promise<ActionResult> {
-  const denied = await requireAuth();
+  const denied = await requireAdmin();
   if (denied) return denied;
 
   if (data === null || typeof data !== "object" || Array.isArray(data)) {
@@ -131,7 +131,7 @@ export async function saveSecrets(
 
 /** FormData: `kind` (logo | stamp | icon) and `file` (PNG/JPEG, ≤ 1 MB, ≤ 2048² pixels). */
 export async function uploadBrandingAsset(formData: FormData): Promise<ActionResult> {
-  const denied = await requireAuth();
+  const denied = await requireAdmin();
   if (denied) return denied;
 
   // A hand-crafted request can send any serialisable value here.
@@ -168,7 +168,7 @@ export async function uploadBrandingAsset(formData: FormData): Promise<ActionRes
 
 /** Removes an uploaded image; the env/disk/default fallback applies again. */
 export async function deleteBrandingAsset(kind: BrandingKind): Promise<ActionResult> {
-  const denied = await requireAuth();
+  const denied = await requireAdmin();
   if (denied) return denied;
 
   if (!isBrandingKind(kind)) return validationError({ kind: ["invalidValue"] });

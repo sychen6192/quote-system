@@ -3,10 +3,7 @@
 // WARNING: clears app_settings, app_secrets and branding_assets in that database.
 //   TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/qs_a3 npx jest tests/unit/settings/db.integration
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(async () => undefined),
-  isUnauthenticatedError: () => false,
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 
 import { sql } from "drizzle-orm";
 import { deleteBrandingAsset, saveSecrets, saveSettings, uploadBrandingAsset } from "@/actions/settings";

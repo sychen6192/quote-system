@@ -47,6 +47,29 @@ export const customers = pgTable(
   ]
 );
 
+export const USER_ROLES = ["admin", "member"] as const;
+
+// 1b. User accounts. While the table is empty everyone shares APP_PASSWORD
+//     (or sign-in is off); from the first row on, people sign in as themselves.
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  /** lower case (lib/auth/accounts.ts) */
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  role: text("role", { enum: USER_ROLES }).notNull().default("member"),
+  /** null until the person has opened their link and chosen a password */
+  passwordHash: text("password_hash"),
+  active: boolean("active").notNull().default(true),
+  /** part of every session token: raising it signs the user out everywhere */
+  sessionVersion: integer("session_version").notNull().default(1),
+  /** SHA-256 of the one-time link for choosing a password */
+  linkTokenHash: text("link_token_hash").unique(),
+  linkExpiresAt: timestamp("link_expires_at"),
+  lastSignInAt: timestamp("last_sign_in_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export const QUOTE_STATUSES = ["draft", "sent", "accepted", "rejected"] as const;
 export const DISCOUNT_TYPES = ["amount", "percent"] as const;
 
@@ -136,6 +159,9 @@ export const quoteEvents = pgTable(
       .references(() => quotations.id, { onDelete: "cascade" }),
     type: text("type").notNull(),
     data: jsonb("data").$type<Record<string, unknown>>(),
+    /** Who did it: the account, and its name at the time (kept if the account goes). */
+    userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+    actorName: text("actor_name"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [index("quote_events_quote_id_idx").on(t.quoteId, t.createdAt)]

@@ -1,11 +1,9 @@
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/lib/email/send", () => ({ sendMail: jest.fn() }));
 jest.mock("@/services/settings", () => ({ getSettings: jest.fn() }));
 
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { sendMail } from "@/lib/email/send";
 import { getSettings } from "@/services/settings";
 import { testSettings } from "./helpers";
@@ -20,7 +18,7 @@ let sendTestEmail: typeof import("@/actions/test-email").sendTestEmail;
 beforeEach(async () => {
   jest.clearAllMocks();
   jest.spyOn(console, "error").mockImplementation(() => {});
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   mockSend.mockResolvedValue({ ok: true });
   mockSettings.mockResolvedValue(testSettings());
   await jest.isolateModulesAsync(async () => {

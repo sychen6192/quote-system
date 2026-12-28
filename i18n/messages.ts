@@ -27,6 +27,7 @@ export const MESSAGE_NAMESPACES = [
   "QuoteDetail",
   "Email",
   "Settings",
+  "Account",
   "Pwa",
 ] as const;
 

@@ -8,11 +8,12 @@ import { notFound } from "next/navigation";
 import NextTopLoader from "nextjs-toploader";
 import { routing } from "@/navigation";
 import { getPublicConfig } from "@/services/settings";
-import { isAuthenticated } from "@/lib/auth/guard";
+import { getViewer } from "@/lib/auth/guard";
 import { brandColorCss, brandHex } from "@/lib/brand-color";
 import { AppConfigProvider } from "@/components/providers/app-config-provider";
 import { signedOutConfig } from "@/components/providers/signed-out-config";
 import { ThemeProvider } from "@/components/providers/theme-provider";
+import { NOBODY, ViewerProvider, type ClientViewer } from "@/components/providers/viewer-provider";
 import { AppToaster } from "@/components/providers/app-toaster";
 import { AppShell } from "@/components/app-shell/app-shell";
 import { appDisplayName, brandDisplayName, shortAppName } from "@/components/app-shell/brand-name";
@@ -88,14 +89,20 @@ export default async function LocaleLayout({
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
 
-  const [messages, config, signedIn] = await Promise.all([
+  const [messages, config, viewer] = await Promise.all([
     getMessages(),
     getPublicConfig(),
-    // Always true without APP_PASSWORD.
-    isAuthenticated(),
+    // The page checks for itself and reports a database that is away.
+    getViewer().catch(() => null),
   ]);
   // The config is serialised into every page, the sign-in page included.
-  const clientConfig = signedIn ? config : signedOutConfig(config);
+  const clientConfig = viewer ? config : signedOutConfig(config);
+  const clientViewer: ClientViewer = viewer
+    ? {
+        user: viewer.user && { name: viewer.user.name, email: viewer.user.email },
+        isAdmin: viewer.isAdmin,
+      }
+    : NOBODY;
   const brandCss = brandColorCss(config.brandColor);
   const brand = brandHex(config.brandColor);
 
@@ -114,9 +121,11 @@ export default async function LocaleLayout({
           <NextTopLoader color={brand} height={3} showSpinner={false} shadow={false} zIndex={1600} />
           <NextIntlClientProvider messages={messages}>
             <AppConfigProvider value={clientConfig}>
-              <AppShell>{children}</AppShell>
-              <AppToaster />
-              <PwaRoot />
+              <ViewerProvider value={clientViewer}>
+                <AppShell>{children}</AppShell>
+                <AppToaster />
+                <PwaRoot />
+              </ViewerProvider>
             </AppConfigProvider>
           </NextIntlClientProvider>
         </ThemeProvider>

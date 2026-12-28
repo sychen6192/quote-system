@@ -1,15 +1,16 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-const isAuthenticated = jest.fn();
+const getViewer = jest.fn();
 const redirect = jest.fn((url: string) => {
   throw Object.assign(new Error("NEXT_REDIRECT"), { url });
 });
 
-jest.mock("@/lib/auth/guard", () => ({ isAuthenticated: () => isAuthenticated() }));
+jest.mock("@/lib/auth/guard", () => ({ getViewer: () => getViewer() }));
 jest.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
 
-import { pagePath, requireSession } from "@/components/app-shell/require-session";
+import { pagePath, requireAdminSession, requireSession } from "@/components/app-shell/require-session";
+import { SHARED_VIEWER } from "../../helpers/guard";
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -27,21 +28,40 @@ describe("pagePath", () => {
 
 describe("requireSession", () => {
   it("lets a signed-in request (or any request without APP_PASSWORD) through", async () => {
-    isAuthenticated.mockResolvedValue(true);
-    await expect(requireSession("en", "/en/quotes/7")).resolves.toBeUndefined();
+    getViewer.mockResolvedValue(SHARED_VIEWER);
+    await expect(requireSession("en", "/en/quotes/7")).resolves.toBe(SHARED_VIEWER);
     expect(redirect).not.toHaveBeenCalled();
   });
 
   it("sends a signed-out request to sign in, back to the page afterwards", async () => {
-    isAuthenticated.mockResolvedValue(false);
+    getViewer.mockResolvedValue(null);
     await expect(requireSession("zh-TW", "/zh-TW/quotes?status=sent")).rejects.toThrow("NEXT_REDIRECT");
     expect(redirect).toHaveBeenCalledWith("/zh-TW/login?next=%2Fzh-TW%2Fquotes%3Fstatus%3Dsent");
   });
 
   it("never leads back off-site", async () => {
-    isAuthenticated.mockResolvedValue(false);
+    getViewer.mockResolvedValue(null);
     await expect(requireSession("en", "//evil.example/x")).rejects.toThrow("NEXT_REDIRECT");
     expect(redirect).toHaveBeenCalledWith("/en/login?next=%2Fen");
+  });
+});
+
+describe("requireAdminSession", () => {
+  const member = { user: { id: 2, name: "Bob", email: "bob@acme.test", role: "member" }, isAdmin: false };
+
+  it("lets administrators, and everyone without accounts, through", async () => {
+    getViewer.mockResolvedValue(SHARED_VIEWER);
+    await expect(requireAdminSession("en", "/en/settings")).resolves.toBe(SHARED_VIEWER);
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("sends other users to their own account, and signed-out visitors to sign in", async () => {
+    getViewer.mockResolvedValue(member);
+    await expect(requireAdminSession("zh-TW", "/zh-TW/settings")).rejects.toThrow("NEXT_REDIRECT");
+    expect(redirect).toHaveBeenLastCalledWith("/zh-TW/account");
+    getViewer.mockResolvedValue(null);
+    await expect(requireAdminSession("en", "/en/settings")).rejects.toThrow("NEXT_REDIRECT");
+    expect(redirect).toHaveBeenLastCalledWith("/en/login?next=%2Fen%2Fsettings");
   });
 });
 
@@ -85,7 +105,7 @@ describe("[locale] pages", () => {
     (_name, text) => {
       const body = text.slice(text.indexOf("export default"));
       const locale = body.indexOf("if (!hasLocale(routing.locales, locale)) notFound();");
-      const session = body.indexOf("await requireSession(locale, ");
+      const session = body.search(/await require(Admin)?Session\(locale, /);
       const data = body.search(DATA_CALLS);
       expect(locale).toBeGreaterThan(-1);
       expect(session).toBeGreaterThan(locale);

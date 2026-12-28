@@ -18,7 +18,8 @@
     "payment": "Payment",
     "email": "Email",
     "regional": "Regional",
-    "about": "About"
+    "about": "About",
+    "users": "Users"
   },
   "guard": {
     "title": "Save your changes?",
@@ -294,5 +295,66 @@
     "installNeedsHttps": "Installing needs an https:// address.",
     "dataTitle": "Your data",
     "export": "Export quotes (CSV)"
+  },
+  "users": {
+    "title": "Users",
+    "introPassword": "Everyone shares one password today. With user accounts, people sign in with their own email address and the activity log shows who did what. The shared password stops working.",
+    "introOff": "Anyone who can reach this system can use it today. With user accounts, people sign in with their own email address and the activity log shows who did what.",
+    "start": "Set up user accounts",
+    "needsAuthSecret": "Set AUTH_SECRET in .env and restart first.",
+    "name": "Name",
+    "email": "Email",
+    "password": "Password",
+    "role": "Role",
+    "roles": {
+      "admin": "Administrator",
+      "member": "Member"
+    },
+    "roleHints": {
+      "admin": "Can do everything, including settings and users",
+      "member": "Works with quotations and customers, cannot change settings"
+    },
+    "first": {
+      "title": "Create your account",
+      "description": "You become an administrator and can add everyone else next.",
+      "submit": "Create and sign in",
+      "done": "Your account is ready. You can add everyone else now."
+    },
+    "add": "Add user",
+    "addTitle": "Add a user",
+    "addSubmit": "Add",
+    "edit": "Edit",
+    "editTitle": "Edit user",
+    "save": "Save",
+    "you": "You",
+    "invited": "Has not joined yet",
+    "inactive": "Deactivated",
+    "lastSignIn": "Last signed in: {date}",
+    "menu": "More actions: {name}",
+    "inviteLink": "New invitation link",
+    "resetLink": "Password reset link",
+    "deactivate": "Deactivate",
+    "activate": "Activate",
+    "delete": "Delete",
+    "deleteTitle": "Delete {name}’s account?",
+    "deleteDescription": "They are signed out at once and cannot sign in again. Quotations and the activity log stay.",
+    "link": {
+      "title": "Send {name} this link",
+      "sentTitle": "Sent to {name}",
+      "description": "They open it, choose a password and are signed in. It works once, until {date}.",
+      "notSent": "The email could not be sent, so pass the link on yourself.",
+      "label": "Link",
+      "copy": "Copy",
+      "copied": "Link copied",
+      "done": "Done"
+    },
+    "toast": {
+      "saved": "Saved",
+      "deactivated": "{name} can no longer sign in",
+      "activated": "{name} can sign in again",
+      "deleted": "{name}’s account was deleted",
+      "failed": "That did not work. Please try again.",
+      "forbidden": "Only administrators can do this."
+    }
   }
 }

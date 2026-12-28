@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { appSecrets, appSettings, brandingAssets } from "@/db/schema";
 import { brandingCandidates, getAppNameOverride, getEnvSettings } from "@/lib/config";
+import { authMode } from "@/lib/auth/accounts";
 import { openSecret } from "@/lib/server/secret-box";
 import { sniffImageMime } from "@/lib/settings/branding";
 import {
@@ -245,7 +246,7 @@ export async function getSettingsProvenance(): Promise<SettingsProvenance> {
 }
 
 export async function getPublicConfig(): Promise<PublicAppConfig> {
-  const s = await getSettings();
+  const [s, mode] = await Promise.all([getSettings(), authMode()]);
   return {
     appName:
       getAppNameOverride() ||
@@ -265,7 +266,7 @@ export async function getPublicConfig(): Promise<PublicAppConfig> {
     brandColor: s.appearance.brandColor,
     twVatLookup: s.features.twVatLookup,
     mailEnabled: s.mail.enabled,
-    authEnabled: s.auth.enabled,
+    authEnabled: mode !== "off",
     logoUrl: `/api/branding/logo?v=${s.version}`,
     iconUrl: `/api/branding/icon?v=${s.version}`,
     version: s.version,

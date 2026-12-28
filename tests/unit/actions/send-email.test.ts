@@ -1,10 +1,7 @@
 jest.mock("@/db", () => ({ db: { transaction: jest.fn() } }));
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
 jest.mock("next/headers", () => ({ headers: jest.fn() }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/services/settings", () => ({
   getSettings: jest.fn(),
   getDocumentBranding: jest.fn(),
@@ -21,6 +18,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { sendQuoteEmail } from "@/actions/send-email";
 import { db } from "@/db";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { sendMail } from "@/lib/email/send";
 import { registerPdfFonts } from "@/lib/pdf/fonts";
 import { getQuoteById } from "@/services/quotes";
@@ -61,7 +59,7 @@ function useTx(status: string) {
 
 beforeEach(() => {
   ipCounter += 1;
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   mockHeaders.mockResolvedValue(new Headers({ "x-forwarded-for": `10.0.0.${ipCounter}` }));
   mockSettings.mockResolvedValue(testSettings());
   (getDocumentBranding as jest.Mock).mockResolvedValue({
@@ -192,8 +190,8 @@ describe("sendQuoteEmail", () => {
     expect(set.status).toBe("sent");
     expect(set.sentAt).toBeInstanceOf(Date);
     expect(txMock.argsOf("insert", "values")).toEqual([
-      { quoteId: 5, type: "emailed", data: { to: "buyer@example.test", cc: [] } },
-      { quoteId: 5, type: "status_changed", data: { from: "draft", to: "sent" } },
+      { quoteId: 5, type: "emailed", data: { to: "buyer@example.test", cc: [] }, userId: null, actorName: null },
+      { quoteId: 5, type: "status_changed", data: { from: "draft", to: "sent" }, userId: null, actorName: null },
     ]);
     expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
   });

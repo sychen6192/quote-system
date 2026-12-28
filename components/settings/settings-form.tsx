@@ -309,10 +309,20 @@ export function SectionHeading({ title, id }: { title: string; id: string }) {
   );
 }
 
-export function SettingsCard({ title, children }: { title: ReactNode; children: ReactNode }) {
+export function SettingsCard({
+  title,
+  headingLevel: Heading = "h3",
+  children,
+}: {
+  title: ReactNode;
+  headingLevel?: "h2" | "h3";
+  children: ReactNode;
+}) {
   return (
     <section className="rounded-xl border bg-card text-card-foreground shadow-card">
-      <h3 className="px-4 pt-4 text-base font-semibold leading-6 tracking-tight md:px-6 md:pt-5">{title}</h3>
+      <Heading className="px-4 pt-4 text-base font-semibold leading-6 tracking-tight md:px-6 md:pt-5">
+        {title}
+      </Heading>
       <div className="px-4 pb-5 pt-4 md:px-6 md:pb-6">{children}</div>
     </section>
   );

@@ -71,13 +71,16 @@ export function ActivityTimeline({
           <div className="text-sm font-medium leading-snug text-foreground">
             <EntryText entry={entry} />
           </div>
-          <time
-            dateTime={entry.at}
-            title={mounted ? absolute(entry.at) : undefined}
-            className="mt-0.5 block text-xs tabular-nums text-muted-foreground"
-          >
-            {relative(entry.at)}
-          </time>
+          <p className="mt-0.5 break-words text-xs text-muted-foreground">
+            {entry.actor ? <>{entry.actor} · </> : null}
+            <time
+              dateTime={entry.at}
+              title={mounted ? absolute(entry.at) : undefined}
+              className="tabular-nums"
+            >
+              {relative(entry.at)}
+            </time>
+          </p>
         </li>
       ))}
     </ol>

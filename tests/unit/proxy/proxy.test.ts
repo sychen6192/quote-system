@@ -12,11 +12,14 @@ const intl = jest.fn((req: NextRequest) => {
   const locale = req.cookies.get("NEXT_LOCALE")?.value === "zh-TW" ? "zh-TW" : "en";
   return NextResponse.redirect(new URL(`/${locale}${pathname === "/" ? "" : pathname}`, req.url));
 });
+jest.mock("@/db", () => jest.requireActual("../../helpers/accounts-db").accountsDbMock());
 jest.mock("next-intl/middleware", () => ({ __esModule: true, default: () => intl }));
 jest.mock("@/navigation", () => ({ routing: { locales: ["en", "zh-TW"], defaultLocale: "en" } }));
 
 import proxy, { config } from "@/proxy";
-import { createSessionToken } from "@/lib/auth/session";
+import { forgetAccounts } from "@/lib/auth/accounts";
+import { createSessionToken, createUserSessionToken } from "@/lib/auth/session";
+import { accountRows } from "../../helpers/accounts-db";
 
 const ORIGINAL = { ...process.env };
 const BASE = "http://localhost:3000";
@@ -31,6 +34,9 @@ function location(res: Response): string | null {
 }
 
 beforeEach(() => {
+  accountRows.list = [];
+  accountRows.error = null;
+  forgetAccounts();
   intl.mockClear();
   process.env.AUTH_SECRET = "0123456789abcdef0123456789abcdef";
   delete process.env.APP_PASSWORD;
@@ -229,6 +235,49 @@ describe("proxy: auth enabled", () => {
       expect(res.status).toBe(307);
       expect(res.headers.get("location")).toBe(`${BASE}/en`);
     }
+  });
+});
+
+describe("proxy: user accounts", () => {
+  const cookieFor = async (version = 1) =>
+    `qs_session=${await createUserSessionToken({ userId: 7, version })}`;
+
+  beforeEach(() => {
+    accountRows.list = [
+      { id: 7, name: "Alice", email: "alice@acme.test", role: "member", active: true, sessionVersion: 1 },
+    ];
+  });
+
+  it("asks for a sign-in, with or without APP_PASSWORD", async () => {
+    expect(location(await proxy(req("/en/quotes")))).toBe("/en/login?next=%2Fen%2Fquotes");
+    process.env.APP_PASSWORD = "s3cret";
+    const shared = `qs_session=${await createSessionToken()}`;
+    expect((await proxy(req("/en/quotes", { headers: { cookie: shared } }))).status).toBe(307);
+  });
+
+  it("lets a user in until their sessions are ended", async () => {
+    const res = await proxy(req("/en/quotes", { headers: { cookie: await cookieFor() } }));
+    expect(res.headers.get("x-test-intl")).toBe("1");
+    const old = await proxy(req("/en/quotes", { headers: { cookie: await cookieFor(2) } }));
+    expect(old.status).toBe(307);
+  });
+
+  it("opens one-time links to visitors, but runs no Server Action there", async () => {
+    expect((await proxy(req("/en/join/abc123"))).headers.get("x-test-intl")).toBe("1");
+    const action = await proxy(req("/en/join/abc123", { method: "POST", headers: { "next-action": "x" } }));
+    expect(action.status).toBe(401);
+  });
+
+  it("leaves it to the page to report a database that is away", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const cookie = await cookieFor();
+    await proxy(req("/en/quotes", { headers: { cookie } }));
+    forgetAccounts();
+    accountRows.error = new Error("ECONNREFUSED");
+    expect((await proxy(req("/en/quotes", { headers: { cookie } }))).headers.get("x-test-intl")).toBe("1");
+    // Still nobody without a session of their own.
+    expect((await proxy(req("/en/quotes"))).status).toBe(307);
+    warn.mockRestore();
   });
 });
 

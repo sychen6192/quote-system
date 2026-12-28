@@ -31,9 +31,13 @@ export function formString(form: FormData, name: string): string {
   return typeof v === "string" ? v : "";
 }
 
+/** The browser is on HTTPS, as reported by the reverse proxy (Next sets the header itself without one). */
+export function forwardedHttps(headers: { get(name: string): string | null }): boolean {
+  return headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() === "https";
+}
+
 export function isHttpsRequest(req: NextRequest): boolean {
-  const proto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
-  return proto === "https" || req.nextUrl.protocol === "https:";
+  return forwardedHttps(req.headers) || req.nextUrl.protocol === "https:";
 }
 
 /** Form field → path of `fromPath` → language cookie (NEXT_LOCALE) → default. */

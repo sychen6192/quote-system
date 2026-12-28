@@ -8,7 +8,7 @@ import type { MailFailureReason } from "@/lib/email/types";
 import { toFieldErrors } from "@/lib/schemas/quote";
 import { createRateLimiter } from "@/lib/server/rate-limit";
 import { getSettings } from "@/services/settings";
-import { rateLimited, requireAuth, validationError, type ActionFailure } from "./types";
+import { rateLimited, requireAdmin, validationError, type ActionFailure } from "./types";
 
 export type TestEmailResult =
   | { success: true }
@@ -38,7 +38,7 @@ const limiter = createRateLimiter({ windowMs: 15 * 60_000, max: 15, maxKeys: 1 }
 
 /** Sends a short message with the saved mail settings, to check that they work. */
 export async function sendTestEmail(input: unknown): Promise<TestEmailResult> {
-  const denied = await requireAuth();
+  const denied = await requireAdmin();
   if (denied) return denied;
 
   const parsed = schema.safeParse(input);

@@ -320,6 +320,17 @@ describe("release version", () => {
   });
 });
 
+describe("password-link.mjs", () => {
+  it("is in the image, with the driver it imports, where the guide says", () => {
+    const image = read("Dockerfile");
+    expect(image).toContain("COPY --from=builder /app/scripts/password-link.mjs ./");
+    expect(image).toContain("COPY --from=builder /app/node_modules/postgres ./node_modules/postgres");
+    for (const guide of ["docs/deploy/users.md", "docs/deploy/users.zh-TW.md"]) {
+      expect(read(guide)).toContain("docker compose exec app node password-link.mjs you@example.com");
+    }
+  });
+});
+
 describe("Node.js version", () => {
   const pkg = JSON.parse(read("package.json"));
   const major = (range: string) => Number(/(\d+)/.exec(range)?.[1]);

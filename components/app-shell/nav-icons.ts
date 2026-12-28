@@ -1,4 +1,4 @@
-import { FileText, LayoutDashboard, Settings, Users, type LucideIcon } from "lucide-react";
+import { CircleUser, FileText, LayoutDashboard, Settings, Users, type LucideIcon } from "lucide-react";
 import type { NavKey } from "./nav-config";
 
 export const NAV_ICONS: Record<NavKey, LucideIcon> = {
@@ -6,4 +6,5 @@ export const NAV_ICONS: Record<NavKey, LucideIcon> = {
   quotes: FileText,
   customers: Users,
   settings: Settings,
+  account: CircleUser,
 };
