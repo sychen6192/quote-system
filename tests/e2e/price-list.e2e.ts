@@ -23,6 +23,8 @@ async function openImport(page: Page) {
 async function removeAll(page: Page, text: string) {
   await page.goto(`/en/products?q=${encodeURIComponent(text)}`);
   const menus = page.getByRole("button", { name: /^More actions for / }).filter({ visible: true });
+  // The list, or that there is none: counting before it is there would find nothing to remove.
+  await expect(menus.first().or(page.getByRole("heading", { name: products.noResults.title }))).toBeVisible();
   await settle(page, 200);
   for (let left = await menus.count(); left > 0; left--) {
     await menus.first().click();
