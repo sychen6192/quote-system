@@ -9,7 +9,7 @@ import { quoteEvents, users } from "@/db/schema";
 import { DEFAULT_LOCALE, LOCALES, type AppLocale } from "@/i18n/locales";
 import { forgetAccounts, type AccountUser } from "@/lib/auth/accounts";
 import { forwardedHttps } from "@/lib/auth/http";
-import { isSameOrigin } from "@/lib/auth/origin";
+import { browserOrigin } from "@/lib/auth/origin";
 import { joinPath } from "@/lib/auth/paths";
 import { authSecretSet } from "@/lib/auth/session";
 import { signInUser } from "@/lib/auth/sign-in";
@@ -71,7 +71,7 @@ export async function createFirstAccount(input: unknown): Promise<UserResult> {
   const { name, email, password } = parsed.data;
 
   try {
-    const passwordHash = await hashPassword(password);
+    const [passwordHash, requestHeaders] = await Promise.all([hashPassword(password), headers()]);
     const user = await db.transaction(async (tx) => {
       // Two people doing this at once must not both become the first.
       await tx.execute(sql`lock table ${users} in share row exclusive mode`);
@@ -79,13 +79,20 @@ export async function createFirstAccount(input: unknown): Promise<UserResult> {
       if (existing) return null;
       const [created] = await tx
         .insert(users)
-        .values({ name, email, passwordHash, role: "admin", lastSignInAt: new Date() })
+        .values({
+          name,
+          email,
+          passwordHash,
+          role: "admin",
+          appOrigin: browserOrigin(requestHeaders),
+          lastSignInAt: new Date(),
+        })
         .returning({ id: users.id, sessionVersion: users.sessionVersion });
       return created;
     });
     if (!user) return forbidden();
     forgetAccounts(true);
-    await signInUser(await cookies(), user, forwardedHttps(await headers()));
+    await signInUser(await cookies(), user, forwardedHttps(requestHeaders));
     return { success: true };
   } catch (error) {
     return saveFailure(error, "createFirstAccount");
@@ -104,22 +111,17 @@ async function asAdministrator<T>(
   return result;
 }
 
-/** The address this administrator uses, for links in an email. */
-async function ownOrigin(): Promise<string | null> {
-  const requestHeaders = await headers();
-  const origin = requestHeaders.get("origin");
-  return origin && /^https?:\/\//.test(origin) && isSameOrigin(requestHeaders) ? origin : null;
-}
-
 async function deliverLink(
   to: string,
   kind: "invite" | "reset",
   { token, columns }: ReturnType<typeof newLinkToken>,
   admin: AccountUser,
+  /** where the administrator has the app open */
+  origin: string | null,
   lang: AppLocale
 ): Promise<PasswordLinkResult> {
   const link = { token, expiresAt: columns.linkExpiresAt.toISOString() };
-  const [settings, origin] = await Promise.all([getSettings(), ownOrigin()]);
+  const settings = await getSettings();
   if (!settings.mail.enabled || !origin) return { success: true, link: { ...link, mail: "off" } };
   const sent = await sendMail(settings.mail, {
     to: [to],
@@ -149,12 +151,14 @@ export async function addUser(input: unknown): Promise<PasswordLinkResult> {
 
   try {
     const link = newLinkToken(INVITE_TTL_MS);
+    const origin = browserOrigin(await headers());
     const failure = await asAdministrator(admin, async (tx) => {
       if (await isNameTaken(tx, user.name)) return validationError({ name: ["nameTaken"] });
-      await tx.insert(users).values({ ...user, ...link.columns });
+      // Until they sign in themselves, their address for the app is the one the administrator uses.
+      await tx.insert(users).values({ ...user, ...link.columns, appOrigin: origin });
       return null;
     });
-    return failure ?? (await deliverLink(user.email, "invite", link, admin, locale));
+    return failure ?? (await deliverLink(user.email, "invite", link, admin, origin, locale));
   } catch (error) {
     return saveFailure(error, "addUser");
   }
@@ -183,7 +187,7 @@ export async function createPasswordLink(input: unknown): Promise<PasswordLinkRe
       await tx.update(users).set({ ...link.columns, updatedAt: new Date() }).where(eq(users.id, id));
       return null;
     });
-    return failure ?? (await deliverLink(user.email, kind, link, admin, locale));
+    return failure ?? (await deliverLink(user.email, kind, link, admin, browserOrigin(await headers()), locale));
   } catch (error) {
     return saveFailure(error, "createPasswordLink");
   }

@@ -17,7 +17,7 @@ Version 1.0 was a good tool for one person. A business that pays for a quotation
 
 Rules that every part follows:
 
-- **Nothing changes for an existing install until somebody turns it on.** `APP_PASSWORD`, `RESEND_API_KEY` and installs without sign-in work as before. Migrations 0003 to 0007 only add tables and nullable columns, so the previous image still runs on the new database.
+- **Nothing changes for an existing install until somebody turns it on.** `APP_PASSWORD`, `RESEND_API_KEY` and installs without sign-in work as before. Migrations 0003 to 0008 only add tables and nullable columns, so the previous image still runs on the new database.
 - **Set up in the app, not in `.env`.** Precedence stays: Settings > environment > default, per field.
 - **No service of ours in between.** Everything runs on the customer's server, also mail and signing.
 - **AUTH_SECRET is the one secret.** Each use derives its own key with HKDF or a labelled hash, so no value signed for one purpose is valid for another. Without it: no accounts, no stored credentials, no customer links; the app says so instead of falling back to something weaker.
@@ -32,6 +32,7 @@ Rules that every part follows:
 | `/[locale]/q/[token]` | public | The customer's page |
 | `/api/q/[token]/(view\|answer\|pdf\|stamp)` | public | What that page needs |
 | `/api/auth/setup` | public (form POST) | Uses up a one-time link |
+| `/[locale]/forgot-password`, `/api/auth/forgot` | public, only with accounts and email set up | Asks for a link to choose a new password |
 | `/api/export/products` | signed in | CSV of the price list; `?example=1` for a sample |
 
 Public paths are listed in `lib/auth/proxy-rules.ts`; everything else needs a session.
@@ -53,6 +54,7 @@ Public paths are listed in `lib/auth/proxy-rules.ts`; everything else needs a se
 - **Sessions**: `v2.<exp>.<user id>.<session version>.<HMAC>`. Raising `session_version` signs a user out everywhere: password change, reset, deactivation, "Sign out other devices".
 - **Passwords**: scrypt N=2^15, r=8, p=3, cost stored with the hash; NFKC first; at least 10 characters. An unknown address costs the same time as a wrong password.
 - **One-time links** instead of passwords set by an administrator: 32 random bytes, only their SHA-256 is stored; 7 days for an invitation, 24 hours for a reset, 1 hour from the command line (`password-link.mjs` in the image, the way back in when no administrator can sign in).
+- **Forgot password?** on the sign-in page (`services/password-reset.ts`, only while email is set up) sends a link of its own kind: account, end time (1 hour) and a signature under `AUTH_SECRET` over these, the email address and the session version. Nothing is stored, so asking cannot cancel an administrator's link; whatever raises the session version or changes the address ends it, using it included. The page answers before it looks the address up and always says the same. The link leads to an address this user has signed in at (`users.app_origin`; until then the one the administrator invited them from) or the public address in Settings, never to one the request merely claims.
 - **Limits on guessing**: per known device, per address, per account and overall; a browser that signed in before can never be locked out by others (device cookie, bound to its user).
 - `quote_events` has `user_id` and `actor_name`. The log shows the account's current name, so nobody can act under a colleague's name and then change back; deleting a user writes the last name into `actor_name`. Names are unique, also against look-alikes (case, width, spaces, invisible characters).
 - Changing a user's email address cancels the link that was sent to the old one.
@@ -104,6 +106,7 @@ It records who accepted what, when and from where. It is not a certified signatu
 | `0005_quote_links` | `quote_links`, `quote_answers` |
 | `0006_quote_currency` | `quotations.currency` |
 | `0007_products` | `products` with `products_identity_unique` |
+| `0008_app_origin` | `users.app_origin` |
 
 Deleting a quote deletes its link and answers. Deleting a user keeps quotes, events and links; only the reference goes.
 
@@ -116,6 +119,7 @@ In memory, per process (one container per install). `TRUST_PROXY_HOPS` decides w
 | Sign-in, unknown browser | 5 failures per address and 10 per account in 15 min, 30 a minute for all |
 | Sign-in, known device | 5 failures in 15 min |
 | Choosing a password by link | 20 per address in 15 min |
+| Asking for a new password | 3 per email address in an hour, 10 per address in 15 min, 30 a minute for all |
 | Customer's answer | 30 per address and 30 per link in an hour |
 | Customer's PDF | 30 per address in 10 min |
 | Customer's page views counted | 60 per address in an hour |
@@ -124,7 +128,7 @@ In memory, per process (one container per install). `TRUST_PROXY_HOPS` decides w
 
 ## 10. Not in this version
 
-Customer records that can be edited on their own (they are still a snapshot per quote), self-service "forgot password", quote → invoice, bank or tax-office interfaces, product codes and stock, several companies in one install, offline editing.
+Customer records that can be edited on their own (they are still a snapshot per quote), quote → invoice, bank or tax-office interfaces, product codes and stock, several companies in one install, offline editing.
 
 ## 11. For the owner to decide
 

@@ -1,4 +1,5 @@
 import { TAB_ITEMS, isNavActive, moreItems, navItems, shellChrome } from "@/components/app-shell/nav-config";
+import { isPublicPath } from "@/lib/auth/proxy-rules";
 import { firstParam, mergeQuery, withQuery } from "@/components/app-shell/query";
 
 describe("isNavActive", () => {
@@ -60,10 +61,13 @@ describe("shellChrome", () => {
     expect(shellChrome("/quotes/abc").tabBar).toBe(true);
   });
 
-  it("hides all chrome on the sign-in and choose-a-password pages", () => {
-    expect(shellChrome("/login")).toEqual({ nav: false, tabBar: false });
-    expect(shellChrome("/join/abc_DEF-123")).toEqual({ nav: false, tabBar: false });
-  });
+  it.each(["/login", "/forgot-password", "/join/abc_DEF-123", "/q/abc_DEF-123"])(
+    "hides all chrome on %s, which people see without signing in",
+    (page) => {
+      expect(isPublicPath(`/en${page}`)).toBe(true);
+      expect(shellChrome(page)).toEqual({ nav: false, tabBar: false });
+    }
+  );
 });
 
 describe("query helpers", () => {

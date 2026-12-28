@@ -1,4 +1,4 @@
-import { isSameOrigin } from "@/lib/auth/origin";
+import { browserOrigin, isSameOrigin } from "@/lib/auth/origin";
 
 const h = (init: Record<string, string>) => new Headers(init);
 
@@ -38,5 +38,24 @@ describe("isSameOrigin", () => {
 
   it("allows non-browser clients that send neither header", () => {
     expect(isSameOrigin(h({ host: "localhost:3000" }))).toBe(true);
+  });
+});
+
+describe("browserOrigin", () => {
+  it("is the address the browser has the app open at, also behind a reverse proxy", () => {
+    expect(browserOrigin(h({ host: "192.168.1.10:3000", origin: "http://192.168.1.10:3000" }))).toBe(
+      "http://192.168.1.10:3000"
+    );
+    expect(
+      browserOrigin(h({ host: "app:3000", "x-forwarded-host": "quotes.example.com", origin: "https://quotes.example.com" }))
+    ).toBe("https://quotes.example.com");
+  });
+
+  it("is unknown without an Origin, for another site and for anything that is no web page", () => {
+    expect(browserOrigin(h({ host: "localhost:3000" }))).toBeNull();
+    expect(browserOrigin(h({ host: "localhost:3000", referer: "http://localhost:3000/en" }))).toBeNull();
+    expect(browserOrigin(h({ host: "localhost:3000", origin: "https://evil.example" }))).toBeNull();
+    expect(browserOrigin(h({ host: "localhost:3000", origin: "null" }))).toBeNull();
+    expect(browserOrigin(h({ host: "evil", origin: "chrome-extension://evil" }))).toBeNull();
   });
 });

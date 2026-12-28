@@ -12,6 +12,11 @@ jest.mock("next/headers", () => ({
 }));
 jest.mock("@/services/settings", () => ({ getSettings: jest.fn() }));
 jest.mock("@/lib/email/send", () => ({ sendMail: jest.fn() }));
+const afterTasks: (() => unknown)[] = [];
+jest.mock("next/server", () => ({
+  ...jest.requireActual("next/server"),
+  after: (task: () => unknown) => void afterTasks.push(task),
+}));
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { sql } from "drizzle-orm";
@@ -30,6 +35,9 @@ import { getQuoteById } from "@/services/quotes";
 import { findUserByLink, listUsers } from "@/services/users";
 import { describeDb, useTestDatabase } from "../../helpers/test-database";
 import { testSettings } from "../actions/helpers";
+
+// Passwords are really hashed here, a dozen in some tests: a busy machine needs more than 5 s.
+jest.setTimeout(30_000);
 
 const ORIGINAL_ENV = { ...process.env };
 const BASE = "http://localhost:3000";
@@ -51,14 +59,16 @@ async function person(name: string, overrides: Partial<typeof users.$inferInsert
 
 type Post = (req: NextRequest) => Promise<Response>;
 // Fresh modules per test: the limits are module-level state.
-function routes(): { login: Post; setup: Post } {
+function routes(): { login: Post; setup: Post; forgot: Post } {
   let login!: Post;
   let setup!: Post;
+  let forgot!: Post;
   jest.isolateModules(() => {
     login = jest.requireActual("@/app/api/auth/login/route").POST;
     setup = jest.requireActual("@/app/api/auth/setup/route").POST;
+    forgot = jest.requireActual("@/app/api/auth/forgot/route").POST;
   });
-  return { login, setup };
+  return { login, setup, forgot };
 }
 
 function form(path: string, fields: Record<string, string>, headers: Record<string, string> = {}): NextRequest {
@@ -107,6 +117,7 @@ describeDb("user accounts against Postgres", () => {
     requestHeaders.set("host", "localhost:3000");
     mockSettings.mockResolvedValue(testSettings({ mail: { ...testSettings().mail, enabled: false } }));
     mockSend.mockReset().mockResolvedValue({ ok: true });
+    afterTasks.length = 0;
   });
 
   afterAll(() => {
@@ -352,6 +363,174 @@ describeDb("user accounts against Postgres", () => {
       await signInAs("bob@acme.test");
       expect(await updateProfile({ name: "alice lin" })).toEqual(taken);
       expect(await updateProfile({ name: "Bob" })).toEqual({ success: true });
+    });
+  });
+
+  describe("a forgotten password", () => {
+    const LINK = /https?:\/\/[^\s"<]+\/join\/([A-Za-z0-9_-]+)/;
+    /** Asks for a link and lets the app finish what it does after answering. */
+    async function ask(email: string, { forgot = routes().forgot, headers = {} as Record<string, string> } = {}) {
+      const res = await forgot(form("/api/auth/forgot", { email }, headers));
+      for (const task of afterTasks.splice(0)) await task();
+      return res.headers.get("location");
+    }
+    const mailed = () => mockSend.mock.calls.map(([, { to, text }]) => ({ to, link: LINK.exec(text) }));
+
+    beforeEach(() => {
+      mockSettings.mockResolvedValue(testSettings());
+    });
+
+    it("sends a link that works once and signs every device out", async () => {
+      const alice = await person("Alice", { appOrigin: BASE });
+      await signInAs("alice@acme.test");
+      const before = jar.get("qs_session");
+      expect(await ask(" Alice@ACME.test ")).toBe("/en/forgot-password?sent=1");
+      expect(await ask("alice@acme.test")).toBe("/en/forgot-password?sent=1");
+      const [first, second] = mailed();
+      expect(first.to).toEqual(["alice@acme.test"]);
+      expect(first.link![0]).toBe(`${BASE}/en/join/${first.link![1]}`);
+      // The first one still works after asking twice.
+      const token = first.link![1];
+      expect(await findUserByLink(token)).toEqual({ name: "Alice", email: "alice@acme.test", invited: false });
+
+      const { setup } = routes();
+      const done = await setup(form("/api/auth/setup", { token, password: "a new password" }));
+      expect(await viewerOf("accounts", cookieOf(done, "qs_session"))).toMatchObject({ user: { id: alice.id } });
+      expect(await viewerOf("accounts", before)).toBeNull();
+      for (const used of [token, second.link![1]]) {
+        const again = await setup(form("/api/auth/setup", { token: used, password: "another password" }));
+        expect(again.headers.get("location")).toBe(`/en/join/${used}?error=expired`);
+      }
+      await expect(signInAs("alice@acme.test", "a new password")).resolves.toBeUndefined();
+    });
+
+    it("answers the same whether there is an account or not, and before it looks", async () => {
+      await person("Alice", { appOrigin: BASE });
+      await person("Gone", { appOrigin: BASE, active: false });
+      const { forgot } = routes();
+      const answers = new Set<string | null>();
+      for (const email of ["alice@acme.test", "gone@acme.test", "nobody@acme.test"]) {
+        const res = await forgot(form("/api/auth/forgot", { email }));
+        expect(mockSend).not.toHaveBeenCalled();
+        answers.add(`${res.status} ${res.headers.get("location")}`);
+      }
+      expect([...answers]).toEqual(["303 /en/forgot-password?sent=1"]);
+      for (const task of afterTasks.splice(0)) await task();
+      expect(mailed().map((m) => m.to)).toEqual([["alice@acme.test"]]);
+    });
+
+    it("lets one user use a link at the same moment only once", async () => {
+      await person("Alice", { appOrigin: BASE });
+      await ask("alice@acme.test");
+      const token = mailed()[0].link![1];
+      const { setup } = routes();
+      const results = await Promise.all(
+        ["first password", "second password"].map((password) => setup(form("/api/auth/setup", { token, password })))
+      );
+      expect(results.map((r) => r.headers.get("location")).sort()).toEqual(["/en", `/en/join/${token}?error=expired`]);
+    });
+
+    it("ends the link after an hour, with another address, and when access is taken away", async () => {
+      const alice = await person("Alice", { appOrigin: BASE });
+      const newLink = async () => {
+        mockSend.mockClear();
+        await ask("alice@acme.test");
+        return mailed()[0].link![1];
+      };
+      const change = (values: Partial<typeof users.$inferInsert>) =>
+        db.update(users).set(values).where(sql`${users.id} = ${alice.id}`);
+
+      const token = await newLink();
+      const now = Date.now();
+      const clock = jest.spyOn(Date, "now").mockReturnValue(now + 59 * 60_000);
+      expect(await findUserByLink(token)).not.toBeNull();
+      clock.mockReturnValue(now + 60 * 60_000);
+      expect(await findUserByLink(token)).toBeNull();
+      clock.mockRestore();
+
+      await change({ email: "alice@acme.example" });
+      expect(await findUserByLink(token)).toBeNull();
+      await change({ email: "alice@acme.test", active: false });
+      expect(await findUserByLink(token)).toBeNull();
+      await change({ active: true, sessionVersion: 2 });
+      expect(await findUserByLink(token)).toBeNull();
+    });
+
+    it("leaves the link of an administrator alone, and also lets someone in whose invitation ran out", async () => {
+      await person("Alice", { role: "admin" });
+      await signInAs("alice@acme.test");
+      const added = await addUser({ name: "Bob", email: "bob@acme.test", role: "member", locale: "en" });
+      if (!added.success) throw new Error("not added");
+      mockSend.mockClear();
+      await ask("bob@acme.test");
+      expect(await findUserByLink(added.link.token)).not.toBeNull();
+      // Bob has never signed in: it leads to the address the administrator uses.
+      const [{ link }] = mailed();
+      expect(link![0]).toMatch(new RegExp(`^${BASE}/en/join/`));
+      const done = await routes().setup(form("/api/auth/setup", { token: link![1], password: "a new password" }));
+      expect(done.headers.get("location")).toBe("/en");
+      expect(await findUserByLink(added.link.token)).toBeNull();
+    });
+
+    it("only links to an address this user has signed in at, or the one in Settings", async () => {
+      await person("Alice");
+      const { login } = routes();
+      const evil = { host: "evil.example", origin: "https://evil.example" };
+      const known = { host: "quote.acme.test", origin: "https://quote.acme.test" };
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+
+      // Never signed in and nothing in Settings: no address is safe.
+      expect(await ask("alice@acme.test", { headers: evil })).toBe("/en/forgot-password?sent=1");
+      expect(mockSend).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+
+      // A wrong password proves nothing about the address.
+      await login(form("/api/auth/login", { email: "alice@acme.test", password: "nope" }, evil));
+      await login(form("/api/auth/login", { email: "alice@acme.test", password: PASSWORD }, known));
+      const linkFor = async (headers: Record<string, string>) => {
+        mockSend.mockClear();
+        await ask("alice@acme.test", { headers });
+        return new URL(mailed()[0].link![0]).origin;
+      };
+      expect(await linkFor(evil)).toBe(known.origin);
+
+      const settings = testSettings();
+      const office = { host: "10.0.0.5:3000", origin: "http://10.0.0.5:3000" };
+      mockSettings.mockResolvedValue({ ...settings, quote: { ...settings.quote, publicUrl: office.origin } });
+      expect(await linkFor(evil)).toBe(known.origin);
+      expect(await linkFor(office)).toBe(office.origin);
+      expect(await linkFor(known)).toBe(known.origin);
+    });
+
+    it("limits how often, for any address typed", async () => {
+      await person("Alice", { appOrigin: BASE });
+      const { forgot } = routes();
+      const askFrom = (email: string, ip: string) => ask(email, { forgot, headers: { "x-forwarded-for": ip } });
+      for (const email of ["alice@acme.test", "nobody@acme.test"]) {
+        for (let i = 1; i <= 3; i++) expect(await askFrom(email, `10.0.0.${i}`)).toMatch(/sent=1$/);
+        expect(await askFrom(email.toUpperCase(), "10.0.0.4")).toBe("/en/forgot-password?error=throttled&retry=60");
+      }
+      expect(mockSend).toHaveBeenCalledTimes(3);
+      const results = [];
+      for (let i = 1; i <= 11; i++) results.push(await askFrom(`someone${i}@acme.test`, "10.0.0.9"));
+      expect(results[9]).toMatch(/sent=1$/);
+      expect(results[10]).toMatch(/error=throttled&retry=15$/);
+    });
+
+    it("is not there without accounts, without a way to send email, and for other sites", async () => {
+      expect(await ask("alice@acme.test")).toBe("/en/login");
+      await person("Alice", { appOrigin: BASE });
+      mockSettings.mockResolvedValue(testSettings({ mail: { ...testSettings().mail, enabled: false } }));
+      expect(await ask("alice@acme.test")).toBe("/en/login");
+      mockSettings.mockResolvedValue(testSettings());
+      expect(await ask("not an address")).toBe("/en/forgot-password?error=invalidEmail");
+      const foreign = await routes().forgot(
+        form("/api/auth/forgot", { email: "alice@acme.test" }, { origin: "https://evil.example" })
+      );
+      expect(foreign.status).toBe(403);
+      expect(afterTasks).toHaveLength(0);
+      expect(mockSend).not.toHaveBeenCalled();
     });
   });
 

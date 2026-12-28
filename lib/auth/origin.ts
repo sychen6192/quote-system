@@ -34,3 +34,12 @@ export function isSameOrigin(headers: HeaderSource): boolean {
 
   return candidates.some((h) => normalizeHost(h, url.protocol) === sourceHost);
 }
+
+/**
+ * The address this browser has the app open at, null when it does not say. Only
+ * for links meant for whoever sent the request: anyone can claim an address.
+ */
+export function browserOrigin(headers: HeaderSource): string | null {
+  const origin = headers.get("origin");
+  return origin && /^https?:\/\//.test(origin) && isSameOrigin(headers) ? origin : null;
+}

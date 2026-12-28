@@ -6,25 +6,38 @@ import type { EffectiveSettings } from "@/lib/settings/types";
 import { emailCompany } from "./company";
 import { quoteEmailLabels, singleLine } from "./labels";
 
-/** Brings a one-time link for choosing a password: to a new user, or to one who forgot theirs. */
+type PasswordLinkEmail = {
+  link: string;
+  lang: AppLocale;
+  settings: Pick<EffectiveSettings, "company" | "appearance" | "quote">;
+} & (
+  | {
+      /** a new user, or one an administrator gives a new link */
+      kind: "invite" | "reset";
+      inviter: string;
+    }
+  | {
+      /** asked for on the sign-in page, by whoever knows the address */
+      kind: "forgot";
+      inviter?: undefined;
+    }
+);
+
+/** Brings a one-time link for choosing a password. */
 export function passwordLinkEmail({
   kind,
   link,
-  inviter,
+  inviter = "",
   lang,
   settings,
-}: {
-  kind: "invite" | "reset";
-  link: string;
-  inviter: string;
-  lang: AppLocale;
-  settings: Pick<EffectiveSettings, "company" | "appearance" | "quote">;
-}): { subject: string; html: string; text: string } {
+}: PasswordLinkEmail): { subject: string; html: string; text: string } {
   const labels = quoteEmailLabels(lang);
   const { brandColor } = settings.appearance;
   const { footerText } = settings.quote;
   const sender = emailCompany(settings.company, lang);
-  const subject = singleLine(fillLabel(labels[`${kind}Subject`], { company: sender.name }));
+  const subject = singleLine(
+    fillLabel(labels[kind === "invite" ? "inviteSubject" : "resetSubject"], { company: sender.name })
+  );
   const body = fillLabel(labels[`${kind}Body`], { inviter });
   const expiry = labels[`${kind}Expiry`];
   return {

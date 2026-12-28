@@ -6,6 +6,7 @@ import { AuthPage, signInBranding } from "@/components/auth/auth-page";
 import { JoinForm } from "@/components/auth/join-form";
 import { Button } from "@/components/ui/button";
 import { Link, routing } from "@/navigation";
+import { canResetByEmail } from "@/services/password-reset";
 import { findUserByLink } from "@/services/users";
 
 export const dynamic = "force-dynamic";
@@ -47,10 +48,11 @@ export default async function JoinPage({
   };
 
   if (!user) {
+    const hint = (await canResetByEmail()) ? t("join.expiredHintReset") : t("join.expiredHint");
     return (
-      <AuthPage {...page} heading={t("join.expired")} description={t("join.expiredHint")}>
+      <AuthPage {...page} heading={t("join.expired")} description={hint}>
         <Button asChild variant="outline" className="h-11 w-full text-base">
-          <Link href="/login">{t("join.toLogin")}</Link>
+          <Link href="/login">{t("toLogin")}</Link>
         </Button>
       </AuthPage>
     );

@@ -29,7 +29,7 @@ The activity log knows people by name, so two accounts cannot have the same one.
 
 ## Forgotten passwords and people who leave
 
-- **Forgotten password:** ⋯ → **Password reset link** makes a new link, valid for 24 hours. Until it is used, the old password keeps working.
+- **Forgotten password:** if [sending email](email.md) is set up, the sign-in page has **Forgot password?**, which sends a link to the person's own address. It works once and for an hour. Otherwise, or if no email arrives, an administrator can make one: ⋯ → **Password reset link**, valid for 24 hours. Until a link is used, the old password keeps working.
 - **Lost phone:** the owner signs in elsewhere and presses **Sign out other devices** under **My account**. Changing the password does the same.
 - **Someone leaves:** ⋯ → **Deactivate** (or **Delete**) signs them out everywhere at once. Their last name in the app stays in the activity log.
 

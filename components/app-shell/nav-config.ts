@@ -51,7 +51,7 @@ const OWN_ACTION_BAR: readonly RegExp[] = [
 const CUSTOMER_PAGE = /^\/q\//;
 
 // Pages without any app chrome (no top nav, no tab bar).
-const BARE_PAGES: readonly RegExp[] = [/^\/login$/, /^\/join\//, CUSTOMER_PAGE];
+const BARE_PAGES: readonly RegExp[] = [/^\/login$/, /^\/forgot-password$/, /^\/join\//, CUSTOMER_PAGE];
 
 export function isCustomerPage(pathname: string): boolean {
   return CUSTOMER_PAGE.test(normalize(pathname));

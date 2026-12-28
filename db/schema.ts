@@ -67,6 +67,8 @@ export const users = pgTable("users", {
   /** SHA-256 of the one-time link for choosing a password */
   linkTokenHash: text("link_token_hash").unique(),
   linkExpiresAt: timestamp("link_expires_at"),
+  /** The address this person opens the app at, for the links sent to them (services/password-reset.ts). */
+  appOrigin: text("app_origin"),
   lastSignInAt: timestamp("last_sign_in_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),

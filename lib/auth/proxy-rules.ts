@@ -32,6 +32,7 @@ export type ProxyDecision =
 
 const localeAlternation = LOCALES.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
 const LOGIN_PAGE = new RegExp(`^/(${localeAlternation})/login$`);
+const FORGOT_PAGE = new RegExp(`^/(${localeAlternation})/forgot-password$`);
 // One-time links for choosing a password. Without a locale too: next-intl adds it.
 const JOIN_PAGE = new RegExp(`^(/(${localeAlternation}))?/join/[A-Za-z0-9_-]+$`);
 // A quote's customer page and what it needs: the token in the address is the
@@ -47,6 +48,7 @@ const PUBLIC_PATHS: readonly RegExp[] = [
   /^\/api\/branding\/(logo|icon)$/,
   /^\/api\/branding-icon$/,
   LOGIN_PAGE,
+  FORGOT_PAGE,
   JOIN_PAGE,
   CUSTOMER_PAGE,
   CUSTOMER_API,

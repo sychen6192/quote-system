@@ -5,12 +5,15 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { normalizeEmail, type UserRole } from "@/lib/auth/accounts";
 import { userNameKey } from "@/lib/schemas/user";
+import { resetTokenUserId, resetTokenValid } from "@/lib/server/reset-token";
 import type { DbExecutor } from "./events";
 
 const HOUR = 60 * 60 * 1000;
 /** A new colleague may take a few days; a forgotten password is wanted now. */
 export const INVITE_TTL_MS = 7 * 24 * HOUR;
 export const RESET_TTL_MS = 24 * HOUR;
+/** Asked for by the person themselves, who is waiting for it. */
+export const FORGOT_TTL_MS = HOUR;
 
 export type UserListItem = {
   id: number;
@@ -60,8 +63,24 @@ export async function findUserForSignIn(email: string) {
   return row ?? null;
 }
 
-export async function recordSignIn(id: number): Promise<void> {
-  await db.update(users).set({ lastSignInAt: new Date() }).where(eq(users.id, id));
+/** What a sign-in leaves on the account; `origin` is where the person has the app open. */
+const signInColumns = (origin: string | null) => ({
+  lastSignInAt: new Date(),
+  ...(origin ? { appOrigin: origin } : {}),
+});
+
+export async function recordSignIn(id: number, origin: string | null): Promise<void> {
+  await db.update(users).set(signInColumns(origin)).where(eq(users.id, id));
+}
+
+/** Who a link for a new password can go to; inactive users are not found. */
+export async function findUserForReset(email: string) {
+  const [row] = await db
+    .select({ id: users.id, email: users.email, sessionVersion: users.sessionVersion, appOrigin: users.appOrigin })
+    .from(users)
+    .where(and(eq(users.email, normalizeEmail(email)), eq(users.active, true)))
+    .limit(1);
+  return row ?? null;
 }
 
 // --- one-time links for choosing a password ---------------------------------
@@ -81,40 +100,59 @@ export function newLinkToken(ttlMs: number) {
   };
 }
 
-function linkCondition(token: string) {
+/** The one account a link is for, while the link can be used; null when there is none. */
+async function linkCondition(token: string) {
+  if (!LINK_TOKEN_RE.test(token)) return null;
+  const resetId = resetTokenUserId(token);
+  if (resetId === null) {
+    return and(
+      eq(users.linkTokenHash, linkTokenHash(token)),
+      gt(users.linkExpiresAt, new Date()),
+      eq(users.active, true)
+    );
+  }
+  const [user] = await db
+    .select({ id: users.id, email: users.email, sessionVersion: users.sessionVersion })
+    .from(users)
+    .where(eq(users.id, resetId))
+    .limit(1);
+  if (!user || !resetTokenValid(token, user)) return null;
+  // What the link depends on, again: it may change between this check and its use.
   return and(
-    eq(users.linkTokenHash, linkTokenHash(token)),
-    gt(users.linkExpiresAt, new Date()),
+    eq(users.id, user.id),
+    eq(users.email, user.email),
+    eq(users.sessionVersion, user.sessionVersion),
     eq(users.active, true)
   );
 }
 
 /** Whose link this is, while it can still be used. */
 export async function findUserByLink(token: string) {
-  if (!LINK_TOKEN_RE.test(token)) return null;
+  const condition = await linkCondition(token);
+  if (!condition) return null;
   const [row] = await db
     .select({ name: users.name, email: users.email, invited: sql<boolean>`${users.passwordHash} is null` })
     .from(users)
-    .where(linkCondition(token))
+    .where(condition)
     .limit(1);
   return row ?? null;
 }
 
 /** Uses up the link: sets the password and signs every other device out. */
-export async function choosePassword(token: string, passwordHash: string) {
-  if (!LINK_TOKEN_RE.test(token)) return null;
-  const now = new Date();
+export async function choosePassword(token: string, passwordHash: string, origin: string | null) {
+  const condition = await linkCondition(token);
+  if (!condition) return null;
   const [row] = await db
     .update(users)
     .set({
+      ...signInColumns(origin),
       passwordHash,
       linkTokenHash: null,
       linkExpiresAt: null,
       sessionVersion: sql`${users.sessionVersion} + 1`,
-      lastSignInAt: now,
-      updatedAt: now,
+      updatedAt: new Date(),
     })
-    .where(linkCondition(token))
+    .where(condition)
     .returning({ id: users.id, sessionVersion: users.sessionVersion });
   return row ?? null;
 }

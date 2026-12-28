@@ -7,6 +7,7 @@ import { LoginForm, type LoginError } from "@/components/auth/login-form";
 import { authMode } from "@/lib/auth/accounts";
 import { safeNextPath } from "@/lib/auth/paths";
 import { routing } from "@/navigation";
+import { canResetByEmail } from "@/services/password-reset";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ export default async function LoginPage({
   if (mode === "off") redirect(next);
 
   const t = await getTranslations("Auth");
-  const { name, logoUrl } = await signInBranding(locale);
+  const [{ name, logoUrl }, canReset] = await Promise.all([signInBranding(locale), canResetByEmail()]);
 
   const error = ERRORS.find((code) => code === first(sp.error)) ?? null;
   const retry = Number(first(sp.retry));
@@ -68,6 +69,7 @@ export default async function LoginPage({
         locale={locale}
         next={next}
         accounts={mode === "accounts"}
+        canReset={canReset}
         error={error}
         retryMinutes={retryMinutes}
       />

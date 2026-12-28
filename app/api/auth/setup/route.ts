@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { forgetAccounts } from "@/lib/auth/accounts";
 import { formString, isHttpsRequest, jsonError, readForm, requestLocale, seeOther } from "@/lib/auth/http";
-import { isSameOrigin } from "@/lib/auth/origin";
+import { browserOrigin, isSameOrigin } from "@/lib/auth/origin";
 import { joinPath } from "@/lib/auth/paths";
 import { authSecretSet } from "@/lib/auth/session";
 import { signInUser } from "@/lib/auth/sign-in";
@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
   if (!password.success) return back(password.error.issues[0].message);
   if (!attemptsPerIp.check(getClientIp(req.headers)).ok) return back("throttled");
 
-  const user = await choosePassword(token, await hashPassword(password.data));
+  const user = await choosePassword(token, await hashPassword(password.data), browserOrigin(req.headers));
   if (!user) return back("expired");
   forgetAccounts();
 

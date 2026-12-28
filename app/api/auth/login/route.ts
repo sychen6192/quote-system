@@ -1,7 +1,7 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { authMode, normalizeEmail } from "@/lib/auth/accounts";
 import { formString, isHttpsRequest, jsonError, readForm, requestLocale, seeOther } from "@/lib/auth/http";
-import { isSameOrigin } from "@/lib/auth/origin";
+import { browserOrigin, isSameOrigin } from "@/lib/auth/origin";
 import { safeNextPath } from "@/lib/auth/paths";
 import {
   DEVICE_COOKIE,
@@ -83,6 +83,7 @@ async function accountAttempt(
   email: string,
   password: string,
   ip: string,
+  origin: string | null,
   deviceCookie?: string
 ): Promise<Attempt> {
   const [user, device] = await Promise.all([findUserForSignIn(email), readUserDeviceToken(deviceCookie)]);
@@ -98,7 +99,7 @@ async function accountAttempt(
     passwordOk: () => verifyPassword(password, user?.passwordHash),
     signIn: async (res, https) => {
       if (!user) return;
-      await recordSignIn(user.id);
+      await recordSignIn(user.id, origin);
       await signInUser(res.cookies, user, https, known?.id);
     },
   };
@@ -126,7 +127,7 @@ export async function POST(req: NextRequest) {
   const deviceCookie = req.cookies.get(DEVICE_COOKIE)?.value;
   const attempt =
     mode === "accounts"
-      ? await accountAttempt(email, password, ip, deviceCookie)
+      ? await accountAttempt(email, password, ip, browserOrigin(req.headers), deviceCookie)
       : await sharedPasswordAttempt(password, ip, deviceCookie);
 
   const gate = checkAll(attempt.limits);

@@ -2,8 +2,15 @@
 
 import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
-import { Input } from "@/components/ui/input";
-import { AuthError, PlainSubmitButton, useSubmitting } from "./form-parts";
+import {
+  AuthError,
+  AuthLink,
+  EmailField,
+  PlainSubmitButton,
+  recallEmail,
+  rememberEmail,
+  useSubmitting,
+} from "./form-parts";
 import { PasswordInput } from "./password-input";
 
 export type LoginError = "invalid" | "throttled" | "config";
@@ -14,36 +21,19 @@ export type LoginFormProps = {
   next: string;
   /** People have their own account: ask for the email address too. */
   accounts: boolean;
+  /** People can have a link for a new password sent to them. */
+  canReset: boolean;
   error?: LoginError | null;
   /** Minutes until a throttled client may try again. */
   retryMinutes?: number;
 };
 
 const ERROR_ID = "login-error";
-/** The address typed last, kept for this tab only: a failed attempt comes back as a new page. */
-const EMAIL_KEY = "qs:login-email";
-
-function recall(): string {
-  try {
-    return window.sessionStorage.getItem(EMAIL_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function remember(email: string) {
-  try {
-    window.sessionStorage.setItem(EMAIL_KEY, email);
-  } catch {
-    // Storage is off: it just has to be typed again.
-  }
-}
-
 /**
  * A plain HTML form POST to /api/auth/login: it works before (or without)
  * JavaScript, and the route answers with a 303 back here or to `next`.
  */
-export function LoginForm({ locale, next, accounts, error, retryMinutes }: LoginFormProps) {
+export function LoginForm({ locale, next, accounts, canReset, error, retryMinutes }: LoginFormProps) {
   const t = useTranslations("Auth");
   const { pending, onSubmit } = useSubmitting();
   const emailRef = useRef<HTMLInputElement>(null);
@@ -52,7 +42,7 @@ export function LoginForm({ locale, next, accounts, error, retryMinutes }: Login
   useEffect(() => {
     const input = emailRef.current;
     if (!error || !input || input.value) return;
-    input.value = recall();
+    input.value = recallEmail();
     if (input.value) passwordRef.current?.focus();
   }, [error]);
 
@@ -60,10 +50,13 @@ export function LoginForm({ locale, next, accounts, error, retryMinutes }: Login
     error === "throttled"
       ? t("errors.throttled", { minutes: retryMinutes ?? 15 })
       : error === "invalid"
-        ? t(accounts ? "errors.invalidAccount" : "errors.invalid")
+        ? t(canReset ? "errors.invalidLogin" : accounts ? "errors.invalidAccount" : "errors.invalid")
         : error === "config"
           ? t("errors.config")
           : null;
+  const keepEmail = () => {
+    if (emailRef.current) rememberEmail(emailRef.current.value);
+  };
   const errorProps = {
     "aria-invalid": error === "invalid" ? true : undefined,
     "aria-describedby": message ? ERROR_ID : undefined,
@@ -74,33 +67,13 @@ export function LoginForm({ locale, next, accounts, error, retryMinutes }: Login
       method="post"
       action="/api/auth/login"
       onSubmit={() => {
-        if (emailRef.current) remember(emailRef.current.value);
+        keepEmail();
         onSubmit();
       }}
       className="space-y-5"
     >
       {accounts ? (
-        <div className="space-y-2">
-          <label htmlFor="email" className="text-sm font-medium leading-none">
-            {t("emailLabel")}
-          </label>
-          <Input
-            ref={emailRef}
-            id="email"
-            name="email"
-            type="email"
-            inputMode="email"
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            required
-            autoFocus
-            maxLength={254}
-            className="h-11 text-base"
-            {...errorProps}
-          />
-        </div>
+        <EmailField ref={emailRef} {...errorProps} />
       ) : null}
 
       <div className="space-y-2">
@@ -122,6 +95,8 @@ export function LoginForm({ locale, next, accounts, error, retryMinutes }: Login
       </div>
 
       <PlainSubmitButton pending={pending} label={pending ? t("submitting") : t("submit")} />
+
+      {canReset ? <AuthLink href="/forgot-password" onClick={keepEmail} label={t("forgot.link")} /> : null}
 
       {/* Last, so the visible fields are not offset by space-y. */}
       <input type="hidden" name="next" value={next} />

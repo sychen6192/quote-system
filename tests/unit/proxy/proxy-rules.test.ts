@@ -22,6 +22,8 @@ describe("isPublicPath", () => {
     "/en/login",
     "/zh-TW/login",
     // One-time links; next-intl adds a missing locale.
+    "/en/forgot-password",
+    "/zh-TW/forgot-password",
     "/zh-TW/join/abc_DEF-123",
     "/join/abc_DEF-123",
     // A quote's customer page and what it loads.
@@ -57,6 +59,9 @@ describe("isPublicPath", () => {
     "/api/quotes/1/pdf",
     "/api/export/quotes",
     "/API/health",
+    "/forgot-password",
+    "/en/forgot-password/",
+    "/en/forgot-password/x",
     "/en/join",
     "/en/join/",
     "/en/join/abc/extra",

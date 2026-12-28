@@ -28,6 +28,8 @@
   "resetSubject": "重新設定 {company} 報價系統的密碼",
   "resetBody": "{inviter} 為您準備了重新設定密碼的連結。",
   "resetExpiry": "連結 24 小時內有效，只能使用一次。",
+  "forgotBody": "有人要求重新設定這個信箱的報價系統密碼。如果是您本人，請由此設定新密碼；如果不是，請忽略這封信，您的密碼不會變更。",
+  "forgotExpiry": "連結 1 小時內有效，只能使用一次。",
   "choosePassword": "設定密碼",
   "customer": "客戶",
   "acceptedSubject": "{customer} 已接受報價單 {number}",
