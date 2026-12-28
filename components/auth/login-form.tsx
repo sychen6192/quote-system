@@ -13,7 +13,7 @@ import {
 } from "./form-parts";
 import { PasswordInput } from "./password-input";
 
-export type LoginError = "invalid" | "throttled" | "config";
+export type LoginError = "invalid" | "throttled" | "config" | "proxy";
 
 export type LoginFormProps = {
   locale: string;
@@ -51,8 +51,8 @@ export function LoginForm({ locale, next, accounts, canReset, error, retryMinute
       ? t("errors.throttled", { minutes: retryMinutes ?? 15 })
       : error === "invalid"
         ? t(canReset ? "errors.invalidLogin" : accounts ? "errors.invalidAccount" : "errors.invalid")
-        : error === "config"
-          ? t("errors.config")
+        : error
+          ? t(`errors.${error}`)
           : null;
   const keepEmail = () => {
     if (emailRef.current) rememberEmail(emailRef.current.value);

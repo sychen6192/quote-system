@@ -107,6 +107,8 @@ App 預設使用 3000 埠（`APP_PORT`），資料庫不會對外開放任何連
 2. **使用自己的網域**：將 `quote.example.com` 之類的 DNS 記錄指向伺服器，並讓 80 與 443 埠可從網際網路連入，設定 `SITE_ADDRESS=quote.example.com` 與 `APP_BIND=127.0.0.1` 後執行 `docker compose --profile https up -d`。Caddy 會自動申請並更新免費憑證。請務必設定 `APP_PASSWORD`。
 3. **使用 Tailscale 或 Cloudflare Tunnel（不必開放連接埠）**：執行 `tailscale serve --bg 3000`，tailnet 內的每台裝置都能透過 `https://<主機名稱>.<tailnet>.ts.net` 以有效憑證連線；Cloudflare Tunnel 則可把 App 發布到你的網域，並可搭配 Cloudflare Access 在前面再加一道登入。
 
+如果已經有自己的網頁伺服器處理 HTTPS，請看[自己的反向代理](docs/deploy/https.zh-TW.md#自己的反向代理)。
+
 接著安裝 App：
 
 - **iPhone 與 iPad**：用 Safari 開啟網址，點「**分享**」，再選「**加入主畫面**」。

@@ -130,6 +130,31 @@ Quote System 用一般的 HTTP 就能正常使用，但瀏覽器只允許從安�
 
    如果要把報價單的連結傳給客戶，也請放行[客戶連結](customer-links.zh-TW.md#前面還有其他登入時)列出的路徑。
 
+## 自己的反向代理
+
+如果伺服器上已經有處理 HTTPS 的網頁伺服器，請讓它把請求轉到 3000 埠，並在 `.env` 設定 `APP_BIND=127.0.0.1`。App 必須知道使用者開啟的是哪個網址，所以主機名稱和通訊協定都要一起轉送。以 nginx 為例：
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name quote.example.com;
+    ssl_certificate     /etc/ssl/quote.example.com.pem;
+    ssl_certificate_key /etc/ssl/quote.example.com.key;
+
+    # Logo 與價目表會用到；nginx 預設最多只收 1 MB
+    client_max_body_size 2m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;                   # 不是 443 埠時改用 $host:$server_port
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
+
+NAS 請看 [NAS 指南](nas.zh-TW.md)。這種情況不需要啟動內建的 Caddy。
+
 ## 安裝 App
 
 開啟 HTTPS 網址並登入後：
@@ -146,4 +171,5 @@ Quote System 用一般的 HTTP 就能正常使用，但瀏覽器只允許從安�
 - **搬移伺服器後出現「你的連線不是私人連線」**：憑證是針對 `SITE_ADDRESS` 簽發的，請開啟完全相同的網址，或修改 `SITE_ADDRESS` 後執行 `docker compose up -d`。
 - **Caddy 無法啟動**：查看 `docker compose logs caddy`。出現「address already in use」表示 80 或 443 埠已被其他程式占用，請設定 `HTTP_PORT` 與 `HTTPS_PORT`。
 - **出現「Unknown host」**：登入已關閉且設定了 `APP_HOSTS`，但你開啟的網址不在清單中。請把該主機名稱加入 `APP_HOSTS`（以逗號分隔；反向代理在 `X-Forwarded-Host` 送出的名稱也要加入），再執行 `docker compose up -d`。
+- **在自己的反向代理後面無法登入或儲存**：代理伺服器必須轉送主機名稱，請看[自己的反向代理](#自己的反向代理)。客戶連結的開頭是 `http://`，則表示少了 `X-Forwarded-Proto`。
 - **在自己的反向代理後面一直被要求重新登入**：當代理伺服器送出 `X-Forwarded-Proto: https` 時，App 會將 Session Cookie 標記為 `Secure`。若代理送出這個標頭、瀏覽器實際卻使用 `http://`，瀏覽器就會捨棄該 Cookie。請只在 HTTPS 連線時送出這個標頭，就像內建的 Caddy 一樣。

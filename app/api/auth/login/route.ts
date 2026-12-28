@@ -1,6 +1,6 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { authMode, normalizeEmail } from "@/lib/auth/accounts";
-import { formString, isHttpsRequest, jsonError, readForm, requestLocale, seeOther } from "@/lib/auth/http";
+import { formString, isHttpsRequest, readForm, requestLocale, seeOther } from "@/lib/auth/http";
 import { browserOrigin, isSameOrigin } from "@/lib/auth/origin";
 import { safeNextPath } from "@/lib/auth/paths";
 import {
@@ -106,13 +106,13 @@ async function accountAttempt(
 }
 
 export async function POST(req: NextRequest) {
-  // Route handlers get no built-in CSRF protection (Server Actions do).
-  if (!isSameOrigin(req.headers)) return jsonError("CROSS_ORIGIN", 403);
-
   const form = await readForm(req);
   const rawNext = formString(form, "next");
   const locale = requestLocale(req, formString(form, "locale"), rawNext);
   const next = safeNextPath(rawNext, `/${locale}`);
+  // Route handlers get no built-in CSRF protection (Server Actions do). Mostly it is
+  // no attack but a reverse proxy that keeps the host name to itself, so say that.
+  if (!isSameOrigin(req.headers)) return seeOther(loginErrorUrl(locale, next, "proxy"));
 
   const mode = await authMode();
   if (mode === "off") return seeOther(next);

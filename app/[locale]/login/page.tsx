@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 type Params = Promise<{ locale: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-const ERRORS: readonly LoginError[] = ["invalid", "throttled", "config"];
+const ERRORS: readonly LoginError[] = ["invalid", "throttled", "config", "proxy"];
 
 function first(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;

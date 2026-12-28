@@ -107,6 +107,8 @@ Browsers only install web apps from a secure address: `https://…`, or `http://
 2. **A real domain.** Point a DNS record such as `quote.example.com` at the server, make ports 80 and 443 reachable from the internet, set `SITE_ADDRESS=quote.example.com` and `APP_BIND=127.0.0.1`, and run `docker compose --profile https up -d`. Caddy gets and renews a free certificate. Keep `APP_PASSWORD` set.
 3. **Tailscale or Cloudflare Tunnel (no open ports).** `tailscale serve --bg 3000` gives you `https://<machine>.<tailnet>.ts.net` with a valid certificate on every device in your tailnet; a Cloudflare Tunnel publishes the app on your domain, and Cloudflare Access can add a login in front of it.
 
+If a web server of your own handles HTTPS already, see [Your own reverse proxy](docs/deploy/https.md#your-own-reverse-proxy).
+
 Then install it:
 
 - **iPhone and iPad:** open the address in Safari, tap **Share**, then **Add to Home Screen**.
