@@ -26,11 +26,11 @@
 - **Safe to run yourself.** Automatic database migrations, CSV export, scheduled backups, a multi-arch Docker image (amd64 and arm64) that runs as a non-root user.
 
 <p align="center">
-  <img src="docs/images/quote-editor.png" alt="Quote editor with a live A4 preview next to the form" width="860">
+  <img src="docs/images/quote-editor.png" alt="Quote editor: a product picked from the price list, with a live A4 preview next to the form" width="860">
 </p>
 
 <p align="center">
-  <img src="docs/images/mobile.png" alt="On a phone: the dashboard, the quote list in the dark theme, and a quote with its PDF preview" width="860">
+  <img src="docs/images/mobile.png" alt="On a phone: the dashboard, the quote list in the dark theme, and a customer signing a quote" width="860">
 </p>
 
 ## Install in 5 minutes
@@ -313,8 +313,9 @@ flowchart TB
   end
   Caddy --> Proxy
   Browser -->|"HTTP (LAN)"| Proxy
+  Customer["Your customer's browser<br/>(a customer link, no account)"] -->|HTTPS| Caddy
   Mail["Your mail server (SMTP)<br/>or Resend"]
-  DB[("PostgreSQL 16<br/>quotes, settings, images")]
+  DB[("PostgreSQL 16<br/>quotes, price list, settings, images")]
   PDF["A4 PDF<br/>(react-pdf, Noto Sans TC)"]
   Pages -.-> Mail
   Services -->|Drizzle ORM| DB
@@ -329,7 +330,7 @@ flowchart TB
 - **Docker**: standalone output, built on the build machine's architecture and copied into `node:22-alpine` for amd64 and arm64; runs as `node`, health check on `/api/health`.
 
 ```
-actions/       Server Actions (quotes, status, email, settings)
+actions/       Server Actions (quotes, status, email, customer links, price list, users, settings)
 app/           Pages, route handlers, PWA routes
 components/    UI (shadcn/ui primitives in components/ui)
 db/            Drizzle schema and client

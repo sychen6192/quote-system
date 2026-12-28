@@ -26,11 +26,11 @@
 - **自架也安心**：資料庫自動升級（migration）、CSV 匯出、排程備份；Docker 映像檔支援 amd64 與 arm64，並以非 root 使用者執行。
 
 <p align="center">
-  <img src="docs/images/quote-editor.zh-TW.png" alt="報價單編輯畫面，右側即時顯示 A4 預覽" width="860">
+  <img src="docs/images/quote-editor.zh-TW.png" alt="報價單編輯畫面：從價目表挑選品項，右側即時顯示 A4 預覽" width="860">
 </p>
 
 <p align="center">
-  <img src="docs/images/mobile.png" alt="手機畫面：儀表板、深色主題的報價單列表，以及附 PDF 預覽的報價單" width="860">
+  <img src="docs/images/mobile.zh-TW.png" alt="手機畫面：儀表板、深色主題的報價單列表，以及客戶在線上簽名接受報價" width="860">
 </p>
 
 ## 5 分鐘完成安裝
@@ -313,8 +313,9 @@ flowchart TB
   end
   Caddy --> Proxy
   Browser -->|"HTTP（區網）"| Proxy
+  Customer["客戶的瀏覽器<br/>（用連結開啟，不必有帳號）"] -->|HTTPS| Caddy
   Mail["自己的寄件伺服器（SMTP）<br/>或 Resend"]
-  DB[("PostgreSQL 16<br/>報價單、設定、圖片")]
+  DB[("PostgreSQL 16<br/>報價單、價目表、設定、圖片")]
   PDF["A4 PDF<br/>（react-pdf、思源黑體）"]
   Pages -.-> Mail
   Services -->|Drizzle ORM| DB
@@ -329,7 +330,7 @@ flowchart TB
 - **Docker**：standalone 輸出在建置機器的原生架構上完成，再複製到 amd64 與 arm64 的 `node:22-alpine` 映像檔；以 `node` 使用者執行，並以 `/api/health` 做健康檢查。
 
 ```
-actions/       Server Actions（報價單、狀態、寄信、設定）
+actions/       Server Actions（報價單、狀態、寄信、客戶連結、價目表、使用者、設定）
 app/           頁面、route handlers、PWA 路由
 components/    介面元件（shadcn/ui 基礎元件在 components/ui）
 db/            Drizzle schema 與連線
