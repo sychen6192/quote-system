@@ -42,14 +42,22 @@ describe("deleteQuote", () => {
     expect(mockTransaction).not.toHaveBeenCalled();
   });
 
-  it("returns NOT_FOUND when nothing was deleted", async () => {
-    useTx({ delete: [[], []] });
+  it("returns NOT_FOUND for a missing quote", async () => {
+    useTx({ select: [[]] });
     await expect(deleteQuote(999)).resolves.toMatchObject({ success: false, code: "NOT_FOUND" });
+    expect(txMock.calls.filter((c) => c.op === "delete")).toHaveLength(0);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("keeps an accepted quote", async () => {
+    useTx({ select: [[{ status: "accepted", customerId: 42 }]] });
+    await expect(deleteQuote(1)).resolves.toMatchObject({ success: false, code: "LOCKED" });
+    expect(txMock.calls.filter((c) => c.op === "delete")).toHaveLength(0);
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it("deletes the quote and its now-unreferenced customer snapshot", async () => {
-    useTx({ delete: [[], [{ customerId: 42 }], []] });
+    useTx({ select: [[{ status: "sent", customerId: 42 }]] });
     await expect(deleteQuote(1)).resolves.toEqual({ success: true, id: 1 });
     const deletes = txMock.calls.filter((c) => c.op === "delete");
     expect(deletes).toHaveLength(3); // items, quote, customer (guarded by NOT EXISTS)
@@ -57,7 +65,7 @@ describe("deleteQuote", () => {
   });
 
   it("skips the customer delete for legacy quotes without one", async () => {
-    useTx({ delete: [[], [{ customerId: null }]] });
+    useTx({ select: [[{ status: null, customerId: null }]] });
     await expect(deleteQuote(1)).resolves.toEqual({ success: true, id: 1 });
     expect(txMock.calls.filter((c) => c.op === "delete")).toHaveLength(2);
   });

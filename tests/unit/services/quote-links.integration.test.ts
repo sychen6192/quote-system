@@ -282,6 +282,30 @@ describeDb("customer links against Postgres", () => {
     });
   });
 
+  it("keeps an accepted quote as the customer agreed to it, until somebody means to reopen it", async () => {
+    const id = await create();
+    const token = await share(id);
+    await answer(token);
+    const signed = quoteContentVersion((await findSharedQuote(token))!);
+
+    await expect(updateQuote(id, input({ title: "Other terms" }))).resolves.toMatchObject({ code: "LOCKED" });
+    await expect(deleteQuote(id)).resolves.toMatchObject({ code: "LOCKED" });
+    await expect(setQuoteStatus(id, "draft")).resolves.toMatchObject({ code: "SIGNED", signer: "林佳蓉" });
+    const quote = (await getQuoteById(id))!;
+    expect(quote).toMatchObject({ status: "accepted", answers: [{ name: "林佳蓉" }] });
+    expect(quoteContentVersion(quote)).toBe(signed);
+
+    await expect(setQuoteStatus(id, "draft", { voidSignature: true })).resolves.toMatchObject({ success: true });
+    expect(await getQuoteById(id)).toMatchObject({ status: "draft", answers: [] });
+    await expect(updateQuote(id, input({ title: "Other terms" }))).resolves.toMatchObject({ success: true });
+
+    // Accepted by hand: there is nothing to void, but it is locked just the same.
+    await setQuoteStatus(id, "accepted");
+    await expect(updateQuote(id, input())).resolves.toMatchObject({ code: "LOCKED" });
+    await expect(setQuoteStatus(id, "sent")).resolves.toMatchObject({ success: true });
+    await expect(deleteQuote(id)).resolves.toMatchObject({ success: true });
+  });
+
   it("knows whom to tell about the answer: whoever made the link, while they have an account", async () => {
     const [alice] = await db.insert(users).values({ name: "Alice", email: "alice@acme.test" }).returning();
     const viewer: Viewer = { user: { id: alice.id, name: "Alice", email: alice.email, role: "member" }, isAdmin: false };

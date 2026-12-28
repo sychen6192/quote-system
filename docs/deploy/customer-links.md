@@ -26,6 +26,8 @@ You can also hand over your own phone or tablet: open the link and let the custo
 - On the quote: the signature or the reason, when and from which IP address, and when the customer last opened the page. The quote list marks sent quotes the customer has opened. Your own visits while signed in do not count.
 - By email, if [sending email](email.md) is set up: the person who made the link gets a message with the signed PDF attached. With the shared password it goes to the reply-to address, else to the company email.
 
+An accepted quote is locked: it can be neither edited nor deleted, so it keeps saying what the customer agreed to. To change it, duplicate it as a new quote, or put it back to "Draft" (Edit offers both). A signed quote asks first, because a new status voids the signature.
+
 Changing the status by hand, or emailing a declined quote again, sets the customer's answer aside; they can then answer again.
 
 ## What it needs

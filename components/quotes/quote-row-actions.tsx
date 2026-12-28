@@ -44,12 +44,15 @@ export function QuoteRowActions({
   const pdfHref = `/api/quotes/${id}/pdf?download=1&lang=${encodeURIComponent(locale)}`;
   const item = "min-h-10 cursor-pointer gap-2.5 md:min-h-8";
 
-  const saveStatus = useSaveQuoteStatus(useCallback(() => router.refresh(), [router]));
+  const { saveStatus, signedDialog } = useSaveQuoteStatus(
+    useCallback(() => router.refresh(), [router]),
+    triggerRef
+  );
   const offerMarkSent = useOfferMarkSent();
   // The list re-renders with the new status once the action revalidates it.
   const changeStatus = (next: QuoteStatus, previous: QuoteStatus, undoable = true) => {
     startStatusTransition(async () => {
-      await saveStatus(id, next, undoable ? () => changeStatus(previous, next, false) : undefined);
+      await saveStatus(id, next, { undo: undoable ? () => changeStatus(previous, next, false) : undefined });
     });
   };
 
@@ -123,9 +126,11 @@ export function QuoteRowActions({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {signedDialog}
       <DeleteQuoteDialog
         id={id}
         quotationNumber={quotationNumber}
+        accepted={status === "accepted"}
         open={deleting}
         onOpenChange={setDeleting}
         returnFocusRef={triggerRef}

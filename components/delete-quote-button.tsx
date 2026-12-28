@@ -21,6 +21,8 @@ import { reloadForSignIn } from "@/components/app-shell/session";
 export type DeleteQuoteDialogProps = {
   id: number;
   quotationNumber: string;
+  /** An accepted quote cannot be deleted; the dialog says so. */
+  accepted: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /**
@@ -80,6 +82,7 @@ function planFocusAfterDelete(from: HTMLElement | null | undefined): () => void 
 export function DeleteQuoteDialog({
   id,
   quotationNumber,
+  accepted,
   open: openProp,
   onOpenChange,
   redirectTo,
@@ -87,6 +90,7 @@ export function DeleteQuoteDialog({
 }: DeleteQuoteDialogProps) {
   const t = useTranslations("QuotesList.delete");
   const tCommon = useTranslations("Common");
+  const tUi = useTranslations("UI");
   const router = useRouter();
   const pathname = usePathname();
   const [openState, setOpenState] = useState(false);
@@ -135,6 +139,13 @@ export function DeleteQuoteDialog({
       return;
     } else if (result.code === "NOT_FOUND") {
       toast.info(t("notFound"));
+    } else if (result.code === "LOCKED") {
+      // Accepted since this page was loaded.
+      setOpenState(false);
+      onOpenChange?.(false);
+      toast.error(t("accepted"));
+      router.refresh();
+      return;
     } else {
       toast.error(t("error"));
       return;
@@ -163,25 +174,29 @@ export function DeleteQuoteDialog({
       >
         <AlertDialogHeader>
           <AlertDialogTitle className="break-words">
-            {t("title", { number: quotationNumber })}
+            {accepted ? t("accepted") : t("title", { number: quotationNumber })}
           </AlertDialogTitle>
-          <AlertDialogDescription>{t("description")}</AlertDialogDescription>
+          <AlertDialogDescription>
+            {accepted ? t("acceptedHint", { number: quotationNumber }) : t("description")}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter className="gap-2 sm:gap-0">
           <AlertDialogCancel disabled={pending} className="h-11 sm:h-9">
-            {tCommon("cancel")}
+            {accepted ? tUi("close") : tCommon("cancel")}
           </AlertDialogCancel>
-          <AlertDialogAction
-            onClick={(e) => {
-              e.preventDefault();
-              void confirm();
-            }}
-            disabled={pending}
-            className="h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90 sm:h-9"
-          >
-            {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
-            {pending ? t("deleting") : t("confirm")}
-          </AlertDialogAction>
+          {accepted ? null : (
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void confirm();
+              }}
+              disabled={pending}
+              className="h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90 sm:h-9"
+            >
+              {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
+              {pending ? t("deleting") : t("confirm")}
+            </AlertDialogAction>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

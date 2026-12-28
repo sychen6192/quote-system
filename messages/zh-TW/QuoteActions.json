@@ -18,7 +18,11 @@
     "markAccepted": "標記為已成交",
     "markAcceptedShort": "標記成交",
     "failed": "無法變更狀態，請再試一次。",
-    "notFound": "此報價單已不存在。"
+    "notFound": "此報價單已不存在。",
+    "signed": {
+      "title": "{name} 已簽署這張報價單",
+      "description": "變更狀態後簽署就會失效，而且無法復原。"
+    }
   },
   "shareSheet": {
     "title": "報價單 {number}",

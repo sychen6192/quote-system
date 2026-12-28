@@ -18,7 +18,11 @@
     "markAccepted": "Mark as accepted",
     "markAcceptedShort": "Mark accepted",
     "failed": "Couldn't change the status. Please try again.",
-    "notFound": "This quote no longer exists."
+    "notFound": "This quote no longer exists.",
+    "signed": {
+      "title": "{name} has signed this quote",
+      "description": "Changing the status voids the signature. This cannot be undone."
+    }
   },
   "shareSheet": {
     "title": "Quotation {number}",

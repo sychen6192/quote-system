@@ -15,6 +15,10 @@ export type ActionFailure =
   | { success: false; code: "NOT_FOUND"; message: string }
   /** The record changed since the caller loaded it: see {@link ConflictFailure}. */
   | { success: false; code: "CONFLICT"; message: string }
+  /** An accepted quote is neither edited nor deleted: its status has to change first. */
+  | { success: false; code: "LOCKED"; message: string }
+  /** The customer accepted online. A new status voids that, so it takes a confirmation. */
+  | { success: false; code: "SIGNED"; message: string; signer: string }
   | { success: false; code: "INTERNAL"; message: string }
   | { success: false; code: "UNAUTHORIZED"; message: string }
   /** Signed in, but only administrators may do this. */
@@ -83,6 +87,12 @@ export const conflict = (message: string): ConflictFailure => ({
   success: false,
   code: "CONFLICT",
   message,
+});
+
+export const locked = (quoteId: number): ActionFailure => ({
+  success: false,
+  code: "LOCKED",
+  message: `Quote ${quoteId} is accepted`,
 });
 
 export const internalError = (message: string): ActionFailure => ({

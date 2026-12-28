@@ -7,7 +7,7 @@ import { quotations } from "@/db/schema";
 import { quoteIdSchema } from "@/lib/schemas/quote";
 import { canTransition, isQuoteStatus, normalizeStatus, type QuoteStatus } from "@/lib/status";
 import { recordQuoteEvent } from "@/services/events";
-import { withdrawAnswer } from "@/services/quote-links";
+import { signerOf, withdrawAnswer } from "@/services/quote-links";
 import {
   authorize,
   internalError,
@@ -17,14 +17,24 @@ import {
 } from "./types";
 
 class QuoteNotFound extends Error {}
+class QuoteSigned extends Error {
+  constructor(readonly signer: string) {
+    super("The customer has signed");
+  }
+}
 
 /**
  * Manual status change. → sent stamps sentAt; → accepted/rejected stamps
  * decidedAt; back to draft/sent clears decidedAt. Whatever the customer
- * answered online no longer stands. Setting the current status again is a
- * successful no-op (double clicks, stale tabs).
+ * answered online no longer stands, so what they accepted there is only left
+ * behind with `voidSignature` (else SIGNED, with who signed). Setting the
+ * current status again is a successful no-op (double clicks, stale tabs).
  */
-export async function setQuoteStatus(id: unknown, status: unknown): Promise<ActionResult> {
+export async function setQuoteStatus(
+  id: unknown,
+  status: unknown,
+  options?: { voidSignature?: boolean }
+): Promise<ActionResult> {
   const { viewer, denied } = await authorize();
   if (denied) return denied;
 
@@ -35,6 +45,7 @@ export async function setQuoteStatus(id: unknown, status: unknown): Promise<Acti
   if (!idResult.success || !isQuoteStatus(status)) return validationError(fieldErrors);
   const quoteId = idResult.data;
   const to: QuoteStatus = status;
+  const voidSignature = options?.voidSignature === true;
 
   let changed = false;
   try {
@@ -48,6 +59,10 @@ export async function setQuoteStatus(id: unknown, status: unknown): Promise<Acti
 
       const from = normalizeStatus(existing.status);
       if (!canTransition(from, to)) return false;
+      if (from === "accepted" && !voidSignature) {
+        const signer = await signerOf(tx, quoteId);
+        if (signer !== null) throw new QuoteSigned(signer);
+      }
 
       const now = new Date();
       await tx
@@ -65,6 +80,10 @@ export async function setQuoteStatus(id: unknown, status: unknown): Promise<Acti
     });
   } catch (error) {
     if (error instanceof QuoteNotFound) return notFound(`Quote ${quoteId}`);
+    if (error instanceof QuoteSigned) {
+      const { message, signer } = error;
+      return { success: false, code: "SIGNED", message, signer };
+    }
     console.error("setQuoteStatus failed:", error);
     return internalError("Failed to change quote status");
   }

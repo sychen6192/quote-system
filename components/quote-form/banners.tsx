@@ -110,15 +110,13 @@ export function CustomerPrefilledBanner({ company }: { company: string }) {
 
 /**
  * Editing a quote the customer has already seen: say what saving will do,
- * and offer the safer path (a new validity date, or a duplicate).
+ * and that an expired one needs a new validity date.
  */
 export function StatusNoticeBanner({
-  quoteId,
   status,
   validUntil,
   onSetValidity,
 }: {
-  quoteId: number;
   status: DisplayStatus;
   validUntil: string;
   onSetValidity: () => void;
@@ -138,19 +136,6 @@ export function StatusNoticeBanner({
           }
         >
           {t("statusExpired", { date: formatIsoDate(validUntil, locale) })}
-        </Banner>
-      );
-    case "accepted":
-      return (
-        <Banner
-          warning
-          actions={
-            <Button asChild variant="outline" className={action}>
-              <Link href={`/quotes/new?from=${quoteId}`}>{t("duplicateInstead")}</Link>
-            </Button>
-          }
-        >
-          {t("statusAccepted")}
         </Banner>
       );
     case "sent":

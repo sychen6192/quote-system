@@ -46,6 +46,8 @@ export type QuoteDetailInfo = {
   quotationNumber: string;
   title: string | null;
   status: QuoteStatus;
+  /** the customer accepted it online */
+  signed: boolean;
   /** YYYY-MM-DD */
   validUntil: string;
   /** YYYY-MM-DD in the business timezone */
@@ -69,7 +71,8 @@ type QuoteDetailContextValue = {
   status: QuoteStatus;
   displayStatus: DisplayStatus;
   statusPending: boolean;
-  changeStatus: (next: QuoteStatus) => void;
+  /** `returnFocus`: where the focus goes if this has to ask first. */
+  changeStatus: (next: QuoteStatus, returnFocus?: RefObject<HTMLElement | null>) => void;
   /** /api/quotes/<id>/pdf?download=1&lang=… */
   downloadHref: string;
   /** The PDF was downloaded: a draft offers to be marked as sent. */
@@ -124,7 +127,11 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
   const t = useTranslations("QuoteActions");
   const tCommon = useTranslations("Common");
   const router = useRouter();
-  const saveStatus = useSaveQuoteStatus(useCallback(() => router.push("/quotes"), [router]));
+  const statusReturnFocus = useRef<HTMLElement | null>(null);
+  const { saveStatus, signedDialog } = useSaveQuoteStatus(
+    useCallback(() => router.push("/quotes"), [router]),
+    statusReturnFocus
+  );
   const offerMarkSent = useOfferMarkSent();
 
   const [status, setOptimisticStatus] = useOptimistic(quote.status);
@@ -144,15 +151,14 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
       const previous = status;
       if (next === previous) return;
       startStatusTransition(async () => {
-        setOptimisticStatus(next);
-        await saveStatus(
-          quote.id,
-          next,
-          undoable ? () => changeStatusRef.current(previous, false) : undefined
-        );
+        // Not shown before the user confirms that the signature goes.
+        if (!quote.signed) setOptimisticStatus(next);
+        await saveStatus(quote.id, next, {
+          undo: undoable ? () => changeStatusRef.current(previous, false) : undefined,
+        });
       });
     },
-    [quote.id, saveStatus, setOptimisticStatus, status]
+    [quote.id, quote.signed, saveStatus, setOptimisticStatus, status]
   );
   // Read when a download or share finishes, after the click's render.
   const statusRef = useRef(status);
@@ -260,7 +266,10 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
       status,
       displayStatus: toDisplayStatus(status, quote.validUntil, quote.today),
       statusPending,
-      changeStatus: (next) => changeStatus(next),
+      changeStatus: (next, returnFocus) => {
+        statusReturnFocus.current = returnFocus?.current ?? null;
+        changeStatus(next);
+      },
       downloadHref: `${pdfUrl}&download=1`,
       pdfDownloaded: pdfSent,
       openSendDialog: () => {
@@ -284,9 +293,11 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
       {children}
       <SendEmailDialog key={sendKey} open={sendOpen} onOpenChange={setSendOpen} />
       <LinkDialog open={linkOpen} onOpenChange={setLinkOpen} />
+      {signedDialog}
       <DeleteQuoteDialog
         id={quote.id}
         quotationNumber={quote.quotationNumber}
+        accepted={status === "accepted"}
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         redirectTo="/quotes"

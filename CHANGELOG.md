@@ -22,6 +22,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- **Accepted quotes are locked.** They can no longer be edited or deleted, so they keep saying what the customer agreed to. Edit offers two ways on: duplicate the quote, or put it back to "Draft" first. If the customer signed online, changing the status asks first, because it voids the signature. When a quote is accepted while you are still editing it, your changes can be saved as a new quote.
 - **Sharing a quote** from a browser that cannot share files opens the customer link instead of copying an address only you can open.
 - **Emailing a rejected quote puts it back to "Sent"**, since it is on offer again.
 - **The dashboard leads with one figure.** What was accepted this month comes first, with last month's total beside it; open pipeline, acceptance rate, drafts and expired quotes share one strip under the chart instead of four equal cards. Expired quotes have their own figure, and each figure still opens the quotes it counts.

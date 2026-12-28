@@ -21,9 +21,7 @@
     "viewOriginal": "View original",
     "customerPrefilled": "Filled in the details for <strong>{company}</strong>.",
     "statusSent": "Already sent. Send the updated version after saving.",
-    "statusAccepted": "Accepted by the customer. To change terms, duplicate it instead.",
     "statusExpired": "Expired on {date}. Update the valid-until date before sending.",
-    "duplicateInstead": "Duplicate instead",
     "setValidity": "Set new date"
   },
   "sections": {
@@ -215,5 +213,16 @@
     "rateLimited": "Too many requests. Wait a moment and try again.",
     "sessionExpired": "Your session has expired. Reloading so you can sign in again…",
     "offline": "You're offline. Your draft is kept; save again once you're back."
+  },
+  "locked": {
+    "title": "An accepted quote cannot be edited.",
+    "signed": "{name} has signed it. Going back to draft voids the signature.",
+    "duplicate": "Duplicate as a new quote",
+    "reopen": "Back to draft and edit"
+  },
+  "lockedDialog": {
+    "title": "This quote has just been accepted",
+    "description": "An accepted quote cannot be edited. You can save your changes as a new quote instead.",
+    "saveAsNew": "Save as a new quote"
   }
 }

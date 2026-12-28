@@ -7,12 +7,14 @@ import { customers, quotationItems, quotations } from "@/db/schema";
 import { minorUnitStep } from "@/lib/money";
 import { quoteRecordValues } from "@/lib/quote-view";
 import { quoteFormSchema, quoteIdSchema, toFieldErrors } from "@/lib/schemas/quote";
+import { normalizeStatus } from "@/lib/status";
 import { recordQuoteEvent } from "@/services/events";
 import { getSettings } from "@/services/settings";
 import {
   authorize,
   conflict,
   internalError,
+  locked,
   notFound,
   validationError,
   type ActionResult,
@@ -20,6 +22,7 @@ import {
 } from "./types";
 
 class QuoteNotFound extends Error {}
+class QuoteLocked extends Error {}
 class QuoteConflict extends Error {}
 
 /**
@@ -44,6 +47,8 @@ function expectedVersion(raw: unknown): number | null | undefined {
  * is skipped ("save anyway"). Both sides come from the same drizzle mapping
  * (millisecond precision), so they compare exactly. The type is for callers:
  * a Server Action receives whatever the client sends, so it is checked again.
+ *
+ * An accepted quote is LOCKED either way: it says what the customer agreed to.
  */
 export async function updateQuote(
   id: unknown,
@@ -76,11 +81,16 @@ export async function updateQuote(
   try {
     await db.transaction(async (tx) => {
       const [existing] = await tx
-        .select({ id: quotations.id, customerId: quotations.customerId, updatedAt: quotations.updatedAt })
+        .select({
+          status: quotations.status,
+          customerId: quotations.customerId,
+          updatedAt: quotations.updatedAt,
+        })
         .from(quotations)
         .where(eq(quotations.id, quoteId))
         .for("update");
       if (!existing) throw new QuoteNotFound();
+      if (normalizeStatus(existing.status) === "accepted") throw new QuoteLocked();
       if (expected !== undefined && (existing.updatedAt?.getTime() ?? null) !== expected) {
         throw new QuoteConflict();
       }
@@ -119,6 +129,7 @@ export async function updateQuote(
     });
   } catch (error) {
     if (error instanceof QuoteNotFound) return notFound(`Quote ${quoteId}`);
+    if (error instanceof QuoteLocked) return locked(quoteId);
     if (error instanceof QuoteConflict) return conflict(`Quote ${quoteId} was changed by someone else`);
     console.error("updateQuote transaction failed:", error);
     return internalError("Failed to update quote");

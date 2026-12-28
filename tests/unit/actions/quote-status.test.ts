@@ -14,8 +14,10 @@ const mockAuth = assertAuthenticated as jest.Mock;
 
 let txMock: ReturnType<typeof createTxMock>;
 
-function useTx(current: string | null | undefined) {
-  txMock = createTxMock({ select: [current === undefined ? [] : [{ status: current }]] });
+function useTx(current: string | null | undefined, signer?: string | null) {
+  txMock = createTxMock({
+    select: [current === undefined ? [] : [{ status: current }], signer === undefined ? [] : [{ name: signer }]],
+  });
   mockTransaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(txMock.tx));
 }
 
@@ -83,8 +85,23 @@ describe("setQuoteStatus", () => {
   });
 
   it("withdraws what the customer answered online", async () => {
-    useTx("accepted");
+    useTx("rejected");
     await setQuoteStatus(5, "sent");
+    expect(txMock.argsOf("update", "set")[1]).toEqual({ withdrawnAt: expect.any(Date) });
+  });
+
+  it("asks before it voids what the customer signed", async () => {
+    useTx("accepted", "林佳蓉");
+    await expect(setQuoteStatus(5, "draft")).resolves.toMatchObject({ success: false, code: "SIGNED", signer: "林佳蓉" });
+    expect(txMock.calls.filter((c) => c.op !== "select")).toHaveLength(0);
+    expect(revalidatePath).not.toHaveBeenCalled();
+
+    // Whatever a client sends as options, only an explicit yes counts.
+    useTx("accepted", "林佳蓉");
+    await expect(setQuoteStatus(5, "draft", { voidSignature: "yes" } as never)).resolves.toMatchObject({ code: "SIGNED" });
+
+    useTx("accepted", "林佳蓉");
+    await expect(setQuoteStatus(5, "draft", { voidSignature: true })).resolves.toEqual({ success: true, id: 5 });
     expect(txMock.argsOf("update", "set")[1]).toEqual({ withdrawnAt: expect.any(Date) });
   });
 

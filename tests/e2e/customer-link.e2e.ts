@@ -96,6 +96,25 @@ test.describe("customer link", () => {
     await expect(answer).toContainText("Lin Chia-jung");
     await expect(answer.locator("svg path")).toHaveCount(1);
     await customer.context().close();
+
+    // From here on it takes a decision to touch it.
+    const setDraft = async () => {
+      if (testInfo.project.name === "mobile") {
+        await page.getByRole("button", { name: actions.more, exact: true }).last().click();
+        await page.getByRole("dialog").getByRole("button", { name: "Draft", exact: true }).click();
+      } else {
+        await page.getByRole("button", { name: new RegExp(`^${actions.status.change}`) }).click();
+        await page.getByRole("menuitemradio", { name: "Draft" }).click();
+      }
+      const question = page.getByRole("alertdialog", { name: actions.status.signed.title.replace("{name}", "Lin Chia-jung") });
+      await expect(question).toBeVisible();
+      return question;
+    };
+    await (await setDraft()).getByRole("button", { name: "Cancel" }).click();
+    await expect(answer).toBeVisible();
+    await (await setDraft()).getByRole("button", { name: actions.status.change }).click();
+    await expect(answer).toHaveCount(0);
+    await expect(page.getByText("Draft", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   });
 
   test("a customer declines with a reason; a link that is turned off stays off", async ({ page, browser }, testInfo) => {

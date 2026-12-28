@@ -243,6 +243,9 @@ export function QuoteForm({
   const [conflict, setConflict] = useState(false);
   // "Save anyway": the next save skips the version check.
   const overwriteRef = useRef(false);
+  // The quote was accepted while it was being edited: it can only become a new one.
+  const [locked, setLocked] = useState(false);
+  const asNewRef = useRef(false);
   const reloadButtonRef = useRef<HTMLButtonElement>(null);
   // Edits carried over by "Reload latest" from the editor this one replaced.
   const [seed] = useState(() =>
@@ -413,19 +416,20 @@ export function QuoteForm({
 
   const onValid = async (data: QuoteFormData) => {
     const overwrite = overwriteRef.current;
+    const editing = mode === "edit" && quoteId !== null && !asNewRef.current;
     overwriteRef.current = false;
+    asNewRef.current = false;
     if (savingRef.current) return;
     if (isOffline()) return onOffline();
     savingRef.current = true;
     let result: ActionResult;
     try {
       const expected = expectedVersionArg(version, { overwrite });
-      result =
-        mode === "edit" && quoteId !== null
-          ? expected === undefined
-            ? await updateQuote(quoteId, data)
-            : await updateQuote(quoteId, data, expected)
-          : await createQuote(data);
+      result = editing
+        ? expected === undefined
+          ? await updateQuote(quoteId, data)
+          : await updateQuote(quoteId, data, expected)
+        : await createQuote(data);
     } catch {
       savingRef.current = false;
       if (isOffline()) onOffline();
@@ -439,7 +443,7 @@ export function QuoteForm({
       document.cookie = lastSalespersonCookie(data.salesperson);
       allowLeave.current = true;
       setSaved(true);
-      toast.success(mode === "edit" ? t("messages.updated") : t("messages.created"));
+      toast.success(editing ? t("messages.updated") : t("messages.created"));
       const id = result.id ?? quoteId;
       router.push(id ? `/quotes/${id}` : "/quotes");
       router.refresh();
@@ -461,6 +465,10 @@ export function QuoteForm({
         draft.flush();
         setConflict(true);
         return;
+      case "LOCKED":
+        draft.flush();
+        setLocked(true);
+        return;
       case "RATE_LIMITED":
         toast.error(t("messages.rateLimited"));
         return;
@@ -474,6 +482,7 @@ export function QuoteForm({
 
   const onInvalid = (errors: FieldErrors<QuoteFormValues>) => {
     overwriteRef.current = false;
+    asNewRef.current = false;
     const paths = collectErrorPaths(errors);
     toast.error(t("messages.invalid", { count: Math.max(paths.length, 1) }), {
       id: "quote-form-invalid",
@@ -548,11 +557,15 @@ export function QuoteForm({
     formRef.current?.requestSubmit();
   };
 
+  const saveAsNew = () => {
+    asNewRef.current = true;
+    formRef.current?.requestSubmit();
+  };
+
   // The saved quote's state (not the live form): what the customer has seen.
   const savedStatus = mode === "edit" ? displayStatus(status, defaults.validUntil, today) : null;
 
-  const showStatusNotice =
-    savedStatus === "sent" || savedStatus === "accepted" || savedStatus === "expired";
+  const showStatusNotice = savedStatus === "sent" || savedStatus === "expired";
 
   const showPane = !previewHidden;
   const previewProps: Omit<QuotePreviewProps, "fit" | "className"> = {
@@ -646,9 +659,8 @@ export function QuoteForm({
               {prefilledCustomer && !duplicatedFrom && (
                 <CustomerPrefilledBanner company={prefilledCustomer} />
               )}
-              {showStatusNotice && quoteId !== null && savedStatus && (
+              {showStatusNotice && (
                 <StatusNoticeBanner
-                  quoteId={quoteId}
                   status={savedStatus}
                   validUntil={String(defaults.validUntil ?? "")}
                   onSetValidity={() => focusPath("validUntil")}
@@ -785,6 +797,26 @@ export function QuoteForm({
               </AlertDialogAction>
               <AlertDialogAction ref={reloadButtonRef} onClick={reloadLatest} className="h-11 sm:h-9">
                 {t("conflictDialog.reload")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={locked} onOpenChange={setLocked}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("lockedDialog.title")}</AlertDialogTitle>
+              <AlertDialogDescription>{t("lockedDialog.description")}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="gap-2 sm:gap-0">
+              <AlertDialogAction
+                onClick={discardAndLeave}
+                className={cn(buttonVariants({ variant: "outline" }), "h-11 text-foreground sm:h-9")}
+              >
+                {t("cancelDialog.discard")}
+              </AlertDialogAction>
+              <AlertDialogAction onClick={saveAsNew} className="h-11 sm:h-9">
+                {t("lockedDialog.saveAsNew")}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

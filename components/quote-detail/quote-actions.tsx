@@ -86,11 +86,12 @@ function StatusMenu() {
   const t = useTranslations("QuoteActions");
   const tStatus = useTranslations("Status");
   const { status, statusPending, changeStatus } = useQuoteDetail();
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" aria-busy={statusPending || undefined}>
+        <Button ref={triggerRef} variant="outline" aria-busy={statusPending || undefined}>
           <StatusDot status={status} />
           <span className="sr-only">{t("status.change")}: </span>
           {tStatus(status)}
@@ -99,7 +100,11 @@ function StatusMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{t("status.change")}</DropdownMenuLabel>
-        <StatusMenuItems value={status} onChange={changeStatus} itemClassName="py-2" />
+        <StatusMenuItems
+          value={status}
+          onChange={(next) => changeStatus(next, triggerRef)}
+          itemClassName="py-2"
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -315,7 +320,7 @@ function MoreSheet({
                   type="button"
                   aria-pressed={current}
                   onClick={() => {
-                    if (!current) changeStatus(value);
+                    if (!current) changeStatus(value, returnFocusRef);
                     onOpenChange(false);
                   }}
                   className={cn(

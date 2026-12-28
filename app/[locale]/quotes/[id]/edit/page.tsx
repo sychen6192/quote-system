@@ -4,6 +4,7 @@ import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { pagePath, requireSession } from "@/components/app-shell/require-session";
 import { quoteDraftKey, quoteDraftPrefix, quoteVersion } from "@/components/quote-form/form-model";
+import { LockedQuote } from "@/components/quote-form/locked-quote";
 import { QuoteForm } from "@/components/quote-form/quote-form";
 import { isAuthenticated } from "@/lib/auth/guard";
 import { todayInTimeZone } from "@/lib/dates";
@@ -44,6 +45,16 @@ export default async function EditQuotePage({ params }: { params: Params }) {
     getDocumentBranding("html"),
   ]);
   if (!quote) notFound();
+  if (normalizeStatus(quote.status) === "accepted") {
+    const answer = quote.answers.at(0);
+    return (
+      <LockedQuote
+        quoteId={quote.id}
+        quotationNumber={quote.quotationNumber}
+        signer={answer?.decision === "accepted" ? answer.name : null}
+      />
+    );
+  }
   const draftKey = quoteDraftKey({ id: quote.id, updatedAt: quote.updatedAt });
 
   return (

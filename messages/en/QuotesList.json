@@ -55,7 +55,9 @@
     "deleting": "Deleting…",
     "deleted": "Quote {number} deleted",
     "notFound": "This quote had already been deleted.",
-    "error": "Couldn't delete the quote. Please try again."
+    "error": "Couldn't delete the quote. Please try again.",
+    "accepted": "Accepted quotes cannot be deleted",
+    "acceptedHint": "To delete {number}, change its status first."
   },
   "results": "{count, plural, =0 {No matching quotes} one {# matching quote, {total}} other {# matching quotes, {total} in total}}",
   "statusChip": "{label} ({count})",

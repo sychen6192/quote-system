@@ -102,6 +102,7 @@ export default async function QuoteDetailPage({ params }: { params: Params }) {
     quotationNumber: quote.quotationNumber,
     title: view.title,
     status: view.status,
+    signed: view.acceptance !== null,
     validUntil: view.validUntil,
     today,
     customerName: view.customer.companyName,

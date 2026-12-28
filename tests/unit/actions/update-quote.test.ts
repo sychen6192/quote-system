@@ -227,6 +227,18 @@ describe("updateQuote: concurrent edits", () => {
     await expect(updateQuote(1, validInput())).resolves.toEqual({ success: true, id: 1 });
   });
 
+  // The customer may accept while the quote is open in an editor: "save anyway" must not get past that.
+  it.each([
+    ["none", undefined],
+    ["the current one", loadedAt],
+    ["an older one", new Date(0)],
+  ])("leaves an accepted quote alone, whatever version was loaded (%s)", async (_label, expected) => {
+    useTx({ select: [[{ status: "accepted", customerId: 42, updatedAt: loadedAt }], [{ n: 0 }]] });
+    await expect(updateQuote(1, validInput(), expected)).resolves.toMatchObject({ success: false, code: "LOCKED" });
+    expect(txMock.calls.filter((c) => c.op !== "select")).toHaveLength(0);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
   it.each(["yesterday", NaN, {}, true])("rejects a malformed expected version %p", async (expected) => {
     // Typed for callers, but a Server Action receives whatever is sent.
     const res = await updateQuote(1, validInput(), expected as never);

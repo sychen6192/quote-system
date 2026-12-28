@@ -201,6 +201,18 @@ export async function answerQuote(
   });
 }
 
+/** Who accepted the quote online, while that stands; null if nobody did. */
+export async function signerOf(tx: DbExecutor, quoteId: number): Promise<string | null> {
+  const [answer] = await tx
+    .select({ name: quoteAnswers.name })
+    .from(quoteAnswers)
+    .where(
+      and(eq(quoteAnswers.quoteId, quoteId), eq(quoteAnswers.decision, "accepted"), isNull(quoteAnswers.withdrawnAt))
+    )
+    .limit(1);
+  return answer ? (answer.name ?? "") : null;
+}
+
 /** The customer's answer no longer stands, e.g. because the quote was reopened. */
 export async function withdrawAnswer(tx: DbExecutor, quoteId: number): Promise<void> {
   await tx

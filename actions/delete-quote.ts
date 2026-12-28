@@ -5,14 +5,17 @@ import { and, eq, notExists } from "drizzle-orm";
 import { db } from "@/db";
 import { customers, quotationItems, quotations } from "@/db/schema";
 import { quoteIdSchema } from "@/lib/schemas/quote";
+import { normalizeStatus } from "@/lib/status";
 import {
   internalError,
+  locked,
   notFound,
   requireAuth,
   validationError,
   type ActionResult,
 } from "./types";
 
+/** Deletes a quote for good, unless it is accepted (LOCKED). */
 export async function deleteQuote(id: unknown): Promise<ActionResult> {
   const denied = await requireAuth();
   if (denied) return denied;
@@ -21,19 +24,23 @@ export async function deleteQuote(id: unknown): Promise<ActionResult> {
   if (!idResult.success) return validationError({ id: ["invalidId"] });
   const quoteId = idResult.data;
 
-  let found = false;
+  let outcome: "deleted" | "missing" | "locked";
   try {
-    found = await db.transaction(async (tx) => {
+    outcome = await db.transaction(async (tx) => {
+      const [quote] = await tx
+        .select({ status: quotations.status, customerId: quotations.customerId })
+        .from(quotations)
+        .where(eq(quotations.id, quoteId))
+        .for("update");
+      if (!quote) return "missing";
+      if (normalizeStatus(quote.status) === "accepted") return "locked";
+
       // Items and events cascade; items are deleted explicitly because
       // push-created legacy databases may lack the cascading FK.
       await tx.delete(quotationItems).where(eq(quotationItems.quotationId, quoteId));
-      const [deleted] = await tx
-        .delete(quotations)
-        .where(eq(quotations.id, quoteId))
-        .returning({ customerId: quotations.customerId });
-      if (!deleted) return false;
+      await tx.delete(quotations).where(eq(quotations.id, quoteId));
 
-      const customerId = deleted.customerId;
+      const { customerId } = quote;
       if (customerId !== null) {
         await tx
           .delete(customers)
@@ -49,14 +56,15 @@ export async function deleteQuote(id: unknown): Promise<ActionResult> {
             )
           );
       }
-      return true;
+      return "deleted";
     });
   } catch (error) {
     console.error("deleteQuote transaction failed:", error);
     return internalError("Failed to delete quote");
   }
 
-  if (!found) return notFound(`Quote ${quoteId}`);
+  if (outcome === "missing") return notFound(`Quote ${quoteId}`);
+  if (outcome === "locked") return locked(quoteId);
   revalidatePath("/[locale]", "layout");
   return { success: true, id: quoteId };
 }
