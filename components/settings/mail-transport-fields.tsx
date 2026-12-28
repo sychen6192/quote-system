@@ -169,7 +169,7 @@ const SecuritySelect = forwardRef<
   return (
     <Select value={value} onValueChange={(next) => onValueChange(next as SmtpSecurity)}>
       <SelectTrigger ref={ref} {...props} className={cn(fieldClass, className)}>
-        <SelectValue />
+        <SelectValue>{t(value)}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {SMTP_SECURITIES.map((option) => (

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { collectProblems, expectNoProblems, settle } from "./helpers";
 
 /**
  * Regression tests for UI bugs found in review (Wave C). Each one creates the
@@ -275,6 +276,28 @@ test.describe("while the page is still loading", () => {
     await expect(page.getByRole("button", { name: /^Save/ }).filter({ visible: true }).first()).toBeEnabled();
     await expect(website).toHaveValue("https://early.example");
   });
+
+  // Radix takes the text from the list, which only the browser has.
+  test("drop-downs show what is chosen", async ({ page }) => {
+    const problems = collectProblems(page);
+    for (const { path, name, text } of [
+      { path: "/en/quotes?sort=amount_desc", name: "Sort by", text: "Highest amount" },
+      { path: "/en/settings#regional", name: "Currency", text: /^([A-Z]{3}.+|Other…)$/ },
+      { path: "/en/settings#regional", name: "Number format", text: /^([a-z]{2,3}\b.+|Other…)$/ },
+    ]) {
+      const { load, isReady } = await openSlowly(page, path);
+      const trigger = page.getByRole("combobox", { name, exact: true });
+      await expect(trigger).toHaveText(text);
+      expect(await isReady()).toBe(false);
+      load();
+      await expect.poll(isReady).toBe(true);
+      await settle(page);
+      await expect(trigger).toHaveText(text);
+      await page.unrouteAll();
+      await page.goto("about:blank");
+    }
+    expectNoProblems(problems);
+  });
 });
 
 test.describe("quotes list", () => {
@@ -315,7 +338,7 @@ test.describe("settings", () => {
     await page.goto("/en/settings#regional");
     const trigger = page.getByRole("combobox", { name: "Currency", exact: true }).filter({ visible: true }).first();
     // Start from a listed currency (a database may hold a custom one); nothing is saved.
-    await expect(trigger).not.toHaveText(""); // filled in after hydration
+    await expect(page.getByRole("combobox", { name: "Time zone", exact: true })).toContainText("GMT"); // filled in after hydration
     if ((await trigger.textContent()) === "Other…") await pick(page, trigger, /^TWD/);
     return { trigger, other: page.getByLabel("Currency — Other…", { exact: true }) };
   }

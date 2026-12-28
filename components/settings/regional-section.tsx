@@ -156,6 +156,18 @@ export function RegionalSection() {
   );
 }
 
+/** The name is Intl's, so the server's may be worded differently from the browser's. */
+function NamedCode({ code, name }: { code: string; name: string }) {
+  return (
+    <>
+      <span className="font-medium tabular-nums">{code}</span>
+      <span suppressHydrationWarning className="ml-2 text-muted-foreground">
+        {name}
+      </span>
+    </>
+  );
+}
+
 /**
  * A Select of common values plus "Other…", which reveals a free-text input
  * for anything else Intl supports.
@@ -241,7 +253,9 @@ function SelectOrOther({
             >
               <FormControl>
                 <SelectTrigger className={cn(fieldClass, "sm:flex-1")}>
-                  <SelectValue />
+                  <SelectValue>
+                    {isOther ? otherLabel : <NamedCode code={field.value} name={describe(field.value)} />}
+                  </SelectValue>
                 </SelectTrigger>
               </FormControl>
               <SelectContent
@@ -262,8 +276,7 @@ function SelectOrOther({
               >
                 {options.map((option) => (
                   <SelectItem key={option} value={option} className="py-2">
-                    <span className="font-medium tabular-nums">{option}</span>
-                    <span className="ml-2 text-muted-foreground">{describe(option)}</span>
+                    <NamedCode code={option} name={describe(option)} />
                   </SelectItem>
                 ))}
                 <SelectSeparator />

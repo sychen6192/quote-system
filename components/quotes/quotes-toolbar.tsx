@@ -67,7 +67,7 @@ export function QuotesToolbar({
               <span aria-hidden="true" className="absolute right-2 top-2 size-2 rounded-full bg-primary sm:hidden" />
             ) : null}
             <span className="sr-only sm:not-sr-only sm:flex-1 sm:truncate sm:text-left">
-              <SelectValue />
+              <SelectValue>{t(`sort.${sort}`)}</SelectValue>
             </span>
           </SelectTrigger>
           <SelectContent align="end">
