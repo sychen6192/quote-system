@@ -54,7 +54,7 @@ The installer:
 
 Open the address it prints (for example `http://192.168.1.20:3000`) and sign in.
 
-Options are environment variables, for example `QUOTE_DIR=/opt/quote-system QUOTE_VERSION=1.0.0 APP_PORT=8080 sh install.sh`. `APP_PASSWORD=` (empty) turns sign-in off. `COMPOSE_PROFILES=https` also starts Caddy for HTTPS (see below). Running the installer again upgrades to the latest release and keeps your `.env` and data. Whenever the `https` profile is on (in `COMPOSE_PROFILES`, or Caddy started by hand) and `APP_BIND` is empty, it sets `APP_BIND=127.0.0.1`, so only Caddy is reachable from other machines; an `APP_BIND` you set yourself is kept.
+Options are environment variables, for example `QUOTE_DIR=/opt/quote-system QUOTE_VERSION=1.1.0 APP_PORT=8080 sh install.sh`. `APP_PASSWORD=` (empty) turns sign-in off. `COMPOSE_PROFILES=https` also starts Caddy for HTTPS (see below). Running the installer again upgrades to the latest release and keeps your `.env` and data. Whenever the `https` profile is on (in `COMPOSE_PROFILES`, or Caddy started by hand) and `APP_BIND` is empty, it sets `APP_BIND=127.0.0.1`, so only Caddy is reachable from other machines; an `APP_BIND` you set yourself is kept.
 
 ### By hand with Docker Compose
 
@@ -171,7 +171,7 @@ Set values on the Settings page where you can; environment variables in `.env` p
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `QUOTE_VERSION` | the release you installed | Image tag: `1.0.0`, `1.0`, `1` or `latest` |
+| `QUOTE_VERSION` | the release you installed | Image tag: `1.1.0`, `1.1`, `1` or `latest` |
 | `QUOTE_IMAGE` | `ghcr.io/sychen6192/quote-system` | Image repository (for mirrors or your own builds) |
 | `APP_PORT` / `APP_BIND` | `3000` / `0.0.0.0` (empty) | Host port and address of the app. Use `APP_BIND=127.0.0.1` behind Caddy (the installer sets it while `APP_BIND` is empty) |
 | `SITE_ADDRESS` | `localhost` | Domain, IP or local name Caddy serves (https profile) |
@@ -237,7 +237,7 @@ sh install.sh
 
 It downloads the new bundle, moves `QUOTE_VERSION` in `.env` to the newest release, keeps `.env` and your data, and saves a copy of any `docker-compose.yml` you changed (keep local changes in `docker-compose.override.yml`).
 
-By hand: `.env` pins the release you installed (`QUOTE_VERSION=1.0.0`), so `docker compose pull` alone changes nothing. Set `QUOTE_VERSION` to the new release (or to `1` to follow every 1.x release), then:
+By hand: `.env` pins the release you installed (`QUOTE_VERSION=1.1.0`), so `docker compose pull` alone changes nothing. Set `QUOTE_VERSION` to the new release (or to `1` to follow every 1.x release), then:
 
 ```sh
 cd ~/quote-system

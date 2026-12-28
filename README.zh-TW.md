@@ -54,7 +54,7 @@ sh install.sh
 
 用瀏覽器開啟畫面上顯示的網址（例如 `http://192.168.1.20:3000`），輸入密碼即可登入。
 
-選項以環境變數指定，例如 `QUOTE_DIR=/opt/quote-system QUOTE_VERSION=1.0.0 APP_PORT=8080 sh install.sh`。設定 `APP_PASSWORD=`（空值）則不啟用登入；加上 `COMPOSE_PROFILES=https` 會一併啟動提供 HTTPS 的 Caddy（見下文）。之後再執行一次安裝程式就會升級到最新版，`.env` 與資料都會保留。只要 `https` profile 已啟用（寫在 `COMPOSE_PROFILES`，或曾手動啟動 Caddy），而 `APP_BIND` 是空值，安裝程式就會設為 `APP_BIND=127.0.0.1`，讓其他電腦只能透過 Caddy 連線；你自己設定過的 `APP_BIND` 則會保留。
+選項以環境變數指定，例如 `QUOTE_DIR=/opt/quote-system QUOTE_VERSION=1.1.0 APP_PORT=8080 sh install.sh`。設定 `APP_PASSWORD=`（空值）則不啟用登入；加上 `COMPOSE_PROFILES=https` 會一併啟動提供 HTTPS 的 Caddy（見下文）。之後再執行一次安裝程式就會升級到最新版，`.env` 與資料都會保留。只要 `https` profile 已啟用（寫在 `COMPOSE_PROFILES`，或曾手動啟動 Caddy），而 `APP_BIND` 是空值，安裝程式就會設為 `APP_BIND=127.0.0.1`，讓其他電腦只能透過 Caddy 連線；你自己設定過的 `APP_BIND` 則會保留。
 
 ### 手動以 Docker Compose 安裝
 
@@ -171,7 +171,7 @@ App 預設使用 3000 埠（`APP_PORT`），資料庫不會對外開放任何連
 
 | 變數 | 預設值 | 用途 |
 |---|---|---|
-| `QUOTE_VERSION` | 安裝時的版本 | 映像檔標籤：`1.0.0`、`1.0`、`1` 或 `latest` |
+| `QUOTE_VERSION` | 安裝時的版本 | 映像檔標籤：`1.1.0`、`1.1`、`1` 或 `latest` |
 | `QUOTE_IMAGE` | `ghcr.io/sychen6192/quote-system` | 映像檔來源（使用鏡像站或自行建置時） |
 | `APP_PORT`／`APP_BIND` | `3000`／`0.0.0.0`（空值） | App 在主機上的連接埠與位址；搭配 Caddy 時請用 `APP_BIND=127.0.0.1`（`APP_BIND` 為空值時，安裝程式會自動設定） |
 | `SITE_ADDRESS` | `localhost` | Caddy 對外提供服務的網域、IP 或區網名稱（https profile） |
@@ -237,7 +237,7 @@ sh install.sh
 
 它會下載新的發行套件，把 `.env` 中的 `QUOTE_VERSION` 更新為最新版，保留 `.env` 與資料，並備份你改過的 `docker-compose.yml`（自訂設定請寫在 `docker-compose.override.yml`）。
 
-手動升級：`.env` 會固定在安裝時的版本（`QUOTE_VERSION=1.0.0`），所以只執行 `docker compose pull` 不會有任何變化。請先把 `QUOTE_VERSION` 改成新版本（或設為 `1`，跟著所有 1.x 版本更新），再執行：
+手動升級：`.env` 會固定在安裝時的版本（`QUOTE_VERSION=1.1.0`），所以只執行 `docker compose pull` 不會有任何變化。請先把 `QUOTE_VERSION` 改成新版本（或設為 `1`，跟著所有 1.x 版本更新），再執行：
 
 ```sh
 cd ~/quote-system
