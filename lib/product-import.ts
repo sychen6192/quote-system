@@ -2,6 +2,7 @@
 // out which column is what, reads the cells and says what it could not read.
 // Pure and client-safe; what is new or changed is up to services/price-list.
 import { isSupportedCurrency } from "@/lib/currencies";
+import { currencyFractionDigits, fromCents, toCents, withoutTax } from "@/lib/money";
 import {
   MAX_PRODUCT_NAME_LENGTH,
   MAX_PRODUCT_TEXT_LENGTH,
@@ -27,8 +28,29 @@ const NO_COLUMNS: ColumnMap = {
   isTaxable: null,
 };
 
+/** The one value they all have, or null when they differ or there is none. */
+function theOnly<T>(values: (T | null)[]): T | null {
+  const [value, ...others] = new Set(values.filter((entry) => entry !== null));
+  return value !== undefined && others.length === 0 ? value : null;
+}
+
+const texts = (cells: string[]) => cells.map((cell) => cell.trim()).filter(Boolean);
+
+// --- Words -------------------------------------------------------------------
+
+// Lists from suppliers in China have the same words in simplified characters.
+const SIMPLIFIED = "单价称产项务报钱计销说规号内备币别种货应税课进总编码类旧欧韩镑铢议询电请";
+const TRADITIONAL = "單價稱產項務報錢計銷說規號內備幣別種貨應稅課進總編碼類舊歐韓鎊銖議詢電請";
+
+/** For comparing: half-width, lower case and traditional characters. */
+const normal = (text: string) =>
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(new RegExp(`[${SIMPLIFIED}]`, "g"), (char) => TRADITIONAL[SIMPLIFIED.indexOf(char)]);
+
 // Column titles as price lists have them, the most telling first. Compared
-// with headerKey(), so "單價（未稅）" and "Unit price *" are found too.
+// with titleKey(), so "單價（未稅）" and "Unit price *" are found too.
 const TITLES: Record<ProductColumn, readonly string[]> = {
   name: [
     "品名", "產品名稱", "商品名稱", "品項名稱", "項目名稱", "服務名稱", "產品", "商品", "品項", "名稱", "項目", "服務項目", "服務",
@@ -36,65 +58,140 @@ const TITLES: Record<ProductColumn, readonly string[]> = {
   ],
   unitPrice: [
     "未稅單價", "未稅售價", "未稅價", "單價", "售價", "定價", "牌價", "建議售價", "價格", "報價", "價錢",
-    "unitprice", "price", "listprice", "rate",
+    "unitprice", "price", "listprice", "rate", "未稅", "含稅",
   ],
   unit: ["單位", "計價單位", "銷售單位", "unit", "units", "uom"],
   description: [
-    "說明", "規格說明", "產品說明", "商品說明", "規格", "產品規格", "規格型號", "型號規格", "描述", "型號", "內容", "備註",
+    "說明", "規格說明", "產品說明", "商品說明", "規格", "產品規格", "規格型號", "型號規格", "描述", "型號", "內容", "備註", "備注",
     "description", "specification", "specifications", "specs", "spec", "details", "notes",
+    "尺寸", "顏色", "廠牌", "品牌", "size", "model", "color", "colour", "brand",
   ],
   currency: ["幣別", "幣種", "貨幣", "currency"],
   isTaxable: ["應稅", "課稅", "是否應稅", "是否課稅", "課稅別", "稅別", "taxable", "tax"],
 };
 
-// Longer titles: "2026 建議售價", "產品中文名稱".
-const TITLE_PARTS: Partial<Record<ProductColumn, { has: RegExp; not: RegExp }>> = {
-  name: {
-    has: /品名|名稱|產品|商品|品項|product|item/,
-    not: /編號|代號|代碼|料號|品號|貨號|分類|類別|類型|code|number|no\b|id\b|sku|category|type/,
-  },
-  unitPrice: { has: /單價|售價|定價|價格|price/, not: /成本|進價|進貨|小計|總價|cost|total/ },
+// Longer titles: "2026 建議售價", "經銷價", "產品中文名稱".
+const NAME_PART = /品名|名稱|產品|商品|品項|product|item/;
+const NOT_A_NAME = /編號|代號|代碼|料號|品號|貨號|分類|類別|類型|code|number|no\b|id\b|sku|category|type/;
+const PRICE_PART = /單價|售價|定價|價格|價$|price/;
+/** What it costs to buy, used to cost or adds up to, or since when it does. */
+const NOT_THE_PRICE =
+  /成本|進價|進貨|採購|底價|最低|小計|合計|總價|總計|金額|折扣|價差|單位$|日期|日$|期$|期限|生效|有效|舊|原價|原(?:售|單|定)價|上次|前次|去年|說明|備註|備注|編號|代號|\b(?:cost|total|amount|discount|date|old|previous|prev|last|former|was|valid|effective|expiry|expires)\b/;
+
+/** "項目" and "Item" are also what lists call the numbers of their lines. */
+const MAYBE_NUMBERS = new Set(["項目", "品項", "item"]);
+
+function titleKey(title: string): string {
+  const text = normal(title);
+  const key = text.replace(/\(.*?\)|\[.*?\]|【.*?】/g, "").replace(/[\s*:_./-]/g, "");
+  return key || text.replace(/[\s*:_./()[\]【】-]/g, "");
+}
+
+/** How well a title fits a column, 0 for best; null when it does not. */
+function titleFit(column: ProductColumn, title: string): number | null {
+  const text = normal(title);
+  if (column === "unitPrice" && NOT_THE_PRICE.test(text)) return null;
+  const key = titleKey(title);
+  const exact = TITLES[column].indexOf(key);
+  if (exact >= 0) return exact;
+  const part = column === "unitPrice" ? PRICE_PART.test(key) : column === "name" && NAME_PART.test(text) && !NOT_A_NAME.test(text);
+  return part ? TITLES[column].length : null;
+}
+
+// Whether prices have tax in them already, which quotes then must not add again.
+// Customs duty and the like are part of the price either way.
+const TAX = "(?<![關物樂花料侈得口屋照])稅(?![務籍法捐率號局]|單(?!價))";
+const TAX_EN = "(?:tax|taxes|vat|gst)\\b(?!\\s*(?:(?:id|no|number|invoice|code)\\b|reg|[:#]|\\d{3}))";
+const WITHOUT_TAX = new RegExp(
+  [
+    "未\\s*稅",
+    `[不未](?:內|包)?\\s*含[^含]{0,6}${TAX}`,
+    `${TAX}\\s*金?\\s*(?:另計|另加|外加|前)`,
+    `(?:另加|外加|加計|另計|[+加]\\s*\\d+\\s*%)[^含]{0,6}${TAX}`,
+    `(?:\\b(?:excl\\w*|exc|ex|before|without|w/o|net|plus|pre|no)\\b|\\+)[\\s.:-]*(?:of\\s+)?(?:\\d+\\s*%\\s*)?(?:sales\\s+)?${TAX_EN}`,
+    `${TAX_EN}[\\s.:-]*(?:excl|exc\\b|extra|not\\b|is not|are not)`,
+    `(?:\\bnot|n['’]t)\\s+(?:yet\\s+)?incl[^;]*?${TAX_EN}`,
+  ].join("|")
+);
+const WITH_TAX = new RegExp(
+  [
+    `含[^未不]{0,6}${TAX}`,
+    `${TAX}\\s*(?:後|內?含|込)`,
+    "已稅|含發票",
+    `${TAX_EN}[\\s.:-]*(?:incl|paid)`,
+    `\\bincl\\w*\\b[^;]*?${TAX_EN}`,
+    `\\binc\\b[\\s.]*(?:\\d+\\s*%\\s*)?${TAX_EN}`,
+    `\\b(?:with|after)[\\s-]+(?:\\d+\\s*%\\s*)?${TAX_EN}`,
+    `\\bw/\\s*${TAX_EN}`,
+  ].join("|")
+);
+/** "Price (inc.)", "Gross price"; elsewhere these are a company and a weight. */
+const WITH_TAX_TITLE = /\binc\b|\bincl\w*\W*$|\bgross\b/;
+/** "如需含稅價請來電" says nothing about the prices that are there. */
+const CONDITION = /如需|若需|需要|如要|若要|另議|另加|外加|加計|加收|請加|來電|洽詢|請洽|\bif\b|\brequest\b|\badd\b/;
+
+/** True: tax is in the prices, false: it comes on top, null: the text does not say. */
+function taxSaid(text: string): boolean | null {
+  return theOnly(
+    normal(text)
+      .split(/[,。;\n]/)
+      .map((clause) => (WITHOUT_TAX.test(clause) ? false : !CONDITION.test(clause) && WITH_TAX.test(clause) ? true : null))
+  );
+}
+
+/** A cell that is about the tax and nothing else: "含稅", "VAT excl.". */
+const TAX_REMARK =
+  /^(?:[價格單售報已均皆內外含未不稅金營業加值另計後前運費及\d%\s()[\]:*※、+./-]|price\w*|tax|vat|gst|incl\w*|excl\w*|with|without|plus|before|after|of|no|net|inc|ex)+$/;
+const taxRemark = (cell: string) => (cell.length <= 40 && TAX_REMARK.test(normal(cell)) ? taxSaid(cell) : null);
+
+const CURRENCY_WORDS: Record<string, string> = {
+  新台幣: "TWD", 新臺幣: "TWD", 台幣: "TWD", 臺幣: "TWD", NTD: "TWD", NT$: "TWD", NT: "TWD",
+  美金: "USD", 美元: "USD", US$: "USD",
+  人民幣: "CNY", RMB: "CNY", "CN¥": "CNY",
+  日幣: "JPY", 日圓: "JPY", 日元: "JPY", "JP¥": "JPY",
+  港幣: "HKD", 港元: "HKD", HK$: "HKD",
+  歐元: "EUR", 歐幣: "EUR", "€": "EUR",
+  英鎊: "GBP", "£": "GBP",
+  韓元: "KRW", 韓幣: "KRW", 韓圜: "KRW", "₩": "KRW",
+  新加坡幣: "SGD", 新幣: "SGD", 星幣: "SGD", S$: "SGD",
+  馬幣: "MYR", 令吉: "MYR",
+  泰銖: "THB", 泰幣: "THB", "฿": "THB",
+  越南盾: "VND", 越盾: "VND", "₫": "VND",
+  澳幣: "AUD", 澳元: "AUD", A$: "AUD", AU$: "AUD",
+  加幣: "CAD", 加元: "CAD", C$: "CAD", CA$: "CAD",
+  紐幣: "NZD", NZ$: "NZD",
+  "₱": "PHP", "₹": "INR",
 };
 
-/** Prices the app adds tax to must not have it already: the user has to choose such a column. */
-const INCLUDES_TAX = /(?<![未不]|不包)含稅|(?<!not )incl/i;
+/** Codes that are looked for within a text; others, like CAD and ALL, are also words. */
+const CODES_IN_TEXT = ["TWD", "USD", "EUR", "JPY", "CNY", "HKD", "GBP", "KRW", "SGD", "MYR", "THB", "VND", "AUD", "NZD", "CHF"];
 
-function headerKey(title: string): string {
-  return title
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/\(.*?\)|\[.*?\]|【.*?】/g, "")
-    .replace(/[\s*:_./-]/g, "");
-}
+const escaped = (text: string) => text.replace(/[$^*+?.()|[\]{}\\]/g, "\\$&");
 
-function matchTitles(cells: string[]): ColumnMap {
-  const keys = cells.map(headerKey);
-  const free = new Set(cells.map((_, index) => index));
-  const map = { ...NO_COLUMNS };
-  const take = (column: ProductColumn, index: number) => {
-    map[column] = index;
-    free.delete(index);
-  };
-  for (const column of PRODUCT_COLUMNS) {
-    const allowed = (index: number) =>
-      free.has(index) && !(column === "unitPrice" && INCLUDES_TAX.test(cells[index].normalize("NFKC")));
-    const exact = TITLES[column].map((title) => keys.findIndex((key, index) => key === title && allowed(index)));
-    const found = exact.find((index) => index >= 0);
-    if (found !== undefined) take(column, found);
-  }
-  for (const column of PRODUCT_COLUMNS) {
-    const part = TITLE_PARTS[column];
-    if (!part || map[column] !== null) continue;
-    const index = cells.findIndex((cell, i) => {
-      const title = cell.normalize("NFKC").toLowerCase();
-      return free.has(i) && part.has.test(title) && !part.not.test(title) && !(column === "unitPrice" && INCLUDES_TAX.test(title));
-    });
-    if (index >= 0) take(column, index);
-  }
-  return map;
-}
+const CURRENCY_MENTIONS = new RegExp(
+  [...Object.keys(CURRENCY_WORDS), ...CODES_IN_TEXT]
+    .sort((a, b) => b.length - a.length)
+    .map((word) => `${/^[A-Z]/.test(word) ? "(?<![A-Z])" : ""}${escaped(word)}${/[A-Z]$/.test(word) ? "(?![A-Z])" : ""}`)
+    .join("|"),
+  "g"
+);
 
-const matched = (map: ColumnMap) => PRODUCT_COLUMNS.filter((column) => map[column] !== null).length;
+const upper = (text: string) => normal(text).toUpperCase();
+
+/** The currency that a text names, if it is one only: "單價(USD)", "US$12.50". */
+const currencySaid = (text: string): string | null =>
+  theOnly((upper(text).match(CURRENCY_MENTIONS) ?? []).map((word) => CURRENCY_WORDS[word] ?? word));
+
+/** The same for a note beside the table, which may be about a bank account or an exchange rate. */
+const currencyNoted = (text: string): string | null =>
+  theOnly(
+    normal(text)
+      .split(/[,。;\n]/)
+      .filter((clause) => /幣別|幣種|貨幣|單位|計|價|currency|price|quoted/.test(clause) && !/匯率|exchange|=/.test(clause))
+      .map(currencySaid)
+  );
+
+// --- Which column is what ------------------------------------------------------
 
 /** What lists say where the price depends. */
 const ON_REQUEST = new Set([
@@ -102,35 +199,104 @@ const ON_REQUEST = new Set([
   "ONREQUEST", "PRICEONREQUEST", "UPONREQUEST", "BYQUOTE", "ASK", "CALL", "POA", "TBD", "TBC",
 ]);
 
-const onRequest = (cell: string) => ON_REQUEST.has(cell.normalize("NFKC").toUpperCase().replace(/\s/g, ""));
+const onRequest = (cell: string) => ON_REQUEST.has(upper(cell).replace(/\s/g, ""));
 
-/** A number with or without a currency: "1,200", "US$10", "350元"; not "M3". */
-const isNumber = (cell: string) =>
-  /^(?:[a-z]{3}|[a-z]{0,2}[$€£¥₩₹฿₫₱₪])?\d[\d.,]*[元圓]?$/i.test(cell.normalize("NFKC").replace(/\s/g, ""));
+/** A number with or without a currency: "1,200", "US$10", "350元"; not "M3" or "LED100". */
+function isNumber(cell: string): boolean {
+  const text = upper(cell).replace(CURRENCY_MENTIONS, "").replace(/[\s\p{Sc}元圓]/gu, "");
+  const code = /^[A-Z]{3}(?=\d)/.exec(text)?.[0];
+  return /^\d[\d.,]*$/.test(code && isSupportedCurrency(code) ? text.slice(3) : text);
+}
+
+const columnOf = (rows: SheetRow[], index: number) =>
+  texts(rows.slice(0, 200).map(({ cells }) => cells[index] ?? ""));
+
+const most = (cells: string[], test: (cell: string) => boolean, share = 0.8) =>
+  cells.length > 0 && cells.filter(test).length >= share * cells.length;
+
+/** The currency of the prices in a column, when most of them name the same one. */
+function currencyOfCells(rows: SheetRow[], index: number): string | null {
+  const said = columnOf(rows, index).filter(isNumber).map(currencySaid);
+  const named = said.filter((currency) => currency !== null);
+  return named.length * 2 >= said.length ? theOnly(named) : null;
+}
 
 /** What the columns of a table without titles hold, going by their cells. */
 function guessByContent(rows: SheetRow[]): ColumnMap {
-  const sample = rows.slice(0, 200);
-  const width = Math.max(0, ...sample.map(({ cells }) => cells.length));
+  const width = Math.max(0, ...rows.slice(0, 200).map(({ cells }) => cells.length));
   const columns = Array.from({ length: width }, (_, index) => {
-    const cells = sample.map(({ cells }) => (cells[index] ?? "").trim()).filter(Boolean);
-    const numbers = cells.filter((cell) => isNumber(cell) || onRequest(cell)).length;
+    const cells = columnOf(rows, index);
     return {
       index,
       filled: cells.length,
-      numeric: cells.length > 0 && numbers / cells.length >= 0.8,
+      numeric: most(cells, (cell) => isNumber(cell) || onRequest(cell)),
+      signed: most(cells, (cell) => isNumber(cell) && !/^[\d.,\s]*$/.test(cell.normalize("NFKC")), 0.5),
       short: cells.every((cell) => cell.length <= 4),
     };
   }).filter(({ filled }) => filled > 0);
   const map = { ...NO_COLUMNS };
-  const texts = columns.filter(({ numeric }) => !numeric);
-  map.name = texts[0]?.index ?? null;
-  const rest = texts.slice(1);
+  const words = columns.filter(({ numeric }) => !numeric);
+  map.name = words[0]?.index ?? null;
+  const rest = words.slice(1);
   map.unit = rest.find(({ short }) => short)?.index ?? null;
   map.description = rest.find(({ index, short }) => index !== map.unit && !short)?.index ?? null;
-  // Prices come last: a number before them is a quantity or a position.
-  map.unitPrice = columns.filter(({ numeric }) => numeric).at(-1)?.index ?? null;
+  // Prices have a currency or come last: a number before them is a quantity or a position.
+  const numbers = columns.filter(({ numeric }) => numeric);
+  map.unitPrice = (numbers.find(({ signed }) => signed) ?? numbers.at(-1))?.index ?? null;
   return map;
+}
+
+/** What the titles stand for; `currency` is preferred where there are prices in several. */
+function matchTitles(titles: string[], products: SheetRow[], currencies: (string | null)[], currency: string): ColumnMap {
+  const map = { ...NO_COLUMNS };
+  const numbered = titles.flatMap((title, index) =>
+    MAYBE_NUMBERS.has(titleKey(title)) && most(columnOf(products, index), (cell) => /^\d+[.、)]?$/.test(cell)) ? [index] : []
+  );
+  const free = new Set(titles.keys());
+  const take = (column: ProductColumn, exact: boolean) => {
+    const rank = (index: number, fit: number) =>
+      column === "unitPrice"
+        ? [Number(columnTax(titles[index]) === true), Number((currencies[index] ?? currency) !== currency), fit, index]
+        : [fit, index];
+    const candidates = [...free].flatMap((index) => {
+      const fit = titleFit(column, titles[index]);
+      if (fit === null || (exact && fit === TITLES[column].length)) return [];
+      return column === "name" && numbered.includes(index) ? [] : [{ index, rank: rank(index, fit) }];
+    });
+    const [best] = candidates.sort((a, b) => a.rank.reduce((order, value, i) => order || value - b.rank[i], 0));
+    if (!best) return;
+    map[column] = best.index;
+    free.delete(best.index);
+  };
+  take("unitPrice", false);
+  for (const column of PRODUCT_COLUMNS) if (column !== "unitPrice") take(column, true);
+  if (map.name === null) take("name", false);
+
+  // "Item | Description" with numbers in the first: the second has the names.
+  if (map.name === null && numbered.length > 0) [map.name, map.description] = [map.description, null];
+  if (map.name === null) {
+    const taken = new Set(Object.values(map));
+    map.name = guessByContent(
+      products.map(({ row, cells }) => ({ row, cells: cells.map((cell, index) => (taken.has(index) ? "" : cell)) }))
+    ).name;
+  }
+  map.name ??= numbered[0] ?? null;
+  return map;
+}
+
+const columnTax = (title: string): boolean | null => taxSaid(title) ?? (WITH_TAX_TITLE.test(normal(title)) ? true : null);
+
+/** How many cells of a row are titles of different columns; `exact`: as TITLES has them. */
+function titlesIn(cells: string[], exact = false): number {
+  const isTitle = (cell: string, column: ProductColumn) => {
+    const fit = titleFit(column, cell);
+    return fit !== null && !(exact && fit === TITLES[column].length);
+  };
+  const filled = texts(cells);
+  return Math.min(
+    filled.filter((cell) => PRODUCT_COLUMNS.some((column) => isTitle(cell, column))).length,
+    PRODUCT_COLUMNS.filter((column) => filled.some((cell) => isTitle(cell, column))).length
+  );
 }
 
 export type TableLayout = {
@@ -138,36 +304,99 @@ export type TableLayout = {
   titles: SheetRow | null;
   products: SheetRow[];
   columns: ColumnMap;
+  /** by column: what its title, its cells or a note say prices in it are in */
+  currencies: (string | null)[];
+  /** by column: whether prices in it have tax in them, as far as its title or a note says */
+  withTax: (boolean | null)[];
 };
-
-/** Finds the titles, which may come after a heading or two, and what they stand for. */
-export function readLayout(rows: SheetRow[]): TableLayout {
-  const candidates = rows.slice(0, 15).map((row) => ({ row, map: matchTitles(row.cells) }));
-  const found =
-    candidates.find(({ map }) => matched(map) >= 2) ??
-    candidates.slice(0, 1).find(({ row, map }) => matched(map) === 1 && !row.cells.some(isNumber));
-  if (!found) return { titles: null, products: rows, columns: guessByContent(rows) };
-  const products = rows.slice(rows.indexOf(found.row) + 1);
-  const columns = found.map;
-  if (columns.name === null) {
-    const taken = new Set(Object.values(columns));
-    const guess = guessByContent(
-      products.map(({ row, cells }) => ({ row, cells: cells.map((cell, index) => (taken.has(index) ? "" : cell)) }))
-    );
-    columns.name = guess.name;
-  }
-  return { titles: found.row, products, columns };
-}
 
 /** How many columns there are to choose from. */
 export function tableWidth({ titles, products }: Pick<TableLayout, "titles" | "products">): number {
   return Math.max(titles?.cells.length ?? 0, ...products.slice(0, 200).map(({ cells }) => cells.length), 0);
 }
 
+const aboutPrice = (cell: string) => taxSaid(cell) !== null || currencySaid(cell) !== null;
+
+/** Whether the titles go on in this row: "含稅 | 未稅" below a "單價" that is over both. */
+function isSecondTitles(row: SheetRow | undefined): row is SheetRow {
+  const cells = texts(row?.cells ?? []);
+  return cells.some(aboutPrice) && cells.every((cell) => !isNumber(cell) && (aboutPrice(cell) || titlesIn([cell]) > 0));
+}
+
+function joinTitles(first: string[], second: string[]): string[] {
+  let last = "";
+  return Array.from({ length: Math.max(first.length, second.length) }, (_, index) => {
+    const above = first[index]?.trim() ?? "";
+    const below = second[index]?.trim() ?? "";
+    if (above) last = above;
+    return [...new Set([above || (aboutPrice(below) ? last : ""), below])].filter(Boolean).join(" ");
+  });
+}
+
+/** Where the titles start again beside the first ones: lists printed in two columns. */
+function tablesBeside(titles: string[]): { starts: number[]; width: number } {
+  const keys = titles.map(titleKey);
+  const first = keys.findIndex(Boolean);
+  const starts = keys.flatMap((key, index) => (key && key === keys[first] ? [index] : []));
+  const table = (start: number, end?: number) => keys.slice(start, end).join("|").replace(/\|+$/, "");
+  const same = starts.every((start, n) => table(start, starts[n + 1]) === table(starts[0], starts[1]));
+  if (starts.length < 2 || !same || texts(keys).length < 2 * starts.length) return { starts: [0], width: titles.length };
+  return { starts, width: starts[1] - starts[0] };
+}
+
+/**
+ * Finds the titles, which may come after a heading or two and go on in a
+ * second row, and what they stand for. Prices are in `currency` unless the
+ * table says otherwise.
+ */
+export function readLayout(rows: SheetRow[], currency: string): TableLayout {
+  const top = rows.slice(0, 15);
+  const found =
+    top.find(({ cells }) => titlesIn(cells, true) >= 2) ??
+    top.find(({ cells }) => titlesIn(cells) >= 2) ??
+    top.slice(0, 1).find(({ cells }) => titlesIn(cells) === 1 && !cells.some(isNumber));
+  const start = found ? rows.indexOf(found) : -1;
+  const second = found && rows[start + 1]?.row === found.row + 1 && isSecondTitles(rows[start + 1]) ? rows[start + 1] : null;
+  const allTitles = found && second ? joinTitles(found.cells, second.cells) : found?.cells;
+  const { starts, width } = tablesBeside(allTitles ?? []);
+  const below = rows.slice(start + (second ? 2 : 1));
+  const products =
+    starts.length === 1
+      ? below
+      : starts.flatMap((from) =>
+          below
+            .map((line) => ({ ...line, cells: line.cells.slice(from, from + width) }))
+            .filter(({ cells }) => texts(cells).length > 0)
+        );
+  const titles = found && allTitles ? { row: found.row, cells: allTitles.slice(starts[0], starts[0] + width) } : null;
+
+  const size = tableWidth({ titles, products });
+  const ofCells = Array.from({ length: size }, (_, index) => currencyOfCells(products, index));
+  const ofTitles = Array.from({ length: size }, (_, index) => currencySaid(titles?.cells[index] ?? "") ?? ofCells[index]);
+  const columns = titles ? matchTitles(titles.cells, products, ofTitles, currency) : guessByContent(products);
+
+  // Notes are above the titles, below the last price or alone in their row.
+  const { unitPrice } = columns;
+  const lastPrice = products.findLastIndex(({ cells }) => unitPrice !== null && isNumber(cells[unitPrice] ?? ""));
+  const notes = [
+    ...rows.slice(0, Math.max(start, 0)),
+    ...products.filter(({ cells }, index) => texts(cells).length === 1 || (lastPrice >= 0 && index > lastPrice)),
+  ].flatMap(({ cells }) => texts(cells));
+  const noted = { currency: theOnly(notes.map(currencyNoted)), tax: theOnly(notes.map(taxSaid)) };
+  return {
+    titles,
+    products,
+    columns,
+    currencies: ofTitles.map((said) => said ?? noted.currency),
+    withTax: Array.from({ length: size }, (_, index) => columnTax(titles?.cells[index] ?? "") ?? noted.tax),
+  };
+}
+
 // --- Cells -------------------------------------------------------------------
 
 function currencySigns(currency: string): string[] {
-  const signs = new Set(["$", "元", "圓", currency.toUpperCase()]);
+  const words = Object.entries(CURRENCY_WORDS).flatMap(([word, code]) => (code === currency ? [word] : []));
+  const signs = new Set(["$", "元", "圓", currency.toUpperCase(), ...words]);
   for (const locale of ["zh-TW", "en"]) {
     for (const currencyDisplay of ["symbol", "narrowSymbol"] as const) {
       const parts = new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay }).formatToParts(0);
@@ -181,64 +410,73 @@ function currencySigns(currency: string): string[] {
 
 const signsOf = new Map<string, string[]>();
 
+/** Without the currency before or after it. */
+function withoutSigns(text: string, currency: string): string {
+  let signs = signsOf.get(currency);
+  if (!signs) signsOf.set(currency, (signs = currencySigns(currency)));
+  const before = signs.find((sign) => text.startsWith(sign)) ?? "";
+  const rest = text.slice(before.length).trim();
+  const after = signs.find((sign) => rest.endsWith(sign)) ?? "";
+  return rest.slice(0, rest.length - after.length).trim();
+}
+
 /** The digits of a price with a dot for the decimals, or null when it is not written like a number. */
 function plainDigits(text: string): string | null {
-  if (/^\d{1,3}(?:,\d{2,3})*,\d{3}(?:\.\d*)?$/.test(text)) return text.replace(/,/g, "");
-  if (/^\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(text)) return text.replace(/\./g, "").replace(",", ".");
-  if (/^\d{1,3}(?:\.\d{3}){2,}$/.test(text)) return text.replace(/\./g, "");
-  return /^\d+(?:[.,]\d*)?$/.test(text) ? text.replace(",", ".") : null;
+  if (/^[1-9]\d{0,2}(?:,\d{2,3})*,\d{3}(?:\.\d*)?$/.test(text)) return text.replace(/,/g, "");
+  if (/^[1-9]\d{0,2}(?:['’]\d{3})+(?:[.,]\d{1,2})?$/.test(text)) return text.replace(/['’]/g, "").replace(",", ".");
+  if (/^[1-9]\d{0,2}(?:\.\d{3})+,\d{1,2}$/.test(text)) return text.replace(/\./g, "").replace(",", ".");
+  if (/^[1-9]\d{0,2}(?:\.\d{3}){2,}$/.test(text)) return text.replace(/\./g, "");
+  return /^\d+(?:\.\d*|,\d{0,2})?$/.test(text) ? text.replace(",", ".") : null;
 }
 
 /**
  * "NT$1,200", "1,200 元" or "１２００" → 1200, "面議" → null, or what is wrong
- * with it: "US$10" cannot be read in a list in TWD.
+ * with it: "US$10" cannot be read in a list in TWD, nor can two prices at once.
  */
 export function readPrice(cell: string, currency: string): number | null | ImportProblem {
-  let signs = signsOf.get(currency);
-  if (!signs) signsOf.set(currency, (signs = currencySigns(currency)));
   if (onRequest(cell)) return null;
-  let text = cell.normalize("NFKC").toUpperCase().replace(/[\s'’]/g, "");
-  const sign = signs.find((candidate) => text.includes(candidate));
-  if (sign) text = text.replace(sign, "");
+  // Programs put a space that does not break between thousands; any other one may be between two prices.
+  const written = cell.replace(/(?<=\d)[\u00A0\u2009\u202F](?=\d{3})/g, "'");
+  let text = withoutSigns(upper(written).trim(), currency);
   // Excel's accounting format shows nothing as a dash.
   if (/^[-–—]*$/.test(text)) return "missingPrice";
-  const negative = /^\(.*\)$|^-/.test(text);
-  const digits = plainDigits(text.replace(/^\((.*)\)$/, "$1").replace(/^-/, ""));
+  const negative = /^\(.*\)$|^[-−]/.test(text);
+  if (negative) text = withoutSigns(text.replace(/^[(−-]|\)$/g, "").trim(), currency);
+  const digits = plainDigits(text);
   if (digits === null) return "unreadablePrice";
   const value = Number(digits);
   if (negative && value !== 0) return "negativePrice";
   if (value > MAX_UNIT_PRICE) return "priceTooLarge";
-  // "1.200" may stand for twelve hundred, so its zeros count.
-  if (/^\d{1,3}\.\d{3}$/.test(digits) || !hasAtMostDecimals(value, 2)) return "priceDecimals";
-  return value;
+  // "1.200" may stand for twelve hundred, so its zeros count where prices do not have three decimals.
+  if (/^\d{1,3}\.\d{3}$/.test(digits) && currencyFractionDigits(currency) < 3) return "priceDecimals";
+  return hasAtMostDecimals(value, 2) ? value : "priceDecimals";
 }
 
-const YES = new Set(["應稅", "應", "課稅", "是", "有", "要", "y", "yes", "true", "1", "v", "✓", "✔", "o", "○", "taxable"]);
-const NO = new Set(["免稅", "免", "零稅率", "不課稅", "否", "不", "無", "n", "no", "false", "0", "x", "✗", "✕", "×", "exempt", "0%"]);
+const YES = new Set([
+  "應稅", "應", "課稅", "是", "有", "要", "y", "yes", "true", "1", "v", "✓", "✔", "o", "○", "taxable",
+  "含稅", "內含", "未稅", "外加", "稅內含", "稅外加", "應稅內含", "應稅外加",
+]);
+const NO = new Set(["免稅", "免", "零稅率", "不課稅", "否", "不", "無", "n", "no", "false", "0", "x", "✗", "✕", "×", "exempt"]);
 
 /** Undefined when it says neither; an empty cell is taxable, like a new line of a quote. */
 export function parseTaxable(cell: string): boolean | undefined {
-  const text = cell.normalize("NFKC").trim().toLowerCase();
+  const text = normal(cell).trim();
   if (text === "" || YES.has(text)) return true;
-  return NO.has(text) ? false : undefined;
+  if (NO.has(text)) return false;
+  return /^\d+(?:\.\d+)?\s*%$/.test(text) ? Number.parseFloat(text) > 0 : undefined;
 }
-
-const CURRENCY_WORDS: Record<string, string> = {
-  台幣: "TWD", 臺幣: "TWD", 新台幣: "TWD", 新臺幣: "TWD", NTD: "TWD", NT$: "TWD", NT: "TWD",
-  美金: "USD", 美元: "USD", US$: "USD",
-  人民幣: "CNY", RMB: "CNY", 日幣: "JPY", 日圓: "JPY", 日元: "JPY", 港幣: "HKD", HK$: "HKD", 歐元: "EUR", 英鎊: "GBP",
-};
 
 /** Null when empty, undefined when there is no such currency. */
 export function parseCurrency(cell: string): string | null | undefined {
-  const text = cell.normalize("NFKC").trim().toUpperCase();
+  const text = upper(cell).trim();
   if (text === "") return null;
   const code = Object.hasOwn(CURRENCY_WORDS, text) ? CURRENCY_WORDS[text] : text;
   return isSupportedCurrency(code) ? code : undefined;
 }
 
-// Exports put an apostrophe before text that a spreadsheet would calculate.
-const plainText = (cell: string) => cell.trim().replace(/^'(?=[=+\-@])/, "");
+// Exports put an apostrophe before text that a spreadsheet would calculate, or
+// write ="0123" for it to stay text.
+const plainText = (cell: string) => cell.trim().replace(/^'(?=[=+\-@])/, "").replace(/^="([^"]*)"$/, "$1");
 
 // --- Products ----------------------------------------------------------------
 
@@ -272,13 +510,25 @@ export type ReadProducts = { rows: ProductImportRow[]; problems: ImportProblemRo
 const identity = (row: ProductImportRow) =>
   [row.name, row.description ?? "", row.currency].map((part) => part.toLowerCase()).join("\u0000");
 
-/** The products in a table; `currency` is what a line without one is priced in. */
-export function readProducts(lines: SheetRow[], columns: ColumnMap, currency: string): ReadProducts {
+/** How to read the prices of a table where a line does not say it itself. */
+export type PriceReading = {
+  currency: string;
+  /** what quotes add; it comes out of prices that have it in them */
+  taxRateBp: number;
+  withTax: boolean;
+};
+
+/** The products in a table, at prices before tax. */
+export function readProducts(
+  { titles, products }: Pick<TableLayout, "titles" | "products">,
+  columns: ColumnMap,
+  { currency, taxRateBp, withTax }: PriceReading
+): ReadProducts {
   const rows: ProductImportRow[] = [];
   const problems: ImportProblemRow[] = [];
   const seen = new Map<string, number>();
 
-  for (const { row, cells } of lines) {
+  for (const { row, cells, commas } of products) {
     const cell = (column: ProductColumn): string | undefined => {
       const index = columns[column];
       return index === null ? undefined : plainText(cells[index] ?? "");
@@ -309,7 +559,13 @@ export function readProducts(lines: SheetRow[], columns: ColumnMap, currency: st
     }
 
     const priceCell = cell("unitPrice");
-    if (priceCell !== undefined) {
+    if (priceCell !== undefined && columns.unitPrice !== null) {
+      // "1,200" without quotes in a CSV is two cells, and the row one longer than its titles.
+      const rest = commas && titles && cells.length > titles.cells.length ? cells[columns.unitPrice + 1] : "";
+      if (/\d$/.test(priceCell) && /^\d{3}(?!\d)/.test(rest)) {
+        fail("unreadablePrice", `${priceCell},${rest}`);
+        continue;
+      }
       const price = readPrice(priceCell, product.currency);
       if (typeof price === "string") {
         // Without a price are also the headings of a list's parts.
@@ -340,6 +596,14 @@ export function readProducts(lines: SheetRow[], columns: ColumnMap, currency: st
         fail("unreadableTaxable", taxableCell);
         continue;
       }
+    }
+
+    const remarks = cells.filter((_, index) => index !== columns.name && index !== columns.unitPrice);
+    const taxed = theOnly(remarks.map(taxRemark)) ?? withTax;
+    if (taxed && taxRateBp > 0 && product.isTaxable !== false && product.unitPrice) {
+      product.unitPrice = fromCents(withoutTax(toCents(product.unitPrice), taxRateBp));
+      // It was about the price in the table, not about the one that goes on a quote.
+      if (product.description && taxRemark(product.description)) product.description = "";
     }
 
     const key = identity(product);

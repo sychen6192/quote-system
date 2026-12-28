@@ -67,7 +67,7 @@
       "emptyText": "There is no data in this text."
     },
     "sheet": "Sheet",
-    "priceBeforeTax": "Unit price (before tax)",
+    "withTax": "Take out the {rate}% tax these prices include",
     "noColumn": "None",
     "column": "Column {n}",
     "columnLike": "Column {n} ({sample})",

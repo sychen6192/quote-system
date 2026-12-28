@@ -133,6 +133,12 @@ function mulDivRound(a: number, b: number, c: number): number {
   return negative ? -result : result;
 }
 
+/** What is left of a price in cents that has tax in it when the tax is taken out. */
+export function withoutTax(cents: number, taxRateBp: number): number {
+  const whole = 100 * BASIS_POINTS_PER_PERCENT;
+  return mulDivRound(int(cents), whole, whole + int(taxRateBp));
+}
+
 /**
  * Cents per displayed unit for a currency shown with `fractionDigits`
  * decimals: 100 for 0 (TWD, JPY), 10 for 1, else 1.

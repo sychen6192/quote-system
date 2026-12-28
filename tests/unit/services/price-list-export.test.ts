@@ -30,11 +30,12 @@ const LIST = [
   product({ id: 2, name: '-5 度冷凍櫃, 大', description: '高 72"\n附輪', unit: null, unitPrice: 1234567_50 }),
   product({ id: 3, name: "Training", description: null, unit: "hour", unitPrice: null, currency: "USD", isTaxable: false }),
   product({ id: 4, name: "Bolt", description: null, unit: "pcs", unitPrice: 5, currency: "USD" }),
+  product({ id: 5, name: "Valve", description: null, unit: "pcs", unitPrice: 1200, currency: "KWD" }),
 ];
 
 const readBack = (csv: string) => {
-  const layout = readLayout(parseText(decodeText(new TextEncoder().encode(csv))));
-  return readProducts(layout.products, layout.columns, "EUR");
+  const layout = readLayout(parseText(decodeText(new TextEncoder().encode(csv))), "EUR");
+  return readProducts(layout, layout.columns, { currency: "EUR", taxRateBp: 500, withTax: false });
 };
 
 describe("priceListToCsv", () => {
@@ -42,8 +43,9 @@ describe("priceListToCsv", () => {
     const lines = priceListToCsv(LIST, "en").split("\r\n");
     expect(lines[0]).toBe("\ufeffName,Description,Unit,Unit price,Currency,Taxable");
     expect(lines[1]).toBe("螺絲,M3,包,35,TWD,Yes");
-    expect(lines.at(-3)).toBe("Training,,hour,On request,USD,No");
-    expect(lines.at(-2)).toBe("Bolt,,pcs,0.05,USD,Yes");
+    expect(lines).toContain("Training,,hour,On request,USD,No");
+    expect(lines).toContain("Bolt,,pcs,0.05,USD,Yes");
+    expect(lines).toContain("Valve,,pcs,12.000,KWD,Yes");
   });
 
   it("does not let a spreadsheet calculate a name", () => {

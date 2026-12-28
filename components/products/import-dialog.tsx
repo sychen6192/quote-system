@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -24,7 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatPrice, quoteMoney, toCents } from "@/lib/money";
+import { formatPrice, quoteMoney, toBasisPoints, toCents } from "@/lib/money";
 import {
   PRODUCT_COLUMNS,
   readLayout,
@@ -258,13 +259,21 @@ function Review({
 } & Callbacks) {
   const t = useTranslations("Products.import");
   const tProducts = useTranslations("Products");
-  const { currency: configured } = useAppConfig();
-  const [layout] = useState(() => readLayout(sheets[current].rows));
+  const taxId = useId();
+  const { currency: configured, defaultTaxRate } = useAppConfig();
+  const [layout] = useState(() => readLayout(sheets[current].rows, configured));
   const [columns, setColumns] = useState(layout.columns);
-  const [currency, setCurrency] = useState(configured);
+  // Prices are what the table says they are, until the user says otherwise.
+  const [chosen, setChosen] = useState<{ currency?: string; withTax?: boolean }>({});
+  const priceColumn = columns.unitPrice ?? -1;
+  const currency = chosen.currency ?? layout.currencies[priceColumn] ?? configured;
+  const withTax = chosen.withTax ?? layout.withTax[priceColumn] ?? false;
   const { rows, problems } = useMemo(
-    () => readProducts(columns.name === null ? [] : layout.products, columns, currency),
-    [layout, columns, currency]
+    () =>
+      columns.name === null
+        ? { rows: [], problems: [] }
+        : readProducts(layout, columns, { currency, taxRateBp: toBasisPoints(defaultTaxRate), withTax }),
+    [layout, columns, currency, defaultTaxRate, withTax]
   );
   const tooMany = useMemo(
     () => rows.length > MAX_IMPORT_ROWS || new Blob([JSON.stringify(rows)]).size > MAX_REQUEST_BYTES,
@@ -309,7 +318,14 @@ function Review({
       .map((outcome) => t(`counts.${outcome}`, { count: counts[outcome] }))
       .join(t("counts.separator"));
 
-  const choose = (column: ProductColumn, index: number | null) =>
+  const choose = (column: ProductColumn, index: number | null) => {
+    if (column === "unitPrice" && index !== null) {
+      // What another column says of its prices goes before what was chosen for the one before.
+      setChosen((before) => ({
+        currency: layout.currencies[index] ? undefined : before.currency,
+        withTax: layout.withTax[index] === null ? before.withTax : undefined,
+      }));
+    }
     setColumns((before) => {
       const next = { ...before };
       // A column of the table is one thing only.
@@ -317,6 +333,7 @@ function Review({
       next[column] = index;
       return next;
     });
+  };
 
   const submit = async () => {
     onSavingChange(true);
@@ -365,9 +382,22 @@ function Review({
           columns={columns}
           onChoose={choose}
           currency={currency}
-          onCurrencyChange={setCurrency}
+          onCurrencyChange={(next) => setChosen((before) => ({ ...before, currency: next }))}
           disabled={saving}
         />
+        {columns.unitPrice !== null && defaultTaxRate > 0 ? (
+          <div className="flex min-h-11 items-center gap-3 md:min-h-0">
+            <Switch
+              id={taxId}
+              checked={withTax}
+              onCheckedChange={(next) => setChosen((before) => ({ ...before, withTax: next }))}
+              disabled={saving}
+            />
+            <Label htmlFor={taxId} className="font-normal leading-snug">
+              {t("withTax", { rate: defaultTaxRate })}
+            </Label>
+          </div>
+        ) : null}
         <div className="space-y-3">
           <div role="status" className="space-y-1 text-sm">
             <p className="font-medium">{status()}</p>
@@ -495,7 +525,7 @@ function ColumnFields({
             )
           : field(
               column,
-              column === "unitPrice" ? t("priceBeforeTax") : tFields(column),
+              tFields(column),
               <Select
                 value={columns[column] === null ? NONE : String(columns[column])}
                 onValueChange={(value) => onChoose(column, value === NONE ? null : Number(value))}
@@ -538,11 +568,10 @@ function Lines({
   const t = useTranslations("Products.import");
   const { currency, currencyLocale, fractionDigits } = useAppConfig();
   const configured = { currency, currencyLocale, fractionDigits };
-  const outcomes = new Map(lines?.map((line) => [line.row, line]));
   const entries = [
     ...problems.map((entry) => ({ ...entry, kind: "problem" as const, product: null, line: undefined })),
-    ...rows.map((product) => {
-      const line = outcomes.get(product.row);
+    ...rows.map((product, index) => {
+      const line = lines?.[index];
       const problem = line?.outcome === "duplicate" || line?.outcome === "ambiguous" ? line.outcome : null;
       return {
         row: product.row,
@@ -566,11 +595,11 @@ function Lines({
       className="max-h-[min(20rem,45dvh)] overflow-y-auto overscroll-contain rounded-lg border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <ul className="divide-y text-sm">
-        {entries.slice(0, MAX_LISTED).map(({ row, name, kind, problem, value, product, line }) => {
+        {entries.slice(0, MAX_LISTED).map(({ row, name, kind, problem, value, product, line }, index) => {
           const price = (cents: number) => formatPrice(cents, quoteMoney(product?.currency, configured));
           const details = [product?.description, product?.unit].filter(Boolean).join(" · ");
           return (
-            <li key={row} className="flex items-start justify-between gap-4 px-3 py-2">
+            <li key={index} className="flex items-start justify-between gap-4 px-3 py-2">
               <div className="min-w-0">
                 <p className={cn("truncate", kind === "problem" || kind === "same" ? "text-muted-foreground" : "font-medium")}>
                   {name || "—"}

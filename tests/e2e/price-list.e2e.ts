@@ -46,7 +46,7 @@ test("a price list from a spreadsheet is checked, imported and quoted from", asy
   await dialog.getByLabel(importing.paste).fill(
     [
       ["Price list 2027"],
-      ["Item", "Size", "Unit", "Unit price"],
+      ["Item", "Thread", "Unit", "Unit price"],
       [bolt, "M3", "pcs", "NT$1,200"],
       [bolt, "M4", "pcs", "1,350.50"],
       ["— Services —"],
@@ -56,11 +56,11 @@ test("a price list from a spreadsheet is checked, imported and quoted from", asy
       .join("\n")
   );
   await dialog.getByRole("button", { name: importing.continue, exact: true }).click();
-  // "Size" is no title it knows: the user says what it is.
+  // "Thread" is no title it knows: the user says what it is.
   const status = dialog.getByRole("status");
   await expect(status).toContainText("2 new");
   await dialog.getByRole("combobox", { name: fields.description, exact: true }).click();
-  await page.getByRole("option", { name: "Size", exact: true }).click();
+  await page.getByRole("option", { name: "Thread", exact: true }).click();
   await expect(status).toContainText("3 new");
   await expect(status).toContainText("1 row is left out");
   await expect(dialog.getByText("Row 5: No price")).toBeVisible();
@@ -129,5 +129,48 @@ test("a price list from a spreadsheet is checked, imported and quoted from", asy
 
   await removeAll(page, stamp);
   await expect(page.getByRole("heading", { name: products.noResults.title })).toBeVisible();
+  expectNoProblems(problems);
+});
+
+test("prices with tax in them or in another currency are read as what they are", async ({ page }, testInfo) => {
+  const problems = collectProblems(page);
+  const stamp = `${testInfo.project.name} ${Date.now()}`;
+  const paste = async (rows: string[][]) => {
+    const dialog = await openImport(page);
+    await dialog.getByLabel(importing.paste).fill(rows.map((cells) => cells.join("\t")).join("\n"));
+    await dialog.getByRole("button", { name: importing.continue, exact: true }).click();
+    return dialog;
+  };
+
+  // 105 with 5% tax in it is 100 before tax, unless the user knows better.
+  let dialog = await paste([["Item", "Price (incl. VAT)"], [`E2E lamp ${stamp}`, "105"]]);
+  const takeOut = dialog.getByRole("switch", { name: importing.withTax.replace("{rate}", "5") });
+  const line = dialog.getByRole("listitem").filter({ hasText: stamp });
+  await expect(takeOut).toBeChecked();
+  await expect(line).toContainText("$100");
+  await takeOut.click();
+  await expect(line).toContainText("$105");
+  await takeOut.click();
+  await expect(line).toContainText("$100");
+  await dialog.getByRole("button", { name: "Import 1 product", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // The column says the currency, also when another one is chosen by hand.
+  dialog = await paste([["Item", "Price (USD)", "Price (EUR)"], [`E2E bearing ${stamp}`, "12.50", "11.40"]]);
+  const currency = dialog.getByRole("combobox", { name: fields.currency, exact: true });
+  await expect(currency).toHaveText("USD");
+  await expect(dialog.getByRole("switch")).not.toBeChecked();
+  await dialog.getByRole("combobox", { name: fields.unitPrice, exact: true }).click();
+  await page.getByRole("option", { name: "Price (EUR)", exact: true }).click();
+  await expect(currency).toHaveText("EUR");
+  await expect(dialog.getByRole("listitem").filter({ hasText: stamp })).toContainText("€11.40");
+  await expectNoHorizontalOverflow(page, "import dialog");
+  await dialog.getByRole("button", { name: "Import 1 product", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto(`/en/products?q=${encodeURIComponent(stamp)}`);
+  await expect(rows(page, "E2E lamp")).toContainText("$100");
+  await expect(rows(page, "E2E bearing")).toContainText("€11.40");
+  await removeAll(page, stamp);
   expectNoProblems(problems);
 });

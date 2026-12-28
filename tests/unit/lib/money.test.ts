@@ -13,6 +13,7 @@ import {
   toCents,
   toDecimalString,
   toPercentage,
+  withoutTax,
   type MoneyItem,
   type QuoteFinancialsOptions,
 } from "@/lib/money";
@@ -275,6 +276,30 @@ describe("calculateQuoteFinancials", () => {
       expect(f.total).toBe(f.subtotal - f.discount + f.tax + f.otherFees);
       expect(Number.isInteger(f.total)).toBe(true);
     }
+  });
+});
+
+describe("withoutTax", () => {
+  it.each([
+    [10500, 500, 10000],
+    [12600, 500, 12000],
+    [10000, 500, 9524],
+    [1, 500, 1],
+    [0, 500, 0],
+    [-10500, 500, -10000],
+    [10000, 0, 10000],
+    [11900, 1900, 10000],
+    [10888, 888, 10000],
+  ])("%i cents with %i bp in them are %i", (cents, taxRateBp, expected) => {
+    expect(withoutTax(cents, taxRateBp)).toBe(expected);
+  });
+
+  it("comes back to the price with tax when the tax is added again", () => {
+    for (let cents = 0; cents <= 400_00; cents += 37) {
+      const net = withoutTax(cents, 500);
+      expect(Math.abs(Math.round(net * 1.05) - cents)).toBeLessThanOrEqual(1);
+    }
+    expect(withoutTax(999_999_999_99, 500)).toBe(952_380_952_37);
   });
 });
 

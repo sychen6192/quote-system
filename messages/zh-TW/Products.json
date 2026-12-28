@@ -67,7 +67,7 @@
       "emptyText": "貼上的內容沒有資料。"
     },
     "sheet": "工作表",
-    "priceBeforeTax": "單價（未稅）",
+    "withTax": "單價含 {rate}% 稅，換算成未稅價",
     "noColumn": "表格裡沒有",
     "column": "第 {n} 欄",
     "columnLike": "第 {n} 欄（{sample}）",

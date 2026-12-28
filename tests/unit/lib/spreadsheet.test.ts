@@ -80,9 +80,16 @@ describe("parseText", () => {
   });
 
   it("counts rows like the spreadsheet and drops the empty ones", () => {
-    expect(parseText("\uFEFF品名,單價\n\n ,\n螺絲,3\n\n")).toEqual([
+    expect(parseText("\uFEFF品名\t單價\n\n \t\n螺絲\t3\n\n")).toEqual([
       { row: 1, cells: ["品名", "單價"] },
       { row: 4, cells: ["螺絲", "3"] },
+    ]);
+  });
+
+  it("remembers that commas may have been in a number", () => {
+    expect(parseText("品名,單價\n螺絲,1,200")).toEqual([
+      { row: 1, cells: ["品名", "單價"], commas: true },
+      { row: 2, cells: ["螺絲", "1", "200"], commas: true },
     ]);
     expect(parseText("")).toEqual([]);
     expect(parseText("\n \n")).toEqual([]);
@@ -150,6 +157,80 @@ describe("readXlsx", () => {
     const bomb = zip({ "xl/workbook.xml": `<workbook>${" ".repeat(70 * 1024 * 1024)}</workbook>` });
     expect(bomb.length).toBeLessThan(200_000);
     await expect(readXlsx(bomb)).rejects.toThrow("too large");
+  });
+
+  describe("what the cells show", () => {
+    /** The cells of a one-row sheet whose styles have these number formats, in order. */
+    const shown = async (cells: [value: number, format: string | number][], workbook = "") => {
+      const codes = cells.map(([, format]) => format);
+      const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+      const [sheet] = await readXlsx(
+        zip({
+          "xl/workbook.xml": `<workbook>${workbook}<sheets><sheet name="S" sheetId="1" r:id="r1"/></sheets></workbook>`,
+          "xl/_rels/workbook.xml.rels": `<Relationships><Relationship Id="r1" Target="s.xml"/></Relationships>`,
+          "xl/styles.xml": `<styleSheet><numFmts>${codes
+            .map((code, i) => (typeof code === "string" ? `<numFmt numFmtId="${200 + i}" formatCode="${escape(code)}"/>` : ""))
+            .join("")}</numFmts><cellStyleXfs><xf numFmtId="0"/></cellStyleXfs><cellXfs><xf numFmtId="0"/>${codes
+            .map((code, i) => `<xf numFmtId="${typeof code === "number" ? code : 200 + i}"><alignment horizontal="right"/></xf>`)
+            .join("")}</cellXfs><dxfs><dxf><numFmt numFmtId="200" formatCode="0.000"/></dxf></dxfs></styleSheet>`,
+          "xl/s.xml": `<worksheet><sheetData><row r="1">${cells
+            .map(([value], i) => `<c s="${i + 1}"><v>${value}</v></c>`)
+            .join("")}</row></sheetData></worksheet>`,
+        })
+      );
+      return sheet.rows[0].cells;
+    };
+
+    it("are numbers with the decimals of their format", async () => {
+      expect(
+        await shown([
+          [35.3333333333333, "0.00"], [123.5, "#,##0"], [1.005, "0.00"], [35.5, 0], [1234.5, 4], [0.05, 9], [0.075, "0.0%"],
+          [805, "0000"], [2.5, "# ?/?"], [1200000, '#,##0,"千"'], [12, '0"個"'], [35, '0"元/個"'], [1e-7, 0],
+        ])
+      ).toEqual(["35.33", "124", "1.01", "35.5", "1234.5", "5%", "7.5%", "0805", "2.5", "1200000", "12", "35", "1e-7"]);
+    });
+
+    it("have the currency of their format", async () => {
+      expect(
+        await shown([
+          [12.5, "[$US$-409]#,##0.00"], [12.5, '"US$"#,##0.00_);[Red]\\("US$"#,##0.00\\)'], [12.5, "[$USD] #,##0.00"],
+          [1200, '#,##0"元"'], [1200, '_-"NT$"* #,##0_-;-"NT$"* #,##0_-;_-"NT$"* "-"_-'], [1200, 6], [9, "[$€-2] #,##0.00"],
+          [9, "\\U\\S\\$0.00"], [1200, "[$-404]General"],
+        ])
+      ).toEqual(["US$12.5", "US$12.5", "USD12.5", "元1200", "NT$1200", "$1200", "€9", "US$9", "1200"]);
+    });
+
+    it("are dates where Excel made one of what was typed", async () => {
+      expect(
+        await shown([[46024, 'm"月"d"日"'], [46024, 14], [46024, "[$-404]e/m/d;@"], [46024, "mmm-yy"], [0.5, "h:mm"], [46024.75, "yyyy/m/d h:mm"]])
+      ).toEqual(["1/2", "2026/1/2", "2026/1/2", "2026/1", "0.5", "2026/1/2"]);
+      expect(await shown([[44562, 14]], '<workbookPr date1904="1"/>')).toEqual(["2026/1/2"]);
+    });
+  });
+
+  it("leaves out what is hidden or struck through, and repeats what is merged", async () => {
+    const text = (ref: string, value: string) => `<c r="${ref}" t="inlineStr"><is>${value}</is></c>`;
+    const plain = (ref: string, value: string) => text(ref, `<t>${value}</t>`);
+    const struck = (old: string, now: string) => `<r><rPr><strike/></rPr><t>${old}</t></r><r><rPr><b/></rPr><t>${now}</t></r>`;
+    const [sheet] = await readXlsx(
+      zip({
+        "xl/workbook.xml": `<workbook><sheets><sheet name="S" sheetId="1" r:id="r1"/></sheets></workbook>`,
+        "xl/_rels/workbook.xml.rels": `<Relationships><Relationship Id="r1" Target="s.xml"/></Relationships>`,
+        "xl/s.xml": `<worksheet><cols><col min="1" max="1" width="9"/><col min="3" max="4" hidden="1"/></cols><sheetData>
+          <row r="1">${plain("A1", "品名")}${plain("B1", "規格")}${plain("C1", "成本")}${plain("E1", "單價")}</row>
+          <row r="2">${plain("A2", "燈泡")}${plain("B2", "3W")}${plain("C2", "20")}${text("E2", struck("1200", " 990"))}</row>
+          <row r="3"><c r="A3"/>${plain("B3", "5W")}${plain("E3", "80")}</row>
+          <row r="4" hidden="1">${plain("B4", "2024")}${plain("E4", "60")}</row>
+          <row r="5">${plain("B5", "10W")}${text("E5", "<r><rPr><strike/></rPr><t>120</t></r>")}</row>
+        </sheetData><mergeCells><mergeCell ref="A2:A5"/><mergeCell ref="B1:C1"/></mergeCells></worksheet>`,
+      })
+    );
+    expect(sheet.rows).toEqual([
+      { row: 1, cells: ["品名", "規格", "", "", "單價"] },
+      { row: 2, cells: ["燈泡", "3W", "", "", " 990"] },
+      { row: 3, cells: ["燈泡", "5W", "", "", "80"] },
+      { row: 5, cells: ["燈泡", "10W", "", "", "120"] },
+    ]);
   });
 
   it("copes with prefixes, odd references and characters written as escapes", async () => {

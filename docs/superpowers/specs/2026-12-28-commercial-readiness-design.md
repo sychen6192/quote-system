@@ -91,9 +91,11 @@ It records who accepted what, when and from where. It is not a certified signatu
 - In the quote form the item field shows the price list first, then items quoted before that are not on it. Picking fills in description, unit, price and tax; picking another replaces only what the previous pick filled in. A line's menu saves it to the list.
 - **Import** in three steps: bring the table (paste, `.xlsx`, `.csv`, `.tsv`), check the columns, see what will happen, then write.
   - The file is read in the browser: a small ZIP and XML reader (no dependency; `DecompressionStream`), at most 10 MB (64 MB unpacked) and 2,000 rows. Text is UTF-8 or UTF-16, else Big5 for Chinese users and windows-1252 for others.
-  - The header row is found within the first rows, and columns by the titles price lists use in both languages. A column that says it includes tax is never chosen by itself, because the app adds tax.
+  - The header row is found within the first rows (titles over two rows and tables side by side included), and columns by the titles price lists use in both languages, traditional or simplified. Old prices, costs, totals and dates are never chosen as the price by themselves.
+  - **What Excel shows is what gets imported**: numbers rounded to their cell's format, with the currency sign of that format; hidden rows and columns and struck-through text are skipped; a merged cell counts for every row it covers.
+  - The app adds tax, so a list whose titles or notes say its prices include it switches on "Take out the 5% tax these prices include" (the default tax rate). The switch is always there to correct it. A price column that names a currency sets the currency the same way.
   - The server compares with the list in one transaction and answers new / changed / unchanged; the same code runs for the preview and for the import.
-  - **Never guess a price**: what cannot be read, is missing or appears twice is listed first with its row and left out. "On request", 面議 and the like mean "no fixed price".
+  - **Never guess a price**: what cannot be read (two prices in a cell, 1.200, a range, a thousand separator that split a CSV), is missing or appears twice is listed first with its row and left out. "On request", 面議 and the like mean "no fixed price".
   - Nothing is ever removed by an import, and a column the table does not have leaves the stored value alone.
 - Export writes the same columns, so export → edit in Excel → import is lossless.
 
