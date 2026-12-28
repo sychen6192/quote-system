@@ -3,6 +3,7 @@ import postgres from "postgres";
 import en from "../../messages/en/Settings.json";
 import auth from "../../messages/en/Auth.json";
 import account from "../../messages/en/Account.json";
+import products from "../../messages/en/Products.json";
 import { collectProblems, createQuote, expectNoProblems } from "./helpers";
 
 // Turning accounts on changes who may use the server, so this project runs
@@ -84,6 +85,25 @@ test("an administrator invites a colleague, whose work carries their name", asyn
   await colleague.goto("/en/settings");
   await expect(colleague).toHaveURL(/\/en\/account$/);
   await expect(colleague.getByRole("heading", { level: 1 })).toHaveText(account.title);
+
+  // Everybody quotes from the price list, administrators keep it.
+  const product = `E2E product ${Date.now()}`;
+  await page.goto("/en/products");
+  await page.getByRole("button", { name: products.addTitle }).first().click();
+  await dialog.getByRole("textbox", { name: products.fields.name, exact: true }).fill(product);
+  await dialog.getByLabel(products.fields.unitPrice, { exact: true }).fill("1200");
+  await dialog.getByRole("button", { name: products.add, exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await colleague.goto(`/en/products?q=${encodeURIComponent(product)}`);
+  await expect(colleague.getByText(product).filter({ visible: true })).toHaveCount(1);
+  await expect(colleague.getByRole("main").getByRole("button", { name: product })).toHaveCount(0);
+  await expect(colleague.getByRole("button", { name: products.addTitle })).toHaveCount(0);
+  await expect(colleague.getByRole("button", { name: products.importAction, exact: true })).toHaveCount(0);
+  await page.goto(`/en/products?q=${encodeURIComponent(product)}`);
+  await page.getByRole("button", { name: products.actionsFor.replace("{name}", product) }).filter({ visible: true }).click();
+  await page.getByRole("menuitem", { name: products.remove, exact: true }).click();
+  await expect(page.getByRole("heading", { name: products.noResults.title })).toBeVisible();
+  await page.goto("/en/settings#users");
 
   // The link works once.
   await colleague.goto(link);

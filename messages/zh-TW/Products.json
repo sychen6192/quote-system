@@ -1,0 +1,115 @@
+{
+  "title": "價目表",
+  "count": "{count, plural, other {共 # 項產品}}",
+  "results": "{count, plural, =0 {沒有符合條件的產品} other {符合條件的產品共 # 項}}",
+  "importAction": "匯入",
+  "exportCsv": "匯出 CSV",
+  "more": "更多操作",
+  "actions": "操作",
+  "actionsFor": "{name} 的更多操作",
+  "edit": "編輯",
+  "copy": "複製為新產品",
+  "remove": "刪除",
+  "removed": "已刪除「{name}」",
+  "undo": "復原",
+  "untaxed": "免稅",
+  "fields": {
+    "name": "品名",
+    "description": "說明",
+    "unit": "單位",
+    "unitPrice": "單價",
+    "currency": "幣別",
+    "isTaxable": "應稅"
+  },
+  "addTitle": "新增產品",
+  "editTitle": "編輯產品",
+  "add": "新增",
+  "save": "儲存",
+  "added": "已新增「{name}」",
+  "saved": "已儲存「{name}」",
+  "gone": "這項產品已經被刪除了。",
+  "adminsOnly": "只有管理員可以修改價目表。",
+  "failed": "沒有完成，請再試一次。",
+  "search": {
+    "label": "搜尋產品",
+    "placeholder": "搜尋品名或說明"
+  },
+  "empty": {
+    "title": "還沒有產品",
+    "description": "匯入現有的價目表，報價時輸入品名就會帶出單位與單價。",
+    "member": "管理員加入產品後，報價時就能直接挑選。",
+    "import": "匯入價目表"
+  },
+  "noResults": {
+    "title": "找不到符合的產品",
+    "clear": "清除搜尋"
+  },
+  "clear": {
+    "action": "全部刪除",
+    "title": "刪除整份價目表？",
+    "description": "所有產品都會刪除，無法復原。已建立的報價單不受影響。",
+    "confirm": "全部刪除",
+    "done": "已刪除所有產品"
+  },
+  "import": {
+    "title": "匯入價目表",
+    "choose": "選擇 Excel 或 CSV 檔",
+    "drop": "或把檔案拖曳到這裡",
+    "paste": "或貼上從 Excel、Google 試算表複製的儲存格",
+    "pasteExample": "品名|說明|單位|單價\nLED 燈泡|10W 白光|個|120",
+    "example": "下載範例檔",
+    "continue": "下一步",
+    "errors": {
+      "fileTooLarge": "檔案超過 10 MB。",
+      "legacyFile": "這個檔案是舊版 Excel（.xls）或設有密碼，請另存成沒有密碼的 .xlsx 再匯入。",
+      "unreadableFile": "無法讀取這個檔案，請選擇 .xlsx 或 .csv 檔。",
+      "emptyFile": "這個檔案沒有資料。",
+      "emptyText": "貼上的內容沒有資料。"
+    },
+    "sheet": "工作表",
+    "priceBeforeTax": "單價（未稅）",
+    "noColumn": "表格裡沒有",
+    "column": "第 {n} 欄",
+    "columnLike": "第 {n} 欄（{sample}）",
+    "fromColumn": "依照這一欄",
+    "allIn": "整份都是",
+    "chooseName": "請選擇哪一欄是品名。",
+    "tooMany": "一次最多匯入 {max, number} 項，請分成幾次匯入。",
+    "nothing": "沒有可以匯入的產品。",
+    "checking": "正在與價目表比對…",
+    "counts": {
+      "new": "新增 {count, number} 項",
+      "changed": "更新 {count, number} 項",
+      "same": "{count, number} 項沒有變動",
+      "separator": "、"
+    },
+    "leftOut": "{count, number} 列不會匯入",
+    "lines": "要匯入的產品",
+    "rowProblem": "第 {row} 列：{problem}",
+    "more": "還有 {count, number} 項",
+    "outcomes": {
+      "new": "新增",
+      "changed": "更新",
+      "same": "沒有變動"
+    },
+    "problems": {
+      "missingName": "沒有品名",
+      "nameTooLong": "品名超過 200 字",
+      "descriptionTooLong": "說明超過 2,000 字",
+      "unitTooLong": "單位「{value}」超過 20 字",
+      "missingPrice": "沒有單價",
+      "unreadablePrice": "看不懂單價「{value}」",
+      "negativePrice": "單價「{value}」是負數",
+      "priceTooLarge": "單價「{value}」過大",
+      "priceDecimals": "單價「{value}」超過兩位小數",
+      "unknownCurrency": "沒有「{value}」這個幣別",
+      "unreadableTaxable": "看不出「{value}」是應稅還是免稅",
+      "duplicate": "{value, select, none {與前面的產品重複} other {與第 {value} 列重複}}",
+      "ambiguous": "價目表有多項同名產品，請加上說明欄"
+    },
+    "back": "上一步",
+    "submit": "匯入 {count, number} 項",
+    "submitNone": "匯入",
+    "done": "匯入完成：{counts}"
+  }
+}

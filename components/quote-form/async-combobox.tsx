@@ -45,6 +45,8 @@ export type AsyncComboboxProps<T> = Omit<
   search: (query: string) => Promise<SearchResult<T>>;
   getKey: (option: T) => string;
   renderOption: (option: T, query: string) => ReactNode;
+  /** Splits the results into groups with a caption, in this order; null: one plain list. */
+  groupResults?: (results: T[]) => { title: string; options: T[] }[] | null;
   labels: AsyncComboboxLabels;
   /** UNAUTHORIZED, or a thrown request while online (never after unmount). */
   onSessionError: () => void;
@@ -75,6 +77,7 @@ export function AsyncCombobox<T>({
   search,
   getKey,
   renderOption,
+  groupResults,
   labels,
   onSessionError,
   cancelOn,
@@ -100,6 +103,9 @@ export function AsyncCombobox<T>({
   const [active, setActive] = useState(-1);
   const browse = minChars === 0 ? labels.browse : undefined;
   const browsing = query === "";
+  const groups = groupResults?.(results) ?? null;
+  // As they are listed: what the arrow keys move through.
+  const options = groups ? groups.flatMap((group) => group.options) : results;
 
   const applyUpdate = (update: SearchUpdate<T>) => {
     if (update.status === "done") {
@@ -183,7 +189,7 @@ export function AsyncCombobox<T>({
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     onKeyDown?.(event);
     if (event.defaultPrevented || isComposing(event)) return;
-    const count = results.length;
+    const count = options.length;
     switch (event.key) {
       case "ArrowDown": {
         event.preventDefault();
@@ -206,7 +212,7 @@ export function AsyncCombobox<T>({
       case "Enter": {
         if (open && active >= 0 && active < count) {
           event.preventDefault();
-          pick(results[active]);
+          pick(options[active]);
         }
         return;
       }
@@ -240,6 +246,27 @@ export function AsyncCombobox<T>({
               : labels.empty
             : null;
   const spinning = status === "loading" && open;
+
+  const renderRow = (option: T, index: number) => (
+    <div
+      key={getKey(option)}
+      id={optionId(index)}
+      role="option"
+      aria-selected={index === active}
+      className={cn(
+        "flex min-h-11 cursor-pointer select-none flex-col justify-center rounded-md px-3 py-2 text-sm md:min-h-9",
+        // Stays clear of its group's caption, which does not scroll away.
+        groups && "scroll-mt-7",
+        index === active ? "bg-accent text-accent-foreground" : "hover:bg-muted"
+      )}
+      // Keep focus in the input so blur doesn't close the list first.
+      onMouseDown={(event) => event.preventDefault()}
+      onMouseMove={() => setActive(index)}
+      onClick={() => pick(option)}
+    >
+      {renderOption(option, query)}
+    </div>
+  );
 
   return (
     <div className="relative">
@@ -326,37 +353,35 @@ export function AsyncCombobox<T>({
           !showPopup && "hidden"
         )}
       >
-        {showList && browse && browsing && (
+        {showList && browse && browsing && !groups && (
           <p aria-hidden="true" className="px-4 pb-1 pt-2.5 text-xs font-medium text-muted-foreground">
             {browse.title}
           </p>
         )}
-        <ul
+        <div
           id={listboxId}
           role="listbox"
-          aria-label={browse && browsing ? browse.title : labels.listbox}
+          aria-label={browse && browsing && !groups ? browse.title : labels.listbox}
           className={cn("max-h-72 overflow-y-auto overscroll-contain p-1", !showList && "hidden")}
         >
           {showList &&
-            results.map((option, index) => (
-              <li
-                key={getKey(option)}
-                id={optionId(index)}
-                role="option"
-                aria-selected={index === active}
-                className={cn(
-                  "flex min-h-11 cursor-pointer select-none flex-col justify-center rounded-md px-3 py-2 text-sm md:min-h-9",
-                  index === active ? "bg-accent text-accent-foreground" : "hover:bg-muted"
-                )}
-                // Keep focus in the input so blur doesn't close the list first.
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseMove={() => setActive(index)}
-                onClick={() => pick(option)}
-              >
-                {renderOption(option, query)}
-              </li>
-            ))}
-        </ul>
+            (groups
+              ? groups.map((group, g) => {
+                  const first = groups.slice(0, g).reduce((sum, { options: before }) => sum + before.length, 0);
+                  return (
+                    <div key={group.title} role="group" aria-label={group.title}>
+                      <p
+                        aria-hidden="true"
+                        className="sticky -top-1 z-10 bg-popover px-3 pb-1 pt-1.5 text-xs font-medium text-muted-foreground"
+                      >
+                        {group.title}
+                      </p>
+                      {group.options.map((option, index) => renderRow(option, first + index))}
+                    </div>
+                  );
+                })
+              : options.map(renderRow))}
+        </div>
         {message && (
           <p className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
             {status === "loading" && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}

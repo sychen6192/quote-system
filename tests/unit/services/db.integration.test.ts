@@ -88,7 +88,7 @@ async function exportAll(params: QuoteListParams, batchSize?: number) {
 
 async function reset() {
   await db.execute(
-    sql`truncate quote_events, quotation_items, quotations, customers, quote_counters restart identity cascade`
+    sql`truncate products, quote_events, quotation_items, quotations, customers, quote_counters restart identity cascade`
   );
 }
 
@@ -465,8 +465,8 @@ describeDb("quotes against Postgres", () => {
     it("suggests products from past lines (newest per normalised name)", async () => {
       const options = await searchProductOptions("wid");
       expect(options).toEqual([
-        { productName: "widget", description: "old", unit: null, unitPrice: 5000, isTaxable: true },
-        { productName: "Widget Pro", description: null, unit: null, unitPrice: 30000, isTaxable: true },
+        { source: "past", productName: "widget", description: "old", unit: null, unitPrice: 5000, isTaxable: true },
+        { source: "past", productName: "Widget Pro", description: null, unit: null, unitPrice: 30000, isTaxable: true },
       ]);
       expect(await searchProductOptions("_")).toEqual([]);
 
@@ -477,9 +477,14 @@ describeDb("quotes against Postgres", () => {
         "widget",
         "Widget Pro",
       ]);
-      expect(await recentProductOptions({ limit: 1 })).toEqual([
-        { productName: "Gizmo", description: null, unit: null, unitPrice: 1000, isTaxable: true },
-      ]);
+      expect((await recentProductOptions())[0]).toEqual({
+        source: "past",
+        productName: "Gizmo",
+        description: null,
+        unit: null,
+        unitPrice: 1000,
+        isTaxable: true,
+      });
     });
 
     it("exports the filtered list as CSV", async () => {

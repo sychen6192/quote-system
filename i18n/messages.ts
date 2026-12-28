@@ -22,6 +22,7 @@ export const MESSAGE_NAMESPACES = [
   "Validation",
   "UI",
   "Customers",
+  "Products",
   "Onboarding",
   "QuoteDoc",
   "QuoteDetail",

@@ -45,12 +45,12 @@ const DEFAULT_TOKENS: { light: BrandTokens; dark: BrandTokens } = {
     "chart-1": "224 76% 48%",
   },
   dark: {
-    primary: "217 91% 62%",
+    primary: "217 91% 64%",
     "primary-foreground": "222 47% 7%",
-    ring: "217 91% 62%",
+    ring: "217 91% 64%",
     accent: "217 33% 24%",
     "accent-foreground": "210 40% 96%",
-    "chart-1": "217 91% 62%",
+    "chart-1": "217 91% 64%",
   },
 };
 

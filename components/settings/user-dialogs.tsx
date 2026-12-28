@@ -1,15 +1,15 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useForm, type FieldValues, type Path, type Resolver, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import type { ActionFailure } from "@/actions/types";
 import { addUser, createFirstAccount, updateUser, type PasswordLink } from "@/actions/users";
 import { copyWithToast } from "@/components/app-shell/copy-text";
+import { FormDialog, type FormDialogProps } from "@/components/app-shell/form-dialog";
 import { formatIsoDate } from "@/components/app-shell/format";
 import { NewPasswordInput } from "@/components/auth/password-input";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioCards } from "@/components/ui/radio-cards";
@@ -33,60 +33,10 @@ import { fieldClass } from "./settings-form";
 
 type Failure = ActionFailure | { success: false; code: "SELF"; message: string };
 
-/** Shared shape of the dialogs below: a title, a form and its two buttons. */
-function FormDialog<T extends FieldValues>({
-  form,
-  title,
-  description,
-  submitLabel,
-  onSubmit,
-  onClose,
-  children,
-}: {
-  form: UseFormReturn<T>;
-  title: string;
-  description?: string;
-  submitLabel: string;
-  onSubmit: (values: T) => Promise<void>;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const t = useTranslations("Settings");
+/** FormDialog for a Settings page, which has its own way out of an expired session. */
+function SettingsDialog<T extends FieldValues>(props: Omit<FormDialogProps<T>, "onSessionExpired">) {
   const { sessionExpired } = useSettingsPage();
-  const { isSubmitting } = form.formState;
-  const submit = form.handleSubmit(async (values) => {
-    try {
-      await onSubmit(values);
-    } catch (error) {
-      // The proxy answers 401 once the session is gone, so the action throws.
-      console.error(error);
-      sessionExpired();
-    }
-  });
-  return (
-    <Dialog open onOpenChange={(open) => !open && !isSubmitting && onClose()}>
-      <DialogContent {...(description ? {} : { "aria-describedby": undefined })}>
-        <Form {...form}>
-          <form onSubmit={submit} noValidate className="space-y-5">
-            <DialogHeader className="text-left">
-              <DialogTitle className="pr-8">{title}</DialogTitle>
-              {description ? <DialogDescription>{description}</DialogDescription> : null}
-            </DialogHeader>
-            {children}
-            <DialogFooter className="gap-2 sm:space-x-0">
-              <Button type="button" variant="outline" className="h-11 md:h-9" disabled={isSubmitting} onClick={onClose}>
-                {t("cancel")}
-              </Button>
-              <Button type="submit" className="h-11 md:h-9" disabled={isSubmitting}>
-                {isSubmitting ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
-                {submitLabel}
-              </Button>
-            </DialogFooter>
-          </form>
-        </Form>
-      </DialogContent>
-    </Dialog>
-  );
+  return <FormDialog {...props} onSessionExpired={sessionExpired} />;
 }
 
 function PersonFields<T extends { name: string; email: string }>({ form }: { form: UseFormReturn<T> }) {
@@ -162,7 +112,7 @@ function FirstAccountForm({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <FormDialog
+    <SettingsDialog
       form={form}
       title={t("first.title")}
       description={t("first.description")}
@@ -184,7 +134,7 @@ function FirstAccountForm({ onClose }: { onClose: () => void }) {
           </FormItem>
         )}
       />
-    </FormDialog>
+    </SettingsDialog>
   );
 }
 
@@ -232,7 +182,7 @@ export function UserDialog({
   };
 
   return (
-    <FormDialog
+    <SettingsDialog
       form={form}
       title={t(user ? "editTitle" : "addTitle")}
       submitLabel={t(user ? "save" : "addSubmit")}
@@ -260,7 +210,7 @@ export function UserDialog({
           )}
         />
       )}
-    </FormDialog>
+    </SettingsDialog>
   );
 }
 

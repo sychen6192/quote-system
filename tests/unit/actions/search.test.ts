@@ -33,7 +33,7 @@ afterEach(() => jest.restoreAllMocks());
 
 describe.each([
   ["searchCustomers", searchCustomers, mockCustomers, mockRecent, 8],
-  ["searchProducts", searchProducts, mockProducts, mockRecentProducts, { currency: undefined, limit: 8 }],
+  ["searchProducts", searchProducts, mockProducts, mockRecentProducts, { currency: undefined }],
 ] as const)("%s", (_name, action, service, recent, query) => {
   it.each(["ac", ""])("returns UNAUTHORIZED first (%p)", async (q) => {
     mockAuth.mockRejectedValueOnce(new Error("UNAUTHENTICATED"));
@@ -73,7 +73,7 @@ describe.each([
     searchProducts,
     mockProducts,
     mockRecentProducts,
-    { currency: undefined, limit: 8 },
+    { currency: undefined },
     { productName: "Recent item", unitPrice: 200 },
   ],
 ] as const)("%s with nothing typed", (_name, action, service, recent, query, first) => {
@@ -94,13 +94,13 @@ describe.each([
 describe("searchProducts: the quote's currency", () => {
   it("is passed on", async () => {
     await searchProducts("wid", "USD");
-    expect(mockProducts).toHaveBeenCalledWith("wid", { currency: "USD", limit: 8 });
+    expect(mockProducts).toHaveBeenCalledWith("wid", { currency: "USD" });
     await searchProducts("", "USD");
-    expect(mockRecentProducts).toHaveBeenCalledWith({ currency: "USD", limit: 8 });
+    expect(mockRecentProducts).toHaveBeenCalledWith({ currency: "USD" });
   });
 
   it.each(["", "usd", "ABC", "USD'; --", 42, null, { currency: "USD" }])("is ignored when it is not one (%p)", async (currency) => {
     await searchProducts("wid", currency);
-    expect(mockProducts).toHaveBeenCalledWith("wid", { currency: undefined, limit: 8 });
+    expect(mockProducts).toHaveBeenCalledWith("wid", { currency: undefined });
   });
 });

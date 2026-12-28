@@ -144,7 +144,7 @@ function UserList() {
                 className="flex items-center gap-3 px-4 py-3 md:px-6"
               >
                 <div className="min-w-0 flex-1">
-                  <p
+                  <div
                     className={cn(
                       "flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium",
                       !user.active && "text-muted-foreground"
@@ -158,7 +158,7 @@ function UserList() {
                         {t("invited")}
                       </Badge>
                     ) : null}
-                  </p>
+                  </div>
                   <p className="mt-0.5 break-all text-sm text-muted-foreground">{user.email}</p>
                   {user.lastSignInAt ? (
                     <p className="mt-0.5 text-xs text-muted-foreground">

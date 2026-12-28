@@ -50,6 +50,13 @@
       "when": 1798462091048,
       "tag": "0006_quote_currency",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798463366287,
+      "tag": "0007_products",
+      "breakpoints": true
     }
   ]
 }

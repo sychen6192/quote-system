@@ -1,4 +1,4 @@
-import { isNavActive, navItems, shellChrome, tabItems } from "@/components/app-shell/nav-config";
+import { TAB_ITEMS, isNavActive, moreItems, navItems, shellChrome } from "@/components/app-shell/nav-config";
 import { firstParam, mergeQuery, withQuery } from "@/components/app-shell/query";
 
 describe("isNavActive", () => {
@@ -21,30 +21,31 @@ describe("isNavActive", () => {
   });
 
   it("has exactly one active item for each section page", () => {
-    for (const path of ["/", "/quotes", "/quotes/3/edit", "/customers", "/settings"]) {
+    for (const path of ["/", "/quotes", "/quotes/3/edit", "/customers", "/products", "/settings"]) {
       expect(navItems(true).filter((item) => isNavActive(item.href, path))).toHaveLength(1);
-      expect(tabItems(true).filter((item) => isNavActive(item.href, path))).toHaveLength(1);
+      expect([...TAB_ITEMS, ...moreItems(true)].filter((item) => isNavActive(item.href, path))).toHaveLength(1);
     }
   });
 });
 
-describe("navItems / tabItems", () => {
+describe("navItems / moreItems", () => {
   const keys = (items: readonly { key: string }[]) => items.map((item) => item.key);
 
   it("shows Settings to administrators only", () => {
-    expect(keys(navItems(true))).toEqual(["dashboard", "quotes", "customers", "settings"]);
-    expect(keys(navItems(false))).toEqual(["dashboard", "quotes", "customers"]);
+    expect(keys(navItems(true))).toEqual(["dashboard", "quotes", "customers", "products", "settings"]);
+    expect(keys(navItems(false))).toEqual(["dashboard", "quotes", "customers", "products"]);
   });
 
-  it("gives everyone else their account in the phone tab bar, which needs four sections", () => {
-    expect(keys(tabItems(true))).toEqual(["dashboard", "quotes", "customers", "settings"]);
-    expect(keys(tabItems(false))).toEqual(["dashboard", "quotes", "customers", "account"]);
+  it("puts what has no tab of its own on phones behind the last one", () => {
+    expect(keys(TAB_ITEMS)).toEqual(["dashboard", "quotes", "customers"]);
+    expect(keys(moreItems(true))).toEqual(["products", "settings"]);
+    expect(keys(moreItems(false))).toEqual(["products", "account"]);
   });
 });
 
 describe("shellChrome", () => {
   it("shows nav and tab bar on list pages", () => {
-    for (const path of ["/", "/quotes", "/customers", "/settings", "/does-not-exist"]) {
+    for (const path of ["/", "/quotes", "/customers", "/products", "/settings", "/does-not-exist"]) {
       expect(shellChrome(path)).toEqual({ nav: true, tabBar: true });
     }
   });

@@ -64,3 +64,16 @@ export function currencyName(code: string, uiLocale: string): string {
     return code;
   }
 }
+
+/** For inside a number field, so the shortest: "$" for US dollars too. */
+export function currencySymbol(currency: string, currencyLocale: string): string {
+  try {
+    return (
+      new Intl.NumberFormat(currencyLocale, { style: "currency", currency, currencyDisplay: "narrowSymbol" })
+        .formatToParts(0)
+        .find((part) => part.type === "currency")?.value ?? currency
+    );
+  } catch {
+    return currency;
+  }
+}

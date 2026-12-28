@@ -310,6 +310,15 @@ export function formatMoney(cents: number, format: MoneyFormat): string {
 }
 
 /**
+ * A unit price, which keeps the cents that its currency is usually shown
+ * without (NT$10.99): the price list and the suggestions of the quote form.
+ */
+export function formatPrice(cents: number, money: MoneySettings): string {
+  const whole = roundToStep(cents, minorUnitStep(money.fractionDigits)) === int(cents);
+  return formatMoney(cents, whole ? money : { ...money, fractionDigits: 2 });
+}
+
+/**
  * "$1,234,567 + US$12,300.00": amounts in different currencies stand beside
  * each other, they do not add up to one figure. Nothing at all is $0.
  */

@@ -4,6 +4,7 @@ import {
   currencyUnitStep,
   formatAmounts,
   formatMoney,
+  formatPrice,
   lineAmount,
   minorUnitStep,
   quoteMoney,
@@ -332,6 +333,25 @@ describe("formatMoney", () => {
 
   it("treats non-finite input as zero", () => {
     expect(formatMoney(NaN, { currency: "TWD", currencyLocale: "zh-TW" })).toBe("$0");
+  });
+});
+
+describe("formatPrice", () => {
+  const twd = { currency: "TWD", currencyLocale: "zh-TW", fractionDigits: 0 };
+  const jpy = { currency: "JPY", currencyLocale: "ja-JP", fractionDigits: 0 };
+  const usd = { currency: "USD", currencyLocale: "en-US", fractionDigits: 2 };
+
+  it("shows the cents of a price that its currency is usually shown without", () => {
+    expect(formatPrice(80050, twd)).toBe("$800.50");
+    expect(formatPrice(1099, twd)).toBe("$10.99");
+    expect(formatPrice(150, jpy)).toMatch(/1\.50$/);
+  });
+
+  it("shows whole prices like every other amount", () => {
+    expect(formatPrice(120000, twd)).toBe("$1,200");
+    expect(formatPrice(0, twd)).toBe("$0");
+    expect(formatPrice(120000, usd)).toBe("$1,200.00");
+    expect(formatPrice(80050, usd)).toBe("$800.50");
   });
 });
 

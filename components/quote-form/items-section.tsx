@@ -29,9 +29,12 @@ import {
   ChevronUp,
   Copy,
   MoreHorizontal,
+  Tag,
   Trash2,
 } from "lucide-react";
+import { importProductRows } from "@/actions/products";
 import { searchProducts } from "@/actions/search";
+import { useViewer } from "@/components/providers/viewer-provider";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -60,12 +63,15 @@ import { AsyncCombobox, Highlight } from "./async-combobox";
 import { useEditor, useMoney, useRevealListener, useSubmittingListener } from "./editor-context";
 import { AdornedInput, RequiredMark, WrappingMoney, decimalInputProps, fieldClass } from "./field-bits";
 import { emptyItem, lenientNumber, trailingBlankItemIndexes } from "./form-model";
+import { browserIsOffline } from "./search-runner";
 
 type RowActions = {
   moveUp(index: number): void;
   moveDown(index: number): void;
   duplicate(index: number): void;
   remove(index: number): void;
+  /** For administrators only: adds the line to the price list or updates it there. */
+  saveToPriceList?(index: number): void;
   /** Enter in a price field: next row, or a new one after the last. */
   next(index: number): void;
 };
@@ -86,9 +92,70 @@ const ROW_GRID = cn(
   "@[50rem]:[grid-template-areas:'num_name_unit_qty_price_amount_menu'_'._desc_desc_desc_desc_tax_.']"
 );
 
+/** Adds a line to the price list, or updates the product it is there. */
+function useSaveToPriceList(): (index: number) => Promise<void> {
+  const t = useTranslations("QuoteForm");
+  const form = useFormContext<QuoteFormValues>();
+  const money = useMoney();
+  const { onSessionExpired } = useEditor();
+  return async (index) => {
+    const { productName, description, unit, unitPrice, isTaxable } = form.getValues(`items.${index}`);
+    const name = String(productName ?? "").trim();
+    const filled = (value: unknown) => (String(value ?? "").trim() === "" ? undefined : value);
+    try {
+      const result = await importProductRows([
+        {
+          row: 1,
+          name,
+          description: description ?? "",
+          // Nothing is taken away from a product that has them.
+          unit: filled(unit),
+          unitPrice: filled(unitPrice),
+          currency: money.currency,
+          isTaxable,
+        },
+      ]);
+      if (!result.success) {
+        if (result.code === "UNAUTHORIZED") onSessionExpired();
+        else toast.error(t(result.code === "VALIDATION" ? "priceList.invalid" : "priceList.failed"));
+        return;
+      }
+      const [{ outcome, oldPrice }] = result.lines;
+      const price = toCents(lenientNumber(unitPrice));
+      toast.success(
+        t(`priceList.${outcome === "new" || outcome === "same" ? outcome : "changed"}`, { name }),
+        oldPrice == null
+          ? undefined
+          : { description: t("priceList.price", { from: money.formatPrice(oldPrice), to: money.formatPrice(price) }) }
+      );
+    } catch (error) {
+      // The proxy answers 401 once the session is gone, so the action throws.
+      console.error(error);
+      if (browserIsOffline()) toast.error(t("priceList.failed"));
+      else onSessionExpired();
+    }
+  };
+}
+
+/** The price list before what past quotes have; null when none of it is from the list. */
+function useProductGroups() {
+  const t = useTranslations("QuoteForm");
+  return (results: ProductOption[]) => {
+    const from = (source: ProductOption["source"]) => results.filter((option) => option.source === source);
+    const listed = from("list");
+    if (listed.length === 0) return null;
+    return [
+      { title: t("combobox.priceList"), options: listed },
+      { title: t("combobox.pastItems"), options: from("past") },
+    ].filter(({ options }) => options.length > 0);
+  };
+}
+
 export function ItemsSection() {
   const t = useTranslations("QuoteForm");
   const form = useFormContext<QuoteFormValues>();
+  const { isAdmin } = useViewer();
+  const saveToPriceList = useSaveToPriceList();
   const { fields, append, insert, remove, move } = useFieldArray({
     control: form.control,
     name: "items",
@@ -166,6 +233,7 @@ export function ItemsSection() {
         duration: ACTION_TOAST_DURATION_MS,
       });
     },
+    saveToPriceList: isAdmin ? (index) => void saveToPriceList(index) : undefined,
     next: (index) => {
       if (index >= count - 1) add();
       else focusName(index + 1);
@@ -263,6 +331,7 @@ function ItemRow({
   const form = useFormContext<QuoteFormValues>();
   const money = useMoney();
   const { onSessionExpired, submitting } = useEditor();
+  const groupProducts = useProductGroups();
   const n = index + 1;
   const suffix = <span className="sr-only">{t("items.labelSuffix", { n })}</span>;
   const [showDescription, setShowDescription] = useState(
@@ -283,6 +352,12 @@ function ItemRow({
     if (path.startsWith(`items.${index}.`)) onOpenChange(true);
   });
 
+  // Typing in an open line keeps it open once it has a name. Focus alone does
+  // not tell: a field tapped before the page has loaded has it already.
+  const keepOpen = () => {
+    if (!folded) onOpenChange(true);
+  };
+
   // Folding swaps the header's button; focus follows to the new one.
   const fold = (close: boolean) => {
     onOpenChange(!close);
@@ -295,15 +370,26 @@ function ItemRow({
       shouldValidate: true,
     });
 
+  // What the product chosen here before had filled in; the next one replaces it.
+  const picked = useRef<ProductOption | null>(null);
   const pickProduct = (option: ProductOption) => {
+    const before = picked.current;
+    picked.current = option;
     set("productName", option.productName);
-    if (option.description) {
-      set("description", option.description);
-      setShowDescription(true);
-    }
-    if (option.unit) set("unit", option.unit);
-    if (option.unitPrice !== null) set("unitPrice", fromCents(option.unitPrice));
+    const fill = (key: "description" | "unit" | "unitPrice", valueOf: (option: ProductOption) => string | number | null) => {
+      const value = valueOf(option);
+      const left = before && valueOf(before);
+      if (value) set(key, value);
+      else if (value === 0) set(key, 0);
+      else if (left !== null && String(form.getValues(`items.${index}.${key}`) ?? "") === String(left)) {
+        form.setValue(`items.${index}.${key}`, "", { shouldDirty: true });
+      }
+    };
+    fill("description", (from) => from.description);
+    fill("unit", (from) => from.unit);
+    fill("unitPrice", (from) => (from.unitPrice === null ? null : fromCents(from.unitPrice)));
     set("isTaxable", option.isTaxable);
+    setShowDescription(String(form.getValues(`items.${index}.description`) ?? "").trim() !== "");
     requestAnimationFrame(() =>
       form.setFocus(`items.${index}.quantity`, { shouldSelect: true })
     );
@@ -317,10 +403,8 @@ function ItemRow({
 
   return (
     <li
-      // Typing in an open line keeps it open once it has a name.
-      onFocus={() => {
-        if (!folded) onOpenChange(true);
-      }}
+      onFocus={keepOpen}
+      onInput={keepOpen}
       className="rounded-lg border bg-muted/30 p-3 dark:bg-background/40 @[40rem]:rounded-none @[40rem]:border-0 @[40rem]:bg-transparent @[40rem]:dark:bg-transparent @[40rem]:px-0 @[40rem]:py-3"
     >
       {/* The card's header: the folded summary, or the number as a fold button. */}
@@ -377,7 +461,8 @@ function ItemRow({
                 onPick={pickProduct}
                 search={(query) => searchProducts(query, money.currency)}
                 minChars={0}
-                getKey={(option) => option.productName.toLowerCase()}
+                getKey={(option) => JSON.stringify([option.source, option.productName, option.description])}
+                groupResults={groupProducts}
                 onSessionError={onSessionExpired}
                 cancelOn={submitting}
                 aria-required="true"
@@ -404,14 +489,14 @@ function ItemRow({
                       </span>
                       {option.unitPrice === null ? null : (
                         <span className="money shrink-0 text-xs text-muted-foreground">
-                          {money.format(option.unitPrice)}
+                          {money.formatPrice(option.unitPrice)}
                           {option.unit ? ` / ${option.unit}` : ""}
                         </span>
                       )}
                     </span>
                     {option.description && (
-                      <span className="truncate pl-[1.375rem] text-xs text-muted-foreground">
-                        {option.description}
+                      <span className="truncate text-xs text-muted-foreground">
+                        <Highlight text={option.description} query={query} />
                       </span>
                     )}
                   </>
@@ -652,7 +737,7 @@ function ItemSummary({
   );
 }
 
-/** ⋯ menu of a line: move, duplicate, remove. */
+/** ⋯ menu of a line: move, duplicate, save to the price list, remove. */
 function RowMenu({
   index,
   count,
@@ -665,6 +750,7 @@ function RowMenu({
   className?: string;
 }) {
   const t = useTranslations("QuoteForm");
+  const hasName = useHasName(index);
   const keepMenuFocus = useRef(true);
   // Duplicate and Remove move focus to a line themselves.
   const menuAction = (run: () => void, moveFocus = false) => () => {
@@ -709,6 +795,12 @@ function RowMenu({
             <Copy aria-hidden="true" />
             {t("items.duplicate")}
           </DropdownMenuItem>
+          {actions.saveToPriceList ? (
+            <DropdownMenuItem disabled={!hasName} onSelect={menuAction(() => actions.saveToPriceList?.(index))}>
+              <Tag aria-hidden="true" />
+              {t("priceList.save")}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             disabled={count <= 1}

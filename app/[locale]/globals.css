@@ -60,8 +60,9 @@
     --card-foreground: 210 40% 96%;
     --popover: 221 39% 16%;
     --popover-foreground: 210 40% 96%;
-    --primary: 217 91% 62%;
-    /* White on this blue is 3.4:1; dark text is 5.7:1. */
+    /* 4.7:1 on a hovered table row (--muted/40 over the card), where links turn this colour. */
+    --primary: 217 91% 64%;
+    /* White on this blue is 3.2:1; dark text is 6.1:1. */
     --primary-foreground: 222 47% 7%;
     --secondary: 217 33% 20%;
     --secondary-foreground: 210 40% 96%;
@@ -82,9 +83,9 @@
     --info-foreground: 204 80% 12%;
     --border: 217 33% 23%;
     --input: 217 33% 23%;
-    --ring: 217 91% 62%;
+    --ring: 217 91% 64%;
     --shadow-color: 0 0% 0%;
-    --chart-1: 217 91% 62%;
+    --chart-1: 217 91% 64%;
     --chart-2: 199 89% 55%;
     --chart-3: 27 96% 61%;
     --chart-4: 160 84% 45%;

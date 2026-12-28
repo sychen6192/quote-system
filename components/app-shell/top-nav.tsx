@@ -29,7 +29,7 @@ export function TopNav() {
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/85 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-background/70 print:hidden">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 pl-safe-4 pr-safe-2 md:gap-6 md:pl-safe-6 md:pr-safe-6 lg:pl-safe-8 lg:pr-safe-8">
+      <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 pl-safe-4 pr-safe-2 md:gap-4 md:pl-safe-6 md:pr-safe-6 lg:gap-6 lg:pl-safe-8 lg:pr-safe-8">
         <Link
           href="/"
           aria-label={t("home", { name: brand })}
@@ -57,7 +57,7 @@ export function TopNav() {
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors",
+                      "inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg px-2 text-sm font-medium transition-colors lg:px-3",
                       active
                         ? "bg-accent text-accent-foreground"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground"

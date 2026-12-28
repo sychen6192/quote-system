@@ -17,6 +17,7 @@ const PAGES = [
   { name: "dashboard", path: "" },
   { name: "quotes", path: "/quotes" },
   { name: "customers", path: "/customers" },
+  { name: "price list", path: "/products" },
   { name: "settings", path: "/settings" },
   { name: "new quote", path: "/quotes/new" },
 ] as const;
@@ -246,9 +247,10 @@ test.describe("quotes", () => {
 
     await page.goto("/en/quotes/new");
     await page.locator('[name="items.0.productName"]').click();
-    const list = page.getByRole("listbox", { name: "Recently used items" });
-    await expect(list.getByRole("option").first()).toContainText(item);
-    await list.getByRole("option").first().click();
+    // First of the past items; a price list would be listed before them.
+    const option = page.getByRole("option").filter({ hasText: item });
+    await expect(option).toBeVisible();
+    await option.click();
 
     await expect(page.locator('[name="items.0.productName"]')).toHaveValue(item);
     await expect(page.locator('[name="items.0.unit"]')).toHaveValue("hr");

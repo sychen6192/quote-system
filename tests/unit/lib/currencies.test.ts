@@ -2,6 +2,7 @@ import {
   COMMON_CURRENCIES,
   currencyName,
   currencyOptions,
+  currencySymbol,
   isSupportedCurrency,
 } from "@/lib/currencies";
 
@@ -35,5 +36,13 @@ describe("currencies", () => {
     expect(currencyName("TWD", "zh-TW")).toBe("新台幣");
     expect(currencyName("USD", "en")).toBe("US Dollar");
     expect(currencyName("nope", "en")).toBe("nope");
+  });
+
+  it("has a short sign for number fields, or the code where there is none", () => {
+    expect(currencySymbol("TWD", "zh-TW")).toBe("$");
+    expect(currencySymbol("USD", "zh-TW")).toBe("$");
+    expect(currencySymbol("EUR", "en-US")).toBe("€");
+    expect(currencySymbol("CHF", "en-US")).toBe("CHF");
+    expect(currencySymbol("nope!", "en-US")).toBe("nope!");
   });
 });

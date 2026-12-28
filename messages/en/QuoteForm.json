@@ -90,16 +90,18 @@
     "recentCustomers": "Recent customers",
     "noRecentCustomers": "No customers yet. Saved ones show up here.",
     "showCustomers": "Show saved customers",
-    "products": "Past items",
+    "products": "Items",
     "recentProducts": "Recently used items",
-    "noRecentProducts": "No items yet. Used ones show up here.",
-    "showProducts": "Show past items",
+    "noRecentProducts": "Nothing yet. Products on the price list and items you have quoted show up here.",
+    "showProducts": "Show items",
     "searching": "Searching…",
     "noCustomers": "No match. Keep typing to add it.",
     "noProducts": "No match. Keep typing to add it.",
     "results": "{count, plural, =0 {No suggestions} one {# suggestion} other {# suggestions}}. Use the up and down arrow keys to choose.",
     "error": "Suggestions aren't available right now.",
-    "offline": "You're offline, so suggestions aren't available."
+    "offline": "You're offline, so suggestions aren't available.",
+    "priceList": "Price list",
+    "pastItems": "From past quotes"
   },
   "customer": {
     "filled": "Filled in the details saved for {company}.",
@@ -228,5 +230,14 @@
   },
   "currency": {
     "changed": "Now in {currency}. Amounts were not converted."
+  },
+  "priceList": {
+    "save": "Save to price list",
+    "new": "Added “{name}” to the price list",
+    "changed": "Updated “{name}” on the price list",
+    "same": "“{name}” is already on the price list",
+    "price": "Unit price {from} → {to}",
+    "invalid": "Fix this item first.",
+    "failed": "The price list couldn't be saved. Please try again."
   }
 }

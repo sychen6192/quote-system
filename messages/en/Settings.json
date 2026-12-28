@@ -315,7 +315,7 @@
     },
     "roleHints": {
       "admin": "Can do everything, including settings and users",
-      "member": "Works with quotations and customers, cannot change settings"
+      "member": "Works with quotations and customers, cannot change settings or the price list"
     },
     "first": {
       "title": "Create your account",

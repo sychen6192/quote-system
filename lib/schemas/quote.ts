@@ -2,6 +2,17 @@ import { z } from "zod";
 import { isSupportedCurrency } from "@/lib/currencies";
 import { isIsoDate } from "@/lib/dates";
 import { calculateQuoteFinancials, lineAmount, toBasisPoints, toCents } from "@/lib/money";
+import {
+  MAX_PRODUCT_NAME_LENGTH,
+  MAX_PRODUCT_TEXT_LENGTH,
+  MAX_UNIT_LENGTH,
+  MAX_UNIT_PRICE,
+  hasAtMostDecimals,
+  optionalNumber,
+  optionalText,
+  requiredNumber,
+  requiredText,
+} from "./fields";
 
 // Shared by the form (zodResolver) and the server actions. Every message is
 // a KEY of the "Validation" i18n namespace; render with
@@ -14,62 +25,9 @@ export const MAX_DB_ID = 2_147_483_647;
 export const MAX_ITEMS = 200;
 // quotation_items.quantity is numeric(12,3): |value| < 10^(12-3).
 export const MAX_QUANTITY = 999_999_999.999;
-export const MAX_UNIT_PRICE = 1e12;
 const MAX_TOTAL_CENTS = Number.MAX_SAFE_INTEGER;
 
 export const DISCOUNT_TYPE_VALUES = ["amount", "percent"] as const;
-
-// Compares against the shortest decimal rendering instead of scaling: past
-// ~5e11, value × 100 is off by more than any fixed tolerance in binary, so
-// a price typed with two decimals would be rejected. The tolerance branch
-// keeps accepting tiny float noise such as 0.1 + 0.2.
-function hasAtMostDecimals(value: number, decimals: number): boolean {
-  if (Number(value.toFixed(decimals)) === value) return true;
-  const scaled = value * 10 ** decimals;
-  return Math.abs(scaled - Math.round(scaled)) < 1e-6;
-}
-
-// Accepts what forms produce: numbers (valueAsNumber gives NaN when empty)
-// or strings from text inputs with inputMode="decimal".
-const numberInput = z
-  .custom<number | string | null | undefined>(
-    (v) => v == null || typeof v === "number" || typeof v === "string",
-    { error: "invalidNumber" }
-  )
-  .transform((v): number | undefined => {
-    if (v == null) return undefined;
-    if (typeof v === "number") return Number.isNaN(v) ? undefined : v;
-    const text = v.trim();
-    return text === "" ? undefined : Number(text);
-  });
-
-const requiredNumber = () =>
-  numberInput.pipe(
-    z.number({
-      error: (issue) => (issue.input === undefined ? "required" : "invalidNumber"),
-    })
-  );
-
-// .optional() lets the key be absent: since zod 4.4 an object reports a
-// missing key as "nonoptional" unless its schema is optional-in, even when
-// the schema itself would turn undefined into the default.
-const optionalNumber = () =>
-  numberInput.optional().pipe(z.number({ error: "invalidNumber" }).default(0));
-
-// Postgres text cannot hold NUL: reject it here as a field error instead of
-// failing the insert with a generic error.
-const noNul = (s: string) => !s.includes("\u0000");
-
-const requiredText = (max: number) =>
-  z
-    .string({ error: "required" })
-    .trim()
-    .min(1, "required")
-    .max(max, "tooLong")
-    .refine(noNul, "invalidText");
-
-const optionalText = (max: number) =>
-  z.string({ error: "invalidText" }).trim().max(max, "tooLong").refine(noNul, "invalidText").optional();
 
 const isoDate = () =>
   z
@@ -79,9 +37,9 @@ const isoDate = () =>
     .pipe(z.iso.date({ error: "invalidDate" }));
 
 export const quoteItemSchema = z.object({
-  productName: requiredText(200),
-  description: optionalText(2000),
-  unit: optionalText(20),
+  productName: requiredText(MAX_PRODUCT_NAME_LENGTH),
+  description: optionalText(MAX_PRODUCT_TEXT_LENGTH),
+  unit: optionalText(MAX_UNIT_LENGTH),
   quantity: requiredNumber()
     .refine((v) => v > 0, "quantityPositive")
     .refine((v) => v <= MAX_QUANTITY, "tooLarge")

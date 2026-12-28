@@ -10,6 +10,7 @@ import {
   date,
   jsonb,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import type { Signature } from "@/lib/signature";
@@ -216,14 +217,40 @@ export const quoteAnswers = pgTable(
   (t) => [index("quote_answers_quote_id_idx").on(t.quoteId, t.id)]
 );
 
-// 5. Race-safe quote number counters, one row per rendered number prefix
+// 5. The price list: what the quote form suggests first. A quote copies what
+//    it takes from here, so a new price never changes an old quote.
+export const products = pgTable(
+  "products",
+  {
+    id: serial("id").primaryKey(),
+    name: text("name").notNull(),
+    description: text("description"),
+    unit: text("unit"),
+    unitPrice: bigint("unit_price", { mode: "number" }), // cents; null: no fixed price
+    currency: text("currency").notNull(),
+    isTaxable: boolean("is_taxable").notNull().default(true),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    // One price per product, specification and currency. The description is
+    // hashed: an index entry cannot hold 2,000 characters.
+    uniqueIndex("products_identity_unique").on(
+      sql`lower(btrim(${t.name}))`,
+      sql`md5(lower(btrim(coalesce(${t.description}, ''))))`,
+      t.currency
+    ),
+  ]
+);
+
+// 6. Race-safe quote number counters, one row per rendered number prefix
 //    (e.g. scope "QT-20261009-" for the default daily pattern).
 export const quoteCounters = pgTable("quote_counters", {
   scope: text("scope").primaryKey(),
   value: integer("value").notNull().default(0),
 });
 
-// 6. App settings edited in the Settings page (single row, id = 1).
+// 7. App settings edited in the Settings page (single row, id = 1).
 //    Values here override env vars, which override built-in defaults.
 export const appSettings = pgTable("app_settings", {
   id: integer("id").primaryKey().default(1),
@@ -231,7 +258,7 @@ export const appSettings = pgTable("app_settings", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
-// 6b. Credentials saved in the Settings page (SMTP password, Resend key),
+// 7b. Credentials saved in the Settings page (SMTP password, Resend key),
 //     encrypted with a key derived from AUTH_SECRET (lib/server/secret-box.ts).
 //     Apart from app_settings, whose values are sent to the Settings page.
 export const appSecrets = pgTable("app_secrets", {
@@ -240,7 +267,7 @@ export const appSecrets = pgTable("app_secrets", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
-// 7. Uploaded branding images (logo / stamp / icon), base64-encoded so a
+// 8. Uploaded branding images (logo / stamp / icon), base64-encoded so a
 //    plain pg_dump backs up everything.
 export const brandingAssets = pgTable("branding_assets", {
   kind: text("kind", { enum: ["logo", "stamp", "icon"] }).primaryKey(),

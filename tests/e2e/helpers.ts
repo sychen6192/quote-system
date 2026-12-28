@@ -17,9 +17,9 @@ export function collectProblems(page: Page): string[] {
     if (msg.type() !== "error") return;
     const text = msg.text();
     if (text.includes("Failed to load resource")) return;
-    problems.push(`console: ${text}`);
+    problems.push(`console on ${page.url()}: ${text}`);
   });
-  page.on("pageerror", (err) => problems.push(`pageerror: ${err.message}`));
+  page.on("pageerror", (err) => problems.push(`pageerror on ${page.url()}: ${err.message}`));
   page.on("response", (res) => {
     if (res.status() < 400) return;
     problems.push(`http ${res.status()}: ${res.request().method()} ${res.url()}`);

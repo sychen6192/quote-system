@@ -3,7 +3,8 @@
 import { createContext, useContext, useEffect, useEffectEvent, useMemo } from "react";
 import { useWatch } from "react-hook-form";
 import { useAppConfig } from "@/components/providers/app-config-provider";
-import { formatMoney, minorUnitStep, quoteMoney } from "@/lib/money";
+import { currencySymbol } from "@/lib/currencies";
+import { formatMoney, formatPrice, minorUnitStep, quoteMoney } from "@/lib/money";
 import type { QuoteFormValues } from "@/lib/schemas/quote";
 
 type Listener = (path: string) => void;
@@ -81,19 +82,6 @@ export function useRevealListener(onReveal: (path: string) => void): void {
   useEffect(() => reveal.on((path) => handler(path)), [reveal]);
 }
 
-/** For inside a number field, so the shortest: "$" for US dollars too. */
-function currencySymbol(currency: string, currencyLocale: string): string {
-  try {
-    return (
-      new Intl.NumberFormat(currencyLocale, { style: "currency", currency, currencyDisplay: "narrowSymbol" })
-        .formatToParts(0)
-        .find((part) => part.type === "currency")?.value ?? currency
-    );
-  } catch {
-    return currency;
-  }
-}
-
 /** Money formatting in the currency chosen for the quote (never the UI locale). */
 export function useMoney() {
   const { currency: configured, currencyLocale, fractionDigits } = useAppConfig();
@@ -106,6 +94,8 @@ export function useMoney() {
       step: minorUnitStep(settings.fractionDigits),
       symbol: currencySymbol(settings.currency, currencyLocale),
       format: (cents: number) => formatMoney(cents, settings),
+      /** A unit price, with the cents it has. */
+      formatPrice: (cents: number) => formatPrice(cents, settings),
     };
   }, [chosen, configured, currencyLocale, fractionDigits]);
 }

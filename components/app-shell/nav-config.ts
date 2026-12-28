@@ -2,25 +2,27 @@
 // mobile tab bar and the layout. Pathnames are locale-less ("/quotes/12"),
 // as next-intl's usePathname() returns them.
 
-export type NavKey = "dashboard" | "quotes" | "customers" | "settings" | "account";
+export type NavKey = "dashboard" | "quotes" | "customers" | "products" | "settings" | "account";
 export type NavItem = { key: NavKey; href: string };
 
-const SECTIONS: readonly NavItem[] = [
+/** The sections with a tab of their own on phones; the rest are behind "More". */
+export const TAB_ITEMS: readonly NavItem[] = [
   { key: "dashboard", href: "/" },
   { key: "quotes", href: "/quotes" },
   { key: "customers", href: "/customers" },
 ];
+const PRODUCTS: NavItem = { key: "products", href: "/products" };
 const SETTINGS: NavItem = { key: "settings", href: "/settings" };
 export const ACCOUNT_HREF = "/account";
 
 /** The links in the top bar: Settings is for administrators only. */
 export function navItems(isAdmin: boolean): readonly NavItem[] {
-  return isAdmin ? [...SECTIONS, SETTINGS] : SECTIONS;
+  return isAdmin ? [...TAB_ITEMS, PRODUCTS, SETTINGS] : [...TAB_ITEMS, PRODUCTS];
 }
 
-/** The phone tab bar always has four sections around its "new quote" button. */
-export function tabItems(isAdmin: boolean): readonly NavItem[] {
-  return [...SECTIONS, isAdmin ? SETTINGS : { key: "account", href: ACCOUNT_HREF }];
+/** What the last tab on phones opens. */
+export function moreItems(isAdmin: boolean): readonly NavItem[] {
+  return [PRODUCTS, isAdmin ? SETTINGS : { key: "account", href: ACCOUNT_HREF }];
 }
 
 export const NEW_QUOTE_HREF = "/quotes/new";

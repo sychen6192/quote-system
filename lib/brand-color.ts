@@ -16,8 +16,8 @@ const INK_LIGHT: Hsl = { h: 222, s: 47, l: 11 };
 const INK_DARK: Hsl = { h: 222, s: 47, l: 7 };
 /** --background in dark mode */
 const DARK_BACKGROUND: Hsl = INK_DARK;
-/** --card / --popover in dark mode: lighter than the page, and where most links sit. */
-const DARK_SURFACE: Hsl = { h: 221, s: 39, l: 16 };
+/** A hovered table row in dark mode (--muted/40 over --card): the lightest surface links sit on. */
+const DARK_SURFACE: Hsl = { h: 219, s: 36, l: 18 };
 /** --ground in light mode: the grey behind the cards. */
 const LIGHT_GROUND: Hsl = { h: 220, s: 14, l: 94 };
 /** WCAG AA for normal-size text: the primary colour is also link and button text. */

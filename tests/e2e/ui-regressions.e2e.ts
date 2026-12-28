@@ -162,6 +162,26 @@ test.describe("quote editor", () => {
     await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
   });
 
+  test("on a phone, a line tapped before the page has loaded stays open while typing", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "lines are cards on narrow screens only");
+    let load = () => {};
+    const slow = new Promise<void>((resolve) => (load = resolve));
+    await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+      await slow;
+      await route.continue();
+    });
+    await page.goto("/en/quotes/new", { waitUntil: "commit" });
+    const name = page.locator('[name="items.0.productName"]');
+    await name.tap();
+    await expect(name).toBeFocused();
+    load();
+    await page.waitForLoadState("load");
+    await page.waitForTimeout(500);
+    await page.keyboard.type("Widget");
+    await expect(name).toHaveValue("Widget");
+    await expect(name).toBeFocused();
+  });
+
   test("Save drops a blank row added with Enter", async ({ page }) => {
     await page.goto("/en/quotes/new");
     await fillQuote(page, `E2E blank row ${Date.now()}`, "Free installation", "0");
@@ -286,6 +306,8 @@ test.describe("contrast", () => {
       const id = await createQuote(page, `E2E expired ${Date.now()}`, { issued: "2026-01-01", validUntil: "2026-01-31" });
       for (const url of ["/zh-TW/quotes", `/zh-TW/quotes/${id}`]) {
         await page.goto(url);
+        // A hovered row is tinted and its link turns the primary colour.
+        await page.locator("[data-quote-row]").filter({ visible: true }).first().hover({ timeout: 2000 }).catch(() => {});
         await page.addScriptTag({ content: AXE });
         const violations = await page.evaluate(async () => {
           const axe = (window as unknown as { axe: { run(context: Document, options: object): Promise<{ violations: { nodes: { target: string[] }[] }[] }> } }).axe;
