@@ -4,7 +4,7 @@ Everything needed to run a released version of [Quote System](https://github.com
 
 | File | Purpose |
 |---|---|
-| `install.sh` | Installer and upgrader: downloads this bundle, verifies it, creates `.env` with random secrets, starts everything |
+| `install.sh` ([separate download](https://github.com/sychen6192/quote-system/releases/latest/download/install.sh)) | Installer and upgrader: downloads this bundle, verifies it, creates `.env` with random secrets, starts everything |
 | `docker-compose.yml` | App, PostgreSQL 16, and the optional `https` (Caddy) and `backup` (daily `pg_dump`) profiles |
 | `Caddyfile` | HTTPS reverse proxy for the `https` profile |
 | `.env.example` | Settings template; copy to `.env` |
@@ -30,4 +30,4 @@ docker compose logs -f app               # app logs
 
 Keep local changes in `docker-compose.override.yml`; the installer replaces `docker-compose.yml` and `Caddyfile` when it upgrades (it keeps a `.bak` copy of files you edited).
 
-Guides: [README](https://github.com/sychen6192/quote-system#readme) · [HTTPS and installing the app](https://github.com/sychen6192/quote-system/blob/main/docs/deploy/https.md) · [Backup and restore](https://github.com/sychen6192/quote-system/blob/main/docs/deploy/backup.md) · [Synology and QNAP](https://github.com/sychen6192/quote-system/blob/main/docs/deploy/nas.md) · [Docker Desktop](https://github.com/sychen6192/quote-system/blob/main/docs/deploy/docker-desktop.md)
+Guides: [README](https://github.com/sychen6192/quote-system#readme) · [HTTPS and installing the app](https://github.com/sychen6192/quote-system/blob/main/docs/deploy/https.md) · [Email](https://github.com/sychen6192/quote-system/blob/main/docs/deploy/email.md) · [User accounts](https://github.com/sychen6192/quote-system/blob/main/docs/deploy/users.md) · [Customer links](https://github.com/sychen6192/quote-system/blob/main/docs/deploy/customer-links.md) · [Backup and restore](https://github.com/sychen6192/quote-system/blob/main/docs/deploy/backup.md) · [Synology and QNAP](https://github.com/sychen6192/quote-system/blob/main/docs/deploy/nas.md) · [Docker Desktop](https://github.com/sychen6192/quote-system/blob/main/docs/deploy/docker-desktop.md)
