@@ -74,6 +74,8 @@
     "fromColumn": "As in this column",
     "allIn": "The same for all",
     "chooseName": "Choose the column with the names.",
+    "choosePrice": "Choose the column with the price for your quotes.",
+    "choosePlaceholder": "Choose…",
     "tooMany": "One import takes up to {max, number} products. Split the list into several.",
     "nothing": "There is nothing to import.",
     "checking": "Comparing with your price list…",

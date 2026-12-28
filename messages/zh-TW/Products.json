@@ -74,6 +74,8 @@
     "fromColumn": "依照這一欄",
     "allIn": "整份都是",
     "chooseName": "請選擇哪一欄是品名。",
+    "choosePrice": "請選擇哪一欄是報價要用的單價。",
+    "choosePlaceholder": "請選擇",
     "tooMany": "一次最多匯入 {max, number} 項，請分成幾次匯入。",
     "nothing": "沒有可以匯入的產品。",
     "checking": "正在與價目表比對…",

@@ -173,21 +173,38 @@ test("prices with tax in them or in another currency are read as what they are",
   await expect(dialog).toHaveCount(0);
 
   // The column says the currency, also when another one is chosen by hand.
+  const price = page.getByRole("combobox", { name: fields.unitPrice, exact: true });
+  const choosePrice = async (title: string) => {
+    await price.click();
+    await page.getByRole("option", { name: title, exact: true }).click();
+  };
   dialog = await paste([["Item", "Price (USD)", "Price (EUR)"], [`E2E bearing ${stamp}`, "12.50", "11.40"]]);
   const currency = dialog.getByRole("combobox", { name: fields.currency, exact: true });
+  await choosePrice("Price (USD)");
   await expect(currency).toHaveText("USD");
   await expect(dialog.getByRole("switch")).not.toBeChecked();
-  await dialog.getByRole("combobox", { name: fields.unitPrice, exact: true }).click();
-  await page.getByRole("option", { name: "Price (EUR)", exact: true }).click();
+  await choosePrice("Price (EUR)");
   await expect(currency).toHaveText("EUR");
   await expect(dialog.getByRole("listitem").filter({ hasText: stamp })).toContainText("€11.40");
   await expectNoHorizontalOverflow(page, "import dialog");
   await dialog.getByRole("button", { name: "Import 1 product", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
+  // Between two prices only the user can choose; what was paid for it is none of them.
+  dialog = await paste([["Item", "Cost price", "Retail price", "Dealer price"], [`E2E motor ${stamp}`, "60", "120", "90"]]);
+  const save = dialog.getByRole("button", { name: "Import 1 product", exact: true });
+  await expect(dialog.getByRole("status")).toHaveText(importing.choosePrice);
+  await expect(price).toHaveText(importing.choosePlaceholder);
+  await expect(save).toHaveCount(0);
+  await choosePrice("Dealer price");
+  await expect(dialog.getByRole("listitem").filter({ hasText: stamp })).toContainText("$90");
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+
   await page.goto(`/en/products?q=${encodeURIComponent(stamp)}`);
   await expect(rows(page, "E2E lamp")).toContainText("$100");
   await expect(rows(page, "E2E bearing")).toContainText("€11.40");
+  await expect(rows(page, "E2E motor")).toContainText("$90");
   await removeAll(page, stamp);
   expectNoProblems(problems);
 });

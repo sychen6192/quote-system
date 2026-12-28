@@ -264,17 +264,23 @@ function Review({
   const { currency: configured, defaultTaxRate } = useAppConfig();
   const [layout] = useState(() => readLayout(sheets[current].rows, configured));
   const [columns, setColumns] = useState(layout.columns);
+  const [priceOpen, setPriceOpen] = useState(layout.priceUnclear);
   // Prices are what the table says they are, until the user says otherwise.
   const [chosen, setChosen] = useState<{ currency?: string; withTax?: boolean }>({});
   const priceColumn = columns.unitPrice ?? -1;
   const currency = chosen.currency ?? layout.currencies[priceColumn] ?? configured;
-  const withTax = chosen.withTax ?? layout.withTax[priceColumn] ?? false;
-  const { rows, problems } = useMemo(
+  // A list may have been taxed elsewhere, at another rate than ours.
+  const taxRate = layout.taxRates[priceColumn] ?? defaultTaxRate;
+  const { rows, problems, saysWithTax } = useMemo(
     () =>
-      columns.name === null
-        ? { rows: [], problems: [] }
-        : readProducts(layout, columns, { currency, taxRateBp: toBasisPoints(defaultTaxRate), withTax }),
-    [layout, columns, currency, defaultTaxRate, withTax]
+      columns.name === null || priceOpen
+        ? { rows: [], problems: [], saysWithTax: false }
+        : readProducts(layout, columns, {
+            currency,
+            taxRateBp: defaultTaxRate > 0 ? toBasisPoints(taxRate) : 0,
+            withTax: chosen.withTax,
+          }),
+    [layout, columns, priceOpen, currency, defaultTaxRate, taxRate, chosen.withTax]
   );
   const tooMany = useMemo(
     () => rows.length > MAX_IMPORT_ROWS || new Blob([JSON.stringify(rows)]).size > MAX_REQUEST_BYTES,
@@ -316,6 +322,7 @@ function Review({
       .join(t("counts.separator"));
 
   const choose = (column: ProductColumn, index: number | null) => {
+    if (column === "unitPrice") setPriceOpen(false);
     if (column === "unitPrice" && index !== null) {
       // What another column says of its prices goes before what was chosen for the one before.
       setChosen((before) => ({
@@ -354,6 +361,7 @@ function Review({
 
   const status = (): ReactNode => {
     if (columns.name === null) return t("chooseName");
+    if (priceOpen) return t("choosePrice");
     if (tooMany) return t("tooMany", { max: MAX_IMPORT_ROWS });
     if (rows.length === 0) return t("nothing");
     if (!checked) {
@@ -376,6 +384,7 @@ function Review({
           onSheetChange={onSheetChange}
           layout={layout}
           columns={columns}
+          priceOpen={priceOpen}
           onChoose={choose}
           currency={currency}
           onCurrencyChange={(next) => setChosen((before) => ({ ...before, currency: next }))}
@@ -385,12 +394,14 @@ function Review({
           <div className="flex min-h-11 items-center gap-3 md:min-h-0">
             <Switch
               id={taxId}
-              checked={withTax}
-              onCheckedChange={(next) => setChosen((before) => ({ ...before, withTax: next }))}
+              checked={chosen.withTax ?? saysWithTax}
+              onCheckedChange={(next) =>
+                setChosen((before) => ({ ...before, withTax: next === saysWithTax ? undefined : next }))
+              }
               disabled={saving}
             />
             <Label htmlFor={taxId} className="font-normal leading-snug">
-              {t("withTax", { rate: defaultTaxRate })}
+              {t("withTax", { rate: taxRate })}
             </Label>
           </div>
         ) : null}
@@ -426,6 +437,7 @@ function ColumnFields({
   onSheetChange,
   layout,
   columns,
+  priceOpen,
   onChoose,
   currency,
   onCurrencyChange,
@@ -436,6 +448,8 @@ function ColumnFields({
   onSheetChange: (index: number) => void;
   layout: TableLayout;
   columns: ColumnMap;
+  /** the price is unclear, and the user has not said which one it is */
+  priceOpen: boolean;
   onChoose: (column: ProductColumn, index: number | null) => void;
   currency: string;
   onCurrencyChange: (currency: string) => void;
@@ -445,13 +459,15 @@ function ColumnFields({
   const tFields = useTranslations("Products.fields");
   const id = useId();
   const width = tableWidth(layout);
+  const titles = Array.from({ length: width }, (_, index) => layout.titles?.cells[index]?.trim().replace(/\s+/g, " "));
   // A title, or else the number of the column with something out of it.
-  const options = Array.from({ length: width }, (_, index) => {
-    const title = layout.titles?.cells[index]?.trim();
-    if (title) return title.replace(/\s+/g, " ");
-    const sample = layout.products.find(({ cells }) => cells[index]?.trim())?.cells[index].trim();
+  const options = titles.map((title, index) => {
+    if (title && titles.indexOf(title) === titles.lastIndexOf(title)) return title;
+    const sample = title || layout.products.find(({ cells }) => cells[index]?.trim())?.cells[index].trim();
     return sample ? t("columnLike", { n: index + 1, sample }) : t("column", { n: index + 1 });
   });
+  const isOpen = (column: ProductColumn) =>
+    (column === "name" && columns.name === null) || (column === "unitPrice" && priceOpen);
   const columnItems = options.map((label, index) => (
     <SelectItem key={index} value={String(index)} textValue={label} className="min-h-11 md:min-h-8">
       <span className="line-clamp-1">{label}</span>
@@ -523,16 +539,16 @@ function ColumnFields({
               column,
               tFields(column),
               <Select
-                value={columns[column] === null ? NONE : String(columns[column])}
+                value={isOpen(column) ? "" : columns[column] === null ? NONE : String(columns[column])}
                 onValueChange={(value) => onChoose(column, value === NONE ? null : Number(value))}
                 disabled={disabled}
               >
                 <SelectTrigger
                   id={`${id}-${column}`}
-                  aria-invalid={(column === "name" && columns.name === null) || undefined}
+                  aria-invalid={isOpen(column) || undefined}
                   className={cn(fieldClass, columns[column] === null && "text-muted-foreground")}
                 >
-                  <SelectValue />
+                  <SelectValue placeholder={t("choosePlaceholder")} />
                 </SelectTrigger>
                 <SelectContent className={contentClass}>
                   {column === "name" ? null : (
