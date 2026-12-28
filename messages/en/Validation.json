@@ -30,5 +30,8 @@
   "invalidTimezone": "Choose a valid time zone.",
   "imageTooLarge": "The image must be 1 MB or smaller.",
   "unsupportedImage": "Upload a PNG or JPEG image.",
-  "imageDimensionsTooLarge": "The image is too large. Use at most about 4 megapixels (e.g. 2048 × 2048)."
+  "imageDimensionsTooLarge": "The image is too large. Use at most about 4 megapixels (e.g. 2048 × 2048).",
+  "invalidHost": "Enter a server name, e.g. smtp.example.com.",
+  "invalidPort": "The port must be between 1 and 65535.",
+  "needsAuthSecret": "Set AUTH_SECRET in .env before saving this here."
 }

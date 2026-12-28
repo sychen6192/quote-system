@@ -1,6 +1,7 @@
 import "server-only";
 import { assertAuthenticated } from "@/lib/auth/guard";
 import { todayInTimeZone } from "@/lib/dates";
+import { canStoreSecrets } from "@/lib/server/secret-box";
 import { SETTINGS_DEFAULTS } from "@/lib/settings/merge";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/settings/schema";
 import { getBrandingStatus, getSettings, getSettingsProvenance } from "@/services/settings";
@@ -43,6 +44,9 @@ export async function loadSettingsPageData(): Promise<SettingsPageData> {
     version: settings.version,
     companyName: settings.company.name,
     mailEnabled: settings.mail.enabled,
+    secrets: provenance.secrets,
+    canStoreSecrets: canStoreSecrets(),
+    testRecipient: settings.mail.replyTo || settings.company.email,
     authEnabled: settings.auth.enabled,
     appVersion: appVersion(),
     today: todayInTimeZone(settings.region.timezone),

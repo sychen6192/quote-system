@@ -55,6 +55,7 @@ export function SendEmailDialog({
   const tActions = useTranslations("QuoteActions");
   const tv = useTranslations("Validation");
   const tCommon = useTranslations("Common");
+  const tMail = useTranslations("Errors.mail");
   const router = useRouter();
   const { quote, status, downloadHref } = useQuoteDetail();
   const ids = useId();
@@ -125,6 +126,8 @@ export function SendEmailDialog({
         );
         return;
       case "SEND_FAILED":
+        toast.error(result.reason ? tMail(result.reason) : t("errors.sendFailed"), actionable);
+        return;
       case "INTERNAL":
         toast.error(t("errors.sendFailed"), actionable);
         return;

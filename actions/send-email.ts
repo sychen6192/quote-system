@@ -3,17 +3,16 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
-import { render, toPlainText } from "@react-email/render";
-import { Resend } from "resend";
 import { z } from "zod";
 import { db } from "@/db";
 import { quotations } from "@/db/schema";
-import { quoteEmailSubject } from "@/components/emails/labels";
+import { quoteEmailHtml, quoteEmailText } from "@/components/emails/quote-email";
 import { quoteEmailProps } from "@/components/emails/quote-email-props";
-import { QuoteEmail } from "@/components/emails/quote-template";
 import { DEFAULT_LOCALE, LOCALES, type AppLocale } from "@/i18n/locales";
-import { pickCompanyName } from "@/lib/company-name";
 import { todayInTimeZone } from "@/lib/dates";
+import { uniqueEmails } from "@/lib/email/address";
+import { sendMail } from "@/lib/email/send";
+import type { MailFailureReason } from "@/lib/email/types";
 import { minorUnitStep } from "@/lib/money";
 import { localizedPdfFilename } from "@/lib/pdf/labels";
 import { renderQuotePdf } from "@/lib/pdf/quote-pdf";
@@ -35,11 +34,9 @@ import {
 export type SendEmailResult =
   | { success: true }
   | ActionFailure
-  | {
-      success: false;
-      code: "MAIL_DISABLED" | "NO_RECIPIENT" | "SEND_FAILED";
-      message: string;
-    };
+  | { success: false; code: "MAIL_DISABLED" | "NO_RECIPIENT"; message: string }
+  /** `reason` is null when the message could not even be built. */
+  | { success: false; code: "SEND_FAILED"; reason: MailFailureReason | null; message: string };
 
 const emailAddress = z
   .string({ error: "invalidEmail" })
@@ -64,27 +61,10 @@ export type SendEmailInput = z.input<typeof sendEmailSchema>;
 const limiter = createRateLimiter({ windowMs: 60 * 60_000, max: 20 });
 const overallLimiter = createRateLimiter({ windowMs: 60 * 60_000, max: 50, maxKeys: 1 });
 
-/** RFC 5322 display name: quoted, with " and \ escaped and no line breaks. */
-function fromHeader(name: string, email: string): string {
-  const clean = name.replace(/[\r\n]+/g, " ").trim();
-  if (!clean) return email;
-  return `"${clean.replace(/(["\\])/g, "\\$1")}" <${email}>`;
-}
-
 function defaultLocale(currencyLocale: string): AppLocale {
   const exact = LOCALES.find((l) => l.toLowerCase() === currencyLocale.toLowerCase());
   if (exact) return exact;
   return currencyLocale.toLowerCase().startsWith("zh") ? "zh-TW" : DEFAULT_LOCALE;
-}
-
-function uniqueEmails(emails: string[], exclude: string): string[] {
-  const seen = new Set([exclude.toLowerCase()]);
-  return emails.filter((e) => {
-    const key = e.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
 }
 
 /**
@@ -127,35 +107,25 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
     const today = todayInTimeZone(settings.region.timezone);
     const filename = localizedPdfFilename(quote.quotationNumber, lang);
     const pdf = await renderQuotePdf(quote, branding, { lang, today });
-    const html = await render(
-      <QuoteEmail
-        {...quoteEmailProps({
-          view: quoteViewFromRecord(quote, { today, minorUnitStep: minorUnitStep(branding.fractionDigits) }),
-          branding,
-          lang,
-          message,
-          attachmentName: filename,
-        })}
-      />
-    );
-
-    const companyName = pickCompanyName(settings.company.name, settings.company.nameLocal, lang);
-    const replyTo = settings.mail.replyTo || settings.company.email;
-
-    const resend = new Resend(settings.mail.apiKey);
-    const { error } = await resend.emails.send({
-      from: fromHeader(settings.mail.senderName, settings.mail.senderEmail),
-      to: [recipient],
-      cc: ccList.length ? ccList : undefined,
-      replyTo: replyTo || undefined,
-      subject: quoteEmailSubject(lang, quote.quotationNumber, companyName),
-      html,
-      text: toPlainText(html),
-      attachments: [{ filename, content: Buffer.from(pdf.buffer, pdf.byteOffset, pdf.byteLength) }],
+    const props = quoteEmailProps({
+      view: quoteViewFromRecord(quote, { today, minorUnitStep: minorUnitStep(branding.fractionDigits) }),
+      branding,
+      lang,
+      message,
+      attachmentName: filename,
     });
-    if (error) {
-      console.error("sendQuoteEmail: Resend rejected the message:", error);
-      return { success: false, code: "SEND_FAILED", message: "The email could not be sent" };
+    const sent = await sendMail(settings.mail, {
+      to: [recipient],
+      cc: ccList,
+      replyTo: settings.mail.replyTo || settings.company.email,
+      subject: props.subject,
+      html: quoteEmailHtml(props),
+      text: quoteEmailText(props),
+      attachments: [{ filename, content: pdf, contentType: "application/pdf" }],
+    });
+    if (!sent.ok) {
+      console.error(`sendQuoteEmail: not sent (${sent.reason}): ${sent.detail}`);
+      return { success: false, code: "SEND_FAILED", reason: sent.reason, message: "The email could not be sent" };
     }
 
     try {
@@ -185,6 +155,6 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
     return { success: true };
   } catch (error) {
     console.error("sendQuoteEmail failed:", error);
-    return { success: false, code: "SEND_FAILED", message: "The email could not be sent" };
+    return { success: false, code: "SEND_FAILED", reason: null, message: "The email could not be sent" };
   }
 }

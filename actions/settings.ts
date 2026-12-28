@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { appSettings, brandingAssets } from "@/db/schema";
+import { appSecrets, appSettings, brandingAssets } from "@/db/schema";
+import { canStoreSecrets, sealSecret } from "@/lib/server/secret-box";
 import { MAX_BRANDING_BYTES, validateBrandingImage } from "@/lib/settings/branding";
 import {
   isBrandingKind,
@@ -11,6 +12,7 @@ import {
   parseSettingsPatch,
   type SettingsSection,
 } from "@/lib/settings/schema";
+import { MAX_SECRET_LENGTH, isSecretName, type SecretName } from "@/lib/settings/secrets";
 import type { BrandingKind } from "@/lib/settings/types";
 import { invalidateSettingsCache } from "@/services/settings";
 import {
@@ -69,6 +71,58 @@ export async function saveSettings(
   } catch (error) {
     console.error("saveSettings failed:", error);
     return internalError("Failed to save settings");
+  }
+
+  afterWrite();
+  return { success: true };
+}
+
+/**
+ * Saves credentials (SMTP password, Resend key), encrypted. They only ever
+ * travel this way: no action or page sends one back. null forgets a saved
+ * one, so the env var applies again.
+ */
+export async function saveSecrets(
+  data: Partial<Record<SecretName, string | null>>
+): Promise<ActionResult> {
+  const denied = await requireAuth();
+  if (denied) return denied;
+
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
+    return validationError({ _form: ["invalidValue"] });
+  }
+  const changes: [SecretName, string | null][] = [];
+  const fieldErrors: Record<string, string[]> = {};
+  for (const [name, raw] of Object.entries(data as Record<string, unknown>)) {
+    if (!isSecretName(name) || raw === undefined) continue;
+    // A pasted password often brings a trailing line break along.
+    const value = typeof raw === "string" ? raw.trim() : raw;
+    if (value === null || value === "") changes.push([name, null]);
+    else if (typeof value !== "string" || /[\u0000-\u001f\u007f]/.test(value)) fieldErrors[name] = ["invalidText"];
+    else if (value.length > MAX_SECRET_LENGTH) fieldErrors[name] = ["tooLong"];
+    else if (!canStoreSecrets()) fieldErrors[name] = ["needsAuthSecret"];
+    else changes.push([name, value]);
+  }
+  if (Object.keys(fieldErrors).length > 0) return validationError(fieldErrors);
+  if (changes.length === 0) return { success: true };
+
+  try {
+    await db.transaction(async (tx) => {
+      for (const [name, value] of changes) {
+        if (value === null) {
+          await tx.delete(appSecrets).where(eq(appSecrets.name, name));
+          continue;
+        }
+        const sealed = sealSecret(name, value);
+        await tx
+          .insert(appSecrets)
+          .values({ name, value: sealed, updatedAt: sql`now()` })
+          .onConflictDoUpdate({ target: appSecrets.name, set: { value: sealed, updatedAt: sql`now()` } });
+      }
+    });
+  } catch (error) {
+    console.error("saveSecrets failed:", error);
+    return internalError("Failed to save the credentials");
   }
 
   afterWrite();

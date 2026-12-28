@@ -9,7 +9,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { db } from "@/db";
-import { appSettings, brandingAssets } from "@/db/schema";
+import { appSecrets, appSettings, brandingAssets } from "@/db/schema";
+import { sealSecret } from "@/lib/server/secret-box";
 import {
   SETTINGS_TTL_MS,
   getBrandingAsset,
@@ -32,6 +33,7 @@ type AssetRow = { mime: string; dataBase64: string; updatedAt: Date };
 const fake = {
   settingsRow: null as null | { data: unknown; updatedAt: Date },
   assets: {} as Record<string, AssetRow>,
+  secrets: [] as { name: string; value: string }[],
   error: null as Error | null,
   queries: 0,
 };
@@ -47,6 +49,7 @@ function rowsFor(table: unknown, cond: { value: unknown } | undefined) {
     }
     return Object.entries(fake.assets).map(([kind, row]) => ({ kind, updatedAt: row.updatedAt }));
   }
+  if (table === appSecrets) return fake.secrets;
   throw new Error("unexpected table");
 }
 
@@ -91,11 +94,12 @@ beforeEach(() => {
   jest.spyOn(Date, "now").mockImplementation(() => now);
   jest.spyOn(console, "warn").mockImplementation(() => {});
   process.env = { ...ORIGINAL_ENV };
-  for (const key of ["COMPANY_NAME", "COMPANY_NAME_LOCAL", "APP_NAME", "RESEND_API_KEY", "NEXT_PHASE", "APP_PASSWORD"]) {
+  for (const key of ["COMPANY_NAME", "COMPANY_NAME_LOCAL", "APP_NAME", "RESEND_API_KEY", "SMTP_HOST", "SMTP_PASSWORD", "AUTH_SECRET", "NEXT_PHASE", "APP_PASSWORD"]) {
     delete process.env[key];
   }
   fake.settingsRow = null;
   fake.assets = {};
+  fake.secrets = [];
   fake.error = null;
   fake.queries = 0;
   invalidateSettingsCache();
@@ -150,7 +154,7 @@ describe("getSettings", () => {
 
   it("shares one load between concurrent callers", async () => {
     await Promise.all([getSettings(), getSettings(), getSettings()]);
-    expect(fake.queries).toBe(2); // app_settings + branding stamps
+    expect(fake.queries).toBe(3); // app_settings + branding stamps + credentials
   });
 
   it("uses env/defaults when the database is down, and warns", async () => {
@@ -194,6 +198,41 @@ describe("getSettings", () => {
 
     fake.settingsRow = { data: {}, updatedAt: new Date("2026-10-09T02:00:00Z") };
     expect(await reload()).not.toBe(v2);
+  });
+});
+
+describe("saved credentials", () => {
+  const smtp = { mail: { transport: "smtp", smtpHost: "smtp.acme.test", smtpUser: "sales@acme.test" } };
+
+  it("decrypts a saved password into the mail settings", async () => {
+    process.env.AUTH_SECRET = "secret";
+    fake.settingsRow = { data: smtp, updatedAt: new Date() };
+    fake.secrets = [{ name: "smtpPassword", value: sealSecret("smtpPassword", "p@ss") }];
+    const { mail } = await getSettings();
+    expect(mail).toMatchObject({ enabled: true, transport: "smtp", senderEmail: "sales@acme.test" });
+    expect(mail.smtp.password).toBe("p@ss");
+  });
+
+  it("ignores one it can no longer read, and says so", async () => {
+    process.env.AUTH_SECRET = "old";
+    fake.settingsRow = { data: smtp, updatedAt: new Date() };
+    fake.secrets = [{ name: "smtpPassword", value: sealSecret("smtpPassword", "p@ss") }];
+    process.env.AUTH_SECRET = "new";
+    expect((await getSettings()).mail).toMatchObject({ enabled: false, smtp: { password: "" } });
+    expect((await getSettingsProvenance()).secrets.smtpPassword).toBe("unreadable");
+  });
+
+  it("reports where each credential comes from, never the credential", async () => {
+    process.env.AUTH_SECRET = "secret";
+    expect((await getSettingsProvenance()).secrets).toEqual({ smtpPassword: "none", resendApiKey: "none" });
+    process.env.RESEND_API_KEY = "re_env_key";
+    fake.secrets = [
+      { name: "smtpPassword", value: sealSecret("smtpPassword", "p@ss word") },
+      { name: "unknownSecret", value: "v1.x.y" },
+    ];
+    const provenance = await getSettingsProvenance();
+    expect(provenance.secrets).toEqual({ smtpPassword: "db", resendApiKey: "env" });
+    expect(JSON.stringify(provenance)).not.toMatch(/re_env_key|p@ss word/);
   });
 });
 

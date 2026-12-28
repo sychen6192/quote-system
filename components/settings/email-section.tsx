@@ -2,13 +2,18 @@
 
 import { useCallback, useId, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { MAX_CC_EMAILS, settingsSectionSchemas } from "@/lib/settings/schema";
+import { useWatch } from "react-hook-form";
+import { saveSecrets } from "@/actions/settings";
+import { MAX_CC_EMAILS, type MailTransport, type SmtpSecurity } from "@/lib/settings/schema";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { emailFormSchema, emailFormValues, splitSecrets, type EmailForm, type EmailOutput } from "./email-form";
+import { EmailChipsInput } from "./email-chips-input";
+import { MailTransportCard } from "./mail-transport-fields";
 import { buildSectionPatch } from "./model";
 import { useSettingsPage } from "./settings-context";
-import { EmailChipsInput } from "./email-chips-input";
+import { TestEmailCard } from "./test-email-card";
 import {
   fieldClass,
   SaveBar,
@@ -20,16 +25,7 @@ import {
   useSettingsForm,
 } from "./settings-form";
 
-type EmailForm = {
-  senderName: string;
-  senderEmail: string;
-  ccEmails: string[];
-  replyTo: string;
-};
-
 const Field = settingsFieldFor<EmailForm>();
-
-const schema = settingsSectionSchemas.mail;
 
 export function EmailSection() {
   const t = useTranslations("Settings.email");
@@ -41,6 +37,14 @@ export function EmailSection() {
 
   const initial = useMemo<EmailForm>(
     () => ({
+      transport: m.transport as MailTransport,
+      smtpHost: String(m.smtpHost),
+      smtpPort: String(m.smtpPort),
+      smtpSecurity: m.smtpSecurity as SmtpSecurity,
+      smtpUser: String(m.smtpUser),
+      // Never sent by the server: blank means "leave the stored one".
+      smtpPassword: "",
+      resendApiKey: "",
       senderName: String(m.senderName),
       // Resend's shared test sender is the fallback, not a value to edit.
       senderEmail: senderIsDefault ? "" : String(m.senderEmail),
@@ -59,15 +63,25 @@ export function EmailSection() {
     setCcKey((key) => key + 1);
   }, []);
 
-  const { form, formRef, submit, saving, isDirty, discard, api } = useSettingsForm<EmailForm, EmailForm>({
+  const schema = useMemo(() => emailFormSchema(data.secrets), [data.secrets]);
+  const { form, formRef, submit, saving, isDirty, discard, api } = useSettingsForm<EmailForm, EmailOutput>({
     tab: "email",
     schema,
     initial,
-    toForm: (output) => ({ ...output, ccEmails: [...output.ccEmails] }),
-    save: (output, changed) => saveSections([["mail", buildSectionPatch("mail", changed, output)]]),
+    toForm: emailFormValues,
+    save: async (output, changed) => {
+      const { secrets, fields } = splitSecrets(changed, output);
+      if (Object.keys(secrets).length > 0) {
+        const result = await saveSecrets(secrets);
+        if (!result.success) return result;
+      }
+      return saveSections([["mail", buildSectionPatch("mail", fields, output)]]);
+    },
     pendingInput: ccPending,
     onDiscard: clearCcDraft,
   });
+  const transport = useWatch({ control: form.control, name: "transport" });
+  const smtpUser = useWatch({ control: form.control, name: "smtpUser" });
 
   return (
     <section aria-labelledby={headingId} className="space-y-5">
@@ -81,12 +95,13 @@ export function EmailSection() {
             : "border-warning/50 bg-warning/10 text-warning"
         )}
       >
-        {data.mailEnabled ? t("statusOn") : t("statusOff")}
+        {data.mailEnabled ? t("statusOn") : m.transport === "none" ? t("statusOff") : t("statusIncomplete")}
       </p>
 
       <SectionFormProvider api={api}>
         <Form {...form}>
           <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">
+            <MailTransportCard />
             <SettingsCard title={t("senderTitle")}>
               <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
                 <Field
@@ -107,7 +122,7 @@ export function EmailSection() {
                   section="mail"
                   name="senderEmail"
                   label={t("senderEmail")}
-                  description={t("senderEmailHint")}
+                  description={transport === "none" ? undefined : t(`senderHint.${transport}`)}
                 >
                   {(field) => (
                     <Input
@@ -115,7 +130,7 @@ export function EmailSection() {
                       type="email"
                       inputMode="email"
                       autoComplete="email"
-                      placeholder={senderFallback}
+                      placeholder={transport === "smtp" ? smtpUser : senderFallback}
                       className={fieldClass}
                     />
                   )}
@@ -162,6 +177,8 @@ export function EmailSection() {
           </form>
         </Form>
       </SectionFormProvider>
+
+      {data.mailEnabled ? <TestEmailCard unsaved={isDirty} /> : null}
     </section>
   );
 }

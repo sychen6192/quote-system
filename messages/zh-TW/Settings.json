@@ -205,7 +205,6 @@
     "senderTitle": "寄件者",
     "senderName": "寄件者名稱",
     "senderEmail": "寄件者信箱",
-    "senderEmailHint": "須為已驗證網域的信箱。",
     "replyTo": "回覆信箱",
     "ccEmails": "固定副本",
     "ccEmailsHint": "最多 {max} 個",
@@ -214,7 +213,50 @@
     "ccFullPlaceholder": "已達上限",
     "ccInvalid": "信箱格式不正確：{value}",
     "ccFull": "最多只能新增 {max} 個信箱。",
-    "ccRemove": "移除 {email}"
+    "ccRemove": "移除 {email}",
+    "transportTitle": "寄信方式",
+    "transport": {
+      "none": "不寄信",
+      "smtp": "信箱（SMTP）",
+      "resend": "Resend"
+    },
+    "gmailPreset": "使用 Gmail 設定",
+    "smtpHost": "寄件伺服器",
+    "smtpPort": "連接埠",
+    "smtpSecurity": "加密方式",
+    "security": {
+      "starttls": "STARTTLS（587）",
+      "tls": "SSL／TLS（465）",
+      "none": "不加密（僅限區域網路）"
+    },
+    "smtpUser": "帳號",
+    "smtpPassword": "密碼",
+    "gmailHint": "Gmail 要用 16 碼的「應用程式密碼」，不是登入密碼。",
+    "gmailLink": "建立應用程式密碼",
+    "resendApiKey": "API 金鑰",
+    "secret": {
+      "saved": "已儲存，留空則不變更",
+      "env": "使用 .env 的設定",
+      "unreadable": "AUTH_SECRET 已變更，請重新輸入。",
+      "unavailable": "請先在 .env 設定 AUTH_SECRET，才能在這裡儲存。",
+      "forget": "移除",
+      "forgotten": "已移除"
+    },
+    "statusIncomplete": "寄信設定尚未完成",
+    "senderHint": {
+      "smtp": "留空則使用上方的帳號。",
+      "resend": "須為 Resend 上已驗證網域的信箱。"
+    },
+    "test": {
+      "title": "寄送測試信",
+      "to": "收件信箱",
+      "submit": "寄出測試信",
+      "sending": "寄送中…",
+      "saveFirst": "請先儲存變更。",
+      "sent": "測試信已寄出，請到 {email} 收信確認。",
+      "serverSaid": "伺服器回應：{detail}",
+      "rateLimited": "測試太多次了，請於 {minutes} 分鐘後再試。"
+    }
   },
   "regional": {
     "title": "地區與幣別",

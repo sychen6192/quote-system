@@ -12,7 +12,7 @@
 
 - **Quotes that look professional.** Live A4 preview while you type (click any part to edit it), line items with descriptions, units and decimal quantities, taxable and tax-exempt lines, discount as amount or percentage, other fees, amount in words (新台幣壹萬貳仟元整).
 - **PDF in two languages.** Server-rendered A4 PDF with embedded Noto Sans TC, so Chinese prints correctly everywhere. Download, print, or share it from your phone.
-- **Email it.** Send the quote with its PDF attached through [Resend](https://resend.com), with editable recipient, CC and message.
+- **Email it.** Send the quote with its PDF attached from your own mailbox (any SMTP server, Gmail included) or through [Resend](https://resend.com), with editable recipient, CC and message. Set it up and send a test from the Settings page.
 - **Know where you stand.** The dashboard leads with what was accepted this month over a 12-month trend, with open pipeline, acceptance rate, drafts and expired quotes beside it and the quotes expiring in the next 7 days; status lifecycle (draft, sent, accepted, rejected, expired) with an activity log. A sent quote's main button marks it accepted, the quote list changes any status, and a quote is marked sent in one tap after downloading or sharing its PDF.
 - **Fast entry.** Pick a recent customer or item from a list (or search all of them) to fill in their details, last payment terms and prices; the salesperson is remembered per device; duplicate a quote, payment-term and validity presets (valid-until follows when the quote date moves), draft autosave with restore, Ctrl/⌘+S to save. Optional Taiwan 統一編號 lookup.
 - **Customer directory** with quote counts, accepted totals and one-tap "new quote for this customer"; a customer opens their quotes, with what they add up to.
@@ -88,7 +88,7 @@ Open **Settings** (the dashboard shows a checklist until this is done):
 | Branding | Logo and company stamp (PNG or JPEG, up to 1 MB), app icon, brand colour |
 | Quotes | Number pattern, validity days, default tax rate, default notes and terms, salesperson, amount in words, PDF footer |
 | Payment | Bank name, bank code, account name and number (printed on quotes) |
-| Email | Sender name and address, CC, reply-to (the Resend API key itself stays in `.env`) |
+| Email | How mail is sent (your mailbox over SMTP, or Resend), sender name and address, CC, reply-to, and a test email ([guide](docs/deploy/email.md)) |
 | Regional | Currency, money format, time zone, Taiwan 統編 lookup |
 | About | Version, email and sign-in status, install the app, CSV export |
 
@@ -126,7 +126,8 @@ Set values on the Settings page where you can; environment variables in `.env` p
 | `TRUST_PROXY_HOPS` | `1` | Reverse proxies in front of the app that each append to `X-Forwarded-For`. Only tells clients apart for the sign-in, email and VAT-number lookup rate limits; set `2` for e.g. Cloudflare in front of a NAS reverse proxy |
 | `APP_NAME` | company name, then "Quote System" | Name of the installed app |
 | `APP_TIMEZONE` | `TZ`, then `Asia/Taipei` | IANA time zone that decides "today" for dates, numbering and expiry |
-| `RESEND_API_KEY` | empty (email off) | [Resend](https://resend.com) API key. Only read from the environment |
+| `SMTP_PASSWORD` | empty | Password for `SMTP_USER`. Never sent to a browser. A password saved on the Settings page wins; that one is stored encrypted with `AUTH_SECRET` |
+| `RESEND_API_KEY` | empty | [Resend](https://resend.com) API key, handled the same way |
 | `DB_POOL_MAX` | `10` | Database connections per app instance (1-100) |
 | `SKIP_DB_MIGRATIONS` | `false` | `true` skips the automatic migrations on start (run `npm run db:migrate` yourself) |
 | `PWA_DISABLE_SW` | `false` | Emergency switch: `true` makes the service worker clear its caches and uninstall itself on every device |
@@ -149,7 +150,11 @@ Set values on the Settings page where you can; environment variables in `.env` p
 | `CURRENCY_LOCALE` | `zh-TW` | Locale for formatting money, independent of the UI language |
 | `BRAND_COLOR` | `#1D4ED8` | Brand colour (`#RRGGBB`) for buttons, PDF accent and the installed app |
 | `MAIL_SENDER_NAME` | company name | Email sender name |
-| `MAIL_SENDER_EMAIL` | `onboarding@resend.dev` (testing only) | Sender address on a domain verified in Resend |
+| `SMTP_HOST` | empty | Mail server, e.g. `smtp.gmail.com`. Setting it turns on sending through SMTP |
+| `SMTP_PORT` | `587` | Its port. `465` implies `tls`, `25` implies `none` |
+| `SMTP_SECURITY` | `starttls` | `starttls`, `tls` or `none` (local network only) |
+| `SMTP_USER` | empty (no sign-in) | User name for the mail server |
+| `MAIL_SENDER_EMAIL` | SMTP: `SMTP_USER`, then the company email. Resend: `onboarding@resend.dev` (testing only) | Sender address. With Resend it must be on a verified domain |
 | `MAIL_CC_EMAILS` | none | Comma-separated CC addresses |
 | `MAIL_REPLY_TO` | sender | Reply-to address |
 | `TW_VAT_LOOKUP` | `false` | `true` shows the 統編 lookup button (public GCIS open data) |
@@ -299,10 +304,10 @@ flowchart TB
   end
   Caddy --> Proxy
   Browser -->|"HTTP (LAN)"| Proxy
-  Resend["Resend API<br/>(email)"]
+  Mail["Your mail server (SMTP)<br/>or Resend"]
   DB[("PostgreSQL 16<br/>quotes, settings, images")]
   PDF["A4 PDF<br/>(react-pdf, Noto Sans TC)"]
-  Pages -.-> Resend
+  Pages -.-> Mail
   Services -->|Drizzle ORM| DB
   Routes -.-> PDF
 ```
@@ -334,7 +339,6 @@ tests/         Jest unit tests (tests/unit) and Playwright smoke tests (tests/e2
 - Convert an accepted quote into an invoice
 - A different currency per quote
 - Multiple users with roles
-- SMTP as an alternative to Resend
 - Creating and editing quotes while offline
 - More languages
 

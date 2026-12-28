@@ -40,8 +40,11 @@ function effectiveField(s: EffectiveSettings, section: SettingsSection, key: str
       return s.appearance.brandColor;
     case "region":
       return s.region.timezone;
-    case "mail":
-      return (s.mail as Record<string, unknown>)[key];
+    case "mail": {
+      const { host, port, security, user } = s.mail.smtp;
+      const smtp: Record<string, unknown> = { smtpHost: host, smtpPort: port, smtpSecurity: security, smtpUser: user };
+      return key in smtp ? smtp[key] : (s.mail as Record<string, unknown>)[key];
+    }
     case "features":
       return s.features.twVatLookup;
   }
@@ -68,6 +71,10 @@ const FULL_ENV = {
   CURRENCY_LOCALE: "en-US",
   BRAND_COLOR: "#0F766E",
   APP_TIMEZONE: "Asia/Tokyo",
+  SMTP_HOST: "smtp.env.example.com",
+  SMTP_PORT: "465",
+  SMTP_USER: "mailer@env.example.com",
+  SMTP_PASSWORD: "env password",
   MAIL_SENDER_NAME: "Env Sender",
   MAIL_SENDER_EMAIL: "sender@env.example.com",
   MAIL_CC_EMAILS: "a@env.example.com,b@env.example.com",

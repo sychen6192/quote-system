@@ -1,6 +1,8 @@
 // Contract for runtime settings (spec §6). Implemented by services/settings.ts.
 // Client components must only ever see PublicAppConfig.
 
+import type { MailTransport, SmtpSecurity } from "./schema";
+
 export type BrandingKind = "logo" | "stamp" | "icon";
 
 export type EffectiveSettings = {
@@ -40,9 +42,13 @@ export type EffectiveSettings = {
   appearance: { brandColor: string };
   region: { timezone: string };
   mail: {
+    /** a way to send is chosen and everything it needs is there */
     enabled: boolean;
-    /** Resend API key from env only. NEVER send to the client. */
+    transport: MailTransport;
+    /** Resend API key. NEVER send to the client. */
     apiKey: string;
+    /** The password: NEVER send to the client. */
+    smtp: { host: string; port: number; security: SmtpSecurity; user: string; password: string };
     senderName: string;
     senderEmail: string;
     ccEmails: string[];

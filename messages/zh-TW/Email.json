@@ -17,5 +17,9 @@
   "accountNumber": "帳號",
   "closing": "如有任何問題或需要調整的地方，歡迎直接回覆此信，我們將盡快與您聯繫。",
   "signOff": "敬祝 商祺",
-  "attachment": "附件：{filename}"
+  "attachment": "附件：{filename}",
+  "textRow": "{label}：{value}",
+  "openOnline": "線上檢視報價單",
+  "testSubject": "寄信測試：{company}",
+  "testBody": "收到這封信，表示報價系統的寄信設定已經可以使用。"
 }

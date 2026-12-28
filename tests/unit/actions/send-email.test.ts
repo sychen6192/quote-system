@@ -12,28 +12,22 @@ jest.mock("@/services/settings", () => ({
 jest.mock("@/services/quotes", () => ({ getQuoteById: jest.fn() }));
 jest.mock("@/lib/pdf/fonts", () => ({ registerPdfFonts: jest.fn() }));
 jest.mock("@react-pdf/renderer", () => ({ renderToBuffer: jest.fn() }));
-jest.mock("@react-email/render", () => ({ render: jest.fn(), toPlainText: jest.fn() }));
 jest.mock("@/components/pdf/QuotePDFDocument", () => ({ QuotePDFDocument: () => null }));
-jest.mock("@/components/emails/quote-template", () => ({ QuoteEmail: () => null }));
-jest.mock("resend", () => {
-  const send = jest.fn();
-  return { Resend: jest.fn(() => ({ emails: { send } })), __send: send };
-});
+jest.mock("@/lib/email/send", () => ({ sendMail: jest.fn() }));
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { render, toPlainText } from "@react-email/render";
 import { sendQuoteEmail } from "@/actions/send-email";
 import { db } from "@/db";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { sendMail } from "@/lib/email/send";
 import { registerPdfFonts } from "@/lib/pdf/fonts";
 import { getQuoteById } from "@/services/quotes";
 import { getDocumentBranding, getSettings } from "@/services/settings";
 import { createTxMock, testSettings } from "./helpers";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const mockSend: jest.Mock = require("resend").__send;
+const mockSend = sendMail as jest.Mock;
 const mockTransaction = db.transaction as jest.Mock;
 const mockAuth = assertAuthenticated as jest.Mock;
 const mockHeaders = headers as jest.Mock;
@@ -48,6 +42,10 @@ function quoteRow(overrides: Record<string, unknown> = {}) {
     id: 5,
     quotationNumber: "QT-20261009-001",
     status: "draft",
+    issuedDate: "2026-10-09",
+    validUntil: "2026-11-08",
+    subtotal: 100_000,
+    taxRate: 500,
     totalAmount: 105_000,
     customer: { companyName: "Buyer Co", email: "buyer@example.test" },
     items: [],
@@ -81,16 +79,15 @@ beforeEach(() => {
   });
   mockQuote.mockResolvedValue(quoteRow());
   (renderToBuffer as jest.Mock).mockResolvedValue(Buffer.from("%PDF-1.7"));
-  (render as jest.Mock).mockResolvedValue('<html><body style="margin:0"><p>Quote</p></body></html>');
-  (toPlainText as jest.Mock).mockReturnValue("Quote");
-  mockSend.mockResolvedValue({ data: { id: "email_1" }, error: null });
+  mockSend.mockResolvedValue({ ok: true });
   useTx("draft");
   jest.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => jest.restoreAllMocks());
 
-const sent = () => mockSend.mock.calls[0][0];
+/** The message handed to the mail transport. */
+const sent = () => mockSend.mock.calls[0][1];
 
 describe("sendQuoteEmail", () => {
   it("returns UNAUTHORIZED first", async () => {
@@ -115,9 +112,9 @@ describe("sendQuoteEmail", () => {
     expect(mockSend).not.toHaveBeenCalled();
   });
 
-  it("returns MAIL_DISABLED when no API key is configured", async () => {
+  it("returns MAIL_DISABLED when mail is not set up", async () => {
     mockSettings.mockResolvedValue(
-      testSettings({ mail: { ...testSettings().mail, enabled: false, apiKey: "" } })
+      testSettings({ mail: { ...testSettings().mail, enabled: false, transport: "none", apiKey: "" } })
     );
     await expect(sendQuoteEmail({ id: 5 })).resolves.toMatchObject({ code: "MAIL_DISABLED" });
     expect(mockQuote).not.toHaveBeenCalled();
@@ -158,21 +155,22 @@ describe("sendQuoteEmail", () => {
     });
 
     const message = sent();
-    expect(message.from).toBe('"Acme, Inc." <quotes@acme.test>');
     expect(message.to).toEqual(["buyer@example.test"]);
     expect(message.cc).toEqual(["boss@acme.test", "pm@acme.test"]);
     expect(message.replyTo).toBe("office@acme.test");
     // default language follows the money locale (zh-TW) and uses the local name
     expect(message.subject).toBe("報價單 QT-20261009-001 — 艾克米有限公司");
     expect(message.attachments).toEqual([
-      { filename: "報價單-QT-20261009-001.pdf", content: Buffer.from("%PDF-1.7") },
+      {
+        filename: "報價單-QT-20261009-001.pdf",
+        content: expect.any(Uint8Array),
+        contentType: "application/pdf",
+      },
     ]);
-    // The personal note goes to the template as a prop (React escapes it);
-    // it is never spliced into the rendered HTML.
-    const element = (render as jest.Mock).mock.calls[0][0];
-    expect(element.props.message).toBe("Hi <b>there</b>\nSee attached & thanks");
+    expect(Buffer.from(message.attachments[0].content).toString()).toBe("%PDF-1.7");
+    expect(message.html).toContain("Hi &lt;b&gt;there&lt;/b&gt;<br>See attached &amp; thanks");
     expect(message.html).not.toContain("<b>there</b>");
-    expect(message.text).toBe("Quote");
+    expect(message.text).toContain("Hi <b>there</b>\nSee attached & thanks");
     expect(registerPdfFonts).toHaveBeenCalled();
   });
 
@@ -186,14 +184,6 @@ describe("sendQuoteEmail", () => {
       replyTo: "sales@acme.test",
       subject: "Quotation QT-20261009-001 from Acme Ltd",
     });
-  });
-
-  it("quotes and escapes the From display name", async () => {
-    mockSettings.mockResolvedValue(
-      testSettings({ mail: { ...testSettings().mail, senderName: 'Say "hi" \\ Co\r\nBcc: x@y' } })
-    );
-    await sendQuoteEmail({ id: 5 });
-    expect(sent().from).toBe('"Say \\"hi\\" \\\\ Co Bcc: x@y" <quotes@acme.test>');
   });
 
   it("marks a draft as sent and records emailed + status_changed events", async () => {
@@ -217,17 +207,17 @@ describe("sendQuoteEmail", () => {
     expect(txMock.argsOf("insert", "values")).toHaveLength(1);
   });
 
-  it("maps a Resend error to SEND_FAILED without leaking it", async () => {
-    mockSend.mockResolvedValue({ data: null, error: { message: "API key is invalid", name: "validation_error" } });
+  it("says why the mail server refused the message, without its raw reply", async () => {
+    mockSend.mockResolvedValue({ ok: false, reason: "auth", detail: "535 API key is invalid" });
     const res = await sendQuoteEmail({ id: 5 });
-    expect(res).toMatchObject({ success: false, code: "SEND_FAILED" });
+    expect(res).toMatchObject({ success: false, code: "SEND_FAILED", reason: "auth" });
     expect(JSON.stringify(res)).not.toContain("API key");
     expect(mockTransaction).not.toHaveBeenCalled();
   });
 
   it("maps a thrown error (e.g. PDF rendering) to SEND_FAILED", async () => {
     (renderToBuffer as jest.Mock).mockRejectedValue(new Error("font missing"));
-    await expect(sendQuoteEmail({ id: 5 })).resolves.toMatchObject({ code: "SEND_FAILED" });
+    await expect(sendQuoteEmail({ id: 5 })).resolves.toMatchObject({ code: "SEND_FAILED", reason: null });
   });
 
   it("still reports success when recording the send fails", async () => {

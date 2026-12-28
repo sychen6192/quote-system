@@ -12,7 +12,7 @@
 
 - **專業的報價單**：邊輸入邊看 A4 即時預覽（點預覽中任何位置就能直接修改）；品項可加說明、單位與小數數量，可區分應稅與免稅品項；折扣可用金額或百分比，另有其他費用欄位；自動產生中文大寫金額（新台幣壹萬貳仟元整）。
 - **中英文 PDF**：由伺服器產生 A4 PDF 並內嵌思源黑體（Noto Sans TC），中文在任何裝置都能正確顯示與列印。可下載、列印，也能直接從手機分享。
-- **Email 寄送**：透過 [Resend](https://resend.com) 寄出報價單並附上 PDF，收件人、副本與內文都能修改。
+- **Email 寄送**：用自己的信箱（任何 SMTP 伺服器，Gmail 也可以）或 [Resend](https://resend.com) 寄出報價單並附上 PDF，收件人、副本與內文都能修改。在「設定」頁就能設定好並寄測試信。
 - **案件狀態一目了然**：儀表板以本月成交金額與近 12 個月趨勢開頭，旁邊是洽談中金額、成交率、草稿與已過期數量，以及 7 天內到期的報價單；報價單有完整狀態流程（草稿、已發送、已成交、已拒絕、已過期）與異動紀錄。已發送的報價單，主要按鈕就是「標記為已成交」；列表可直接改任何狀態，下載或分享 PDF 後一鍵標記為已發送。
 - **快速輸入**：點公司名稱或品名，就能從清單選最近用過的客戶或品項，自動帶入聯絡資料、上次的付款條件與單價（也可搜尋全部），業務人員也會記住；一鍵複製報價單、常用付款條件與有效期限一鍵套用（改報價日期時有效期限會跟著順延）、草稿自動儲存與還原，按 Ctrl/⌘+S 即可儲存。可選用統一編號查詢公司資料。
 - **客戶名錄**：列出每位客戶的報價次數、成交金額，一鍵為該客戶新增報價單；點客戶就能看他所有的報價單與合計金額。
@@ -88,7 +88,7 @@ App 預設使用 3000 埠（`APP_PORT`），資料庫不會對外開放任何連
 | 品牌形象 | Logo 與公司大小章（PNG 或 JPEG，1 MB 以內）、App 圖示、品牌色 |
 | 報價單 | 編號規則、有效天數、預設稅率、預設備註與條款、業務人員、中文大寫金額、PDF 頁尾 |
 | 付款資訊 | 銀行名稱、銀行代碼、戶名與帳號（會印在報價單上） |
-| 電子郵件 | 寄件者名稱與地址、副本、回覆地址（Resend API 金鑰本身仍設定在 `.env`） |
+| 電子郵件 | 寄信方式（用自己的信箱，或 Resend）、寄件者名稱與地址、副本、回覆地址，並可寄測試信（[設定說明](docs/deploy/email.zh-TW.md)） |
 | 地區與幣別 | 幣別、金額格式、時區、統一編號查詢 |
 | 關於 | 版本、郵件寄送與登入保護狀態、安裝 App、CSV 匯出 |
 
@@ -126,7 +126,8 @@ App 預設使用 3000 埠（`APP_PORT`），資料庫不會對外開放任何連
 | `TRUST_PROXY_HOPS` | `1` | App 前方會在 `X-Forwarded-For` 附加位址的反向代理數量，只用來區分登入、寄信與統編查詢頻率限制的來源；例如 Cloudflare 後面再接 NAS 反向代理時請設為 `2` |
 | `APP_NAME` | 公司名稱，其次為「Quote System」 | 安裝後 App 顯示的名稱 |
 | `APP_TIMEZONE` | `TZ`，其次為 `Asia/Taipei` | IANA 時區，決定報價日期、編號與到期判斷所用的「今天」 |
-| `RESEND_API_KEY` | 空值（不寄信） | [Resend](https://resend.com) API 金鑰，只從環境變數讀取 |
+| `SMTP_PASSWORD` | 空值 | `SMTP_USER` 的密碼，不會傳到瀏覽器。若在設定頁存了密碼則以設定頁為準；存在設定頁的密碼會用 `AUTH_SECRET` 加密 |
+| `RESEND_API_KEY` | 空值 | [Resend](https://resend.com) API 金鑰，處理方式同上 |
 | `DB_POOL_MAX` | `10` | 每個 App 實例的資料庫連線數（1–100） |
 | `SKIP_DB_MIGRATIONS` | `false` | 設為 `true` 則啟動時不自動升級資料庫（請自行執行 `npm run db:migrate`） |
 | `PWA_DISABLE_SW` | `false` | 緊急開關：設為 `true` 時，Service Worker 會在每台裝置上清除快取並自行移除 |
@@ -149,7 +150,11 @@ App 預設使用 3000 埠（`APP_PORT`），資料庫不會對外開放任何連
 | `CURRENCY_LOCALE` | `zh-TW` | 金額格式所用的語系，與介面語言無關 |
 | `BRAND_COLOR` | `#1D4ED8` | 品牌色（`#RRGGBB`），用於按鈕、PDF 強調色與安裝後的 App |
 | `MAIL_SENDER_NAME` | 公司名稱 | 寄件者名稱 |
-| `MAIL_SENDER_EMAIL` | `onboarding@resend.dev`（僅供測試） | 寄件地址，網域須先在 Resend 完成驗證 |
+| `SMTP_HOST` | 空值 | 寄件伺服器，例如 `smtp.gmail.com`。填了就改用 SMTP 寄信 |
+| `SMTP_PORT` | `587` | 連接埠。填 `465` 等同 `tls`，填 `25` 等同 `none` |
+| `SMTP_SECURITY` | `starttls` | `starttls`、`tls` 或 `none`（僅限區域網路） |
+| `SMTP_USER` | 空值（不登入） | 寄件伺服器的帳號 |
+| `MAIL_SENDER_EMAIL` | SMTP：`SMTP_USER`，其次為公司信箱；Resend：`onboarding@resend.dev`（僅供測試） | 寄件地址。用 Resend 時網域須先完成驗證 |
 | `MAIL_CC_EMAILS` | 無 | 副本收件人，以逗號分隔 |
 | `MAIL_REPLY_TO` | 寄件地址 | 回覆地址 |
 | `TW_VAT_LOOKUP` | `false` | 設為 `true` 顯示統一編號查詢按鈕（使用經濟部商工登記公示資料） |
@@ -299,10 +304,10 @@ flowchart TB
   end
   Caddy --> Proxy
   Browser -->|"HTTP（區網）"| Proxy
-  Resend["Resend API<br/>（寄信）"]
+  Mail["自己的寄件伺服器（SMTP）<br/>或 Resend"]
   DB[("PostgreSQL 16<br/>報價單、設定、圖片")]
   PDF["A4 PDF<br/>（react-pdf、思源黑體）"]
-  Pages -.-> Resend
+  Pages -.-> Mail
   Services -->|Drizzle ORM| DB
   Routes -.-> PDF
 ```
@@ -334,7 +339,6 @@ tests/         Jest 單元測試（tests/unit）與 Playwright 冒煙測試（te
 - 已成交的報價單一鍵轉成發票／請款單
 - 每張報價單可使用不同幣別
 - 多使用者與角色權限
-- 除了 Resend，也支援 SMTP 寄信
 - 離線時也能新增、編輯報價單
 - 更多語言
 

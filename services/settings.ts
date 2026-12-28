@@ -7,8 +7,9 @@ import * as path from "node:path";
 import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { appSettings, brandingAssets } from "@/db/schema";
+import { appSecrets, appSettings, brandingAssets } from "@/db/schema";
 import { brandingCandidates, getAppNameOverride, getEnvSettings } from "@/lib/config";
+import { openSecret } from "@/lib/server/secret-box";
 import { sniffImageMime } from "@/lib/settings/branding";
 import {
   SETTINGS_DEFAULTS,
@@ -23,6 +24,7 @@ import {
   type SettingsLayer,
   type SettingsSection,
 } from "@/lib/settings/schema";
+import { SECRET_NAMES, isSecretName, type SecretName, type SecretState } from "@/lib/settings/secrets";
 import type {
   BrandingAsset,
   BrandingKind,
@@ -99,13 +101,23 @@ type StoredSettings = {
   data: unknown;
   updatedAt: Date | null;
   stamps: Record<string, string>;
+  /** Saved credentials; null for one that can no longer be decrypted. */
+  secrets: Partial<Record<SecretName, string | null>>;
 };
+
+function openSecrets(rows: { name: string; value: string }[]): StoredSettings["secrets"] {
+  const secrets: StoredSettings["secrets"] = {};
+  for (const { name, value } of rows) {
+    if (isSecretName(name)) secrets[name] = openSecret(name, value);
+  }
+  return secrets;
+}
 
 /** null when the database could not be read. */
 async function readStoredSettings(): Promise<StoredSettings | null> {
-  if (isBuildPhase()) return { data: {}, updatedAt: null, stamps: {} };
+  if (isBuildPhase()) return { data: {}, updatedAt: null, stamps: {}, secrets: {} };
   try {
-    const [rows, assets] = await Promise.all([
+    const [rows, assets, secrets] = await Promise.all([
       db
         .select({ data: appSettings.data, updatedAt: appSettings.updatedAt })
         .from(appSettings)
@@ -114,10 +126,16 @@ async function readStoredSettings(): Promise<StoredSettings | null> {
       db
         .select({ kind: brandingAssets.kind, updatedAt: brandingAssets.updatedAt })
         .from(brandingAssets),
+      db.select({ name: appSecrets.name, value: appSecrets.value }).from(appSecrets),
     ]);
     const stamps: Record<string, string> = {};
     for (const asset of assets) stamps[`db:${asset.kind}`] = isoOf(asset.updatedAt);
-    return { data: rows[0]?.data ?? {}, updatedAt: rows[0]?.updatedAt ?? null, stamps };
+    return {
+      data: rows[0]?.data ?? {},
+      updatedAt: rows[0]?.updatedAt ?? null,
+      stamps,
+      secrets: openSecrets(secrets),
+    };
   } catch (error) {
     warnDbUnavailable("app_settings", error);
     return null;
@@ -153,9 +171,13 @@ async function loadSettings(previous: EffectiveSettings | null): Promise<Effecti
   // Keep serving the last good DB-backed settings through a DB blip rather
   // than flipping the branding back to env values.
   if (!stored && previous) return previous;
+  const secrets = Object.fromEntries(
+    Object.entries(stored?.secrets ?? {}).filter(([, value]) => value !== null)
+  ) as Partial<Record<SecretName, string>>;
   return mergeSettings(SETTINGS_DEFAULTS, getEnvSettings(), stored?.data ?? {}, {
     updatedAt: stored?.updatedAt ?? null,
     brandingStamps: { ...files, ...stored?.stamps },
+    secrets,
   });
 }
 
@@ -190,6 +212,8 @@ export type SettingsProvenance = {
   storeUnavailable: boolean;
   /** Where each field's effective value comes from, as getSettings() resolves it. */
   sources: { [S in SettingsSection]: Record<string, SettingSource> };
+  /** Where each credential comes from (never the credential itself). */
+  secrets: Record<SecretName, SecretState>;
 };
 
 /**
@@ -199,7 +223,8 @@ export type SettingsProvenance = {
  */
 export async function getSettingsProvenance(): Promise<SettingsProvenance> {
   const stored = await readStoredSettings();
-  const env = getEnvSettings().layer;
+  const envSettings = getEnvSettings();
+  const env = envSettings.layer;
   const db = parseSettingsLayer(stored?.data ?? {});
   const sources = {} as SettingsProvenance["sources"];
   for (const section of SETTINGS_SECTIONS) {
@@ -208,7 +233,15 @@ export async function getSettingsProvenance(): Promise<SettingsProvenance> {
     if (section === "quote") keys.push("showAmountInWords");
     sources[section] = Object.fromEntries(keys.map((key) => [key, settingSource(section, key, env, db)]));
   }
-  return { env, stored: db, storeUnavailable: stored === null, sources };
+  const secrets = Object.fromEntries(
+    SECRET_NAMES.map((name): [SecretName, SecretState] => {
+      const saved = stored?.secrets[name];
+      if (saved) return [name, "db"];
+      if (envSettings.secrets[name]) return [name, "env"];
+      return [name, saved === null ? "unreadable" : "none"];
+    })
+  ) as Record<SecretName, SecretState>;
+  return { env, stored: db, storeUnavailable: stored === null, sources, secrets };
 }
 
 export async function getPublicConfig(): Promise<PublicAppConfig> {

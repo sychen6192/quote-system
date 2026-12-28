@@ -176,8 +176,7 @@ These npm packages run in production. `THIRD_PARTY_LICENSES.txt` (see above) nam
 | drizzle-orm | Apache-2.0 |
 | postgres (postgres.js) | Unlicense |
 | @react-pdf/renderer (and fontkit) | MIT |
-| @react-email/components, @react-email/render | MIT |
-| resend | MIT |
+| nodemailer | MIT-0 |
 | zod | MIT |
 | react-hook-form, @hookform/resolvers | MIT |
 | @radix-ui/react-* | MIT |

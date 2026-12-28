@@ -59,7 +59,7 @@ docker compose start app
 ## 搬移到新伺服器
 
 1. 在舊伺服器手動備份（見上方），並停止 App：`docker compose stop app`。
-2. 在新伺服器照常安裝（`sh install.sh`）。使用新產生的 `.env` 即可，備份檔中不含任何密碼。若想沿用舊的 `APP_PASSWORD` 與 `RESEND_API_KEY`，請從舊的 `.env` 複製過來。
+2. 在新伺服器照常安裝（`sh install.sh`）。使用新產生的 `.env` 即可，但請從舊的 `.env` 把 `AUTH_SECRET` 複製過來：設定頁存的寄信密碼會以它加密後放在備份檔裡，少了它就得重新輸入。若想沿用舊的 `APP_PASSWORD`，以及 `SMTP_*`、`RESEND_API_KEY` 這幾行，也一併複製。
 3. 將備份檔複製到新伺服器，依照〈[還原](#還原)〉的指令還原。新伺服器的版本比舊伺服器新也沒關係。
 4. 若使用 Caddy 自有憑證，請一併複製 `caddy_data` volume，或在每台裝置上信任新伺服器的憑證。
 

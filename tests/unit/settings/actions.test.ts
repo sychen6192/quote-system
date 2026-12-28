@@ -1,4 +1,8 @@
-jest.mock("@/db", () => ({ db: { insert: jest.fn(), delete: jest.fn() } }));
+jest.mock("@/db", () => {
+  const db = { insert: jest.fn(), delete: jest.fn(), transaction: jest.fn() };
+  db.transaction.mockImplementation((run: (tx: typeof db) => unknown) => run(db));
+  return { db };
+});
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
 jest.mock("@/lib/auth/guard", () => ({
   assertAuthenticated: jest.fn(),
@@ -9,9 +13,10 @@ jest.mock("@/services/settings", () => ({ invalidateSettingsCache: jest.fn() }))
 import { revalidatePath } from "next/cache";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { deleteBrandingAsset, saveSettings, uploadBrandingAsset } from "@/actions/settings";
+import { deleteBrandingAsset, saveSecrets, saveSettings, uploadBrandingAsset } from "@/actions/settings";
 import { db } from "@/db";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { openSecret } from "@/lib/server/secret-box";
 import { MAX_BRANDING_BYTES } from "@/lib/settings/branding";
 import type { SettingsSection } from "@/lib/settings/schema";
 import { invalidateSettingsCache } from "@/services/settings";
@@ -150,6 +155,67 @@ describe("saveSettings", () => {
     );
     expect(query.sql).toContain('"app_settings"."data"');
     expect(JSON.stringify(query.params)).not.toContain("ignored");
+  });
+});
+
+describe("saveSecrets", () => {
+  const AUTH_SECRET = process.env.AUTH_SECRET;
+  beforeEach(() => {
+    process.env.AUTH_SECRET = "test-secret";
+  });
+  afterAll(() => {
+    if (AUTH_SECRET === undefined) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = AUTH_SECRET;
+  });
+
+  it("stores the credential encrypted, never as typed", async () => {
+    await expect(saveSecrets({ smtpPassword: " p@ss word\n" })).resolves.toEqual({ success: true });
+    const values = argOf(chains[0], "values") as { name: "smtpPassword"; value: string };
+    expect(values.name).toBe("smtpPassword");
+    expect(JSON.stringify(values)).not.toContain("p@ss");
+    expect(openSecret(values.name, values.value)).toBe("p@ss word");
+  });
+
+  it.each<[string, null | ""]>([["null", null], ["a blank", ""]])("forgets it on %s", async (_label, value) => {
+    await expect(saveSecrets({ resendApiKey: value })).resolves.toEqual({ success: true });
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses to store anything without AUTH_SECRET, but can still forget", async () => {
+    delete process.env.AUTH_SECRET;
+    await expect(saveSecrets({ smtpPassword: "x" })).resolves.toEqual({
+      success: false,
+      code: "VALIDATION",
+      fieldErrors: { smtpPassword: ["needsAuthSecret"] },
+    });
+    expect(mockInsert).not.toHaveBeenCalled();
+    await expect(saveSecrets({ smtpPassword: null })).resolves.toEqual({ success: true });
+  });
+
+  it.each<[string, unknown, Record<string, string[]>]>([
+    ["a number", { smtpPassword: 5 }, { smtpPassword: ["invalidText"] }],
+    ["a line break inside", { resendApiKey: "a\r\nX-Evil: 1" }, { resendApiKey: ["invalidText"] }],
+    ["too long a value", { smtpPassword: "x".repeat(501) }, { smtpPassword: ["tooLong"] }],
+    ["no object", "smtpPassword", { _form: ["invalidValue"] }],
+  ])("rejects %s", async (_label, payload, fieldErrors) => {
+    await expect(saveSecrets(payload as Parameters<typeof saveSecrets>[0])).resolves.toEqual({
+      success: false,
+      code: "VALIDATION",
+      fieldErrors,
+    });
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("ignores names it does not know", async () => {
+    await expect(saveSecrets({ authSecret: "x" } as object)).resolves.toEqual({ success: true });
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("asks for a sign-in", async () => {
+    mockAuth.mockRejectedValueOnce(new Error("UNAUTHENTICATED"));
+    await expect(saveSecrets({ smtpPassword: "x" })).resolves.toMatchObject({ code: "UNAUTHORIZED" });
+    expect(mockInsert).not.toHaveBeenCalled();
   });
 });
 

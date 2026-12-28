@@ -29,7 +29,9 @@ export function testSettings(overrides: Partial<EffectiveSettings> = {}): Effect
     region: { timezone: "Asia/Taipei" },
     mail: {
       enabled: true,
+      transport: "resend",
       apiKey: "re_test",
+      smtp: { host: "", port: 587, security: "starttls", user: "", password: "" },
       senderName: "Acme, Inc.",
       senderEmail: "quotes@acme.test",
       ccEmails: [],

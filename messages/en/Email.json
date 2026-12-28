@@ -17,5 +17,9 @@
   "accountNumber": "Account no.",
   "closing": "If you have any questions or would like us to adjust anything, simply reply to this email.",
   "signOff": "Best regards,",
-  "attachment": "Attachment: {filename}"
+  "attachment": "Attachment: {filename}",
+  "textRow": "{label}: {value}",
+  "openOnline": "View the quotation online",
+  "testSubject": "Email test from {company}",
+  "testBody": "If you can read this, your quote system can send email."
 }

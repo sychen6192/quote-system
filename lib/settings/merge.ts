@@ -3,11 +3,13 @@
 import { currencyFractionDigits } from "@/lib/money";
 import { DEFAULT_QUOTE_NUMBER_PATTERN } from "@/lib/quote-number";
 import {
+  isEmail,
   parseSettingsLayer,
   type SettingsLayer,
   type SettingsSection,
   type SettingsValues,
 } from "./schema";
+import type { SecretName } from "./secrets";
 import type { EffectiveSettings } from "./types";
 
 export type SettingsDefaults = {
@@ -18,6 +20,7 @@ export type SettingsDefaults = {
 
 export const DEFAULT_COMPANY_NAME = "Your Company";
 export const DEFAULT_SENDER_EMAIL = "onboarding@resend.dev";
+export const DEFAULT_SMTP_PORT = 587;
 export const DEFAULT_BRAND_COLOR = "#1D4ED8";
 export const DEFAULT_TIMEZONE = "Asia/Taipei";
 
@@ -45,6 +48,11 @@ export const SETTINGS_DEFAULTS: SettingsDefaults = {
   appearance: { brandColor: DEFAULT_BRAND_COLOR },
   region: { timezone: DEFAULT_TIMEZONE },
   mail: {
+    transport: "none",
+    smtpHost: "",
+    smtpPort: DEFAULT_SMTP_PORT,
+    smtpSecurity: "starttls",
+    smtpUser: "",
     senderName: "",
     senderEmail: DEFAULT_SENDER_EMAIL,
     ccEmails: [],
@@ -57,8 +65,8 @@ export const SETTINGS_DEFAULTS: SettingsDefaults = {
 export type EnvSettings = {
   /** only the fields whose env var is set (non-empty) and valid */
   layer: SettingsLayer;
-  /** RESEND_API_KEY — env only, never stored or sent to the client */
-  apiKey: string;
+  /** RESEND_API_KEY and SMTP_PASSWORD ("" when unset): never sent to the client */
+  secrets: Record<SecretName, string>;
   /** APP_PASSWORD is set */
   authEnabled: boolean;
 };
@@ -71,6 +79,8 @@ export type SettingsMeta = {
    * e.g. { "db:logo": updatedAt, "file:branding/logo.png": mtime }.
    */
   brandingStamps?: Record<string, string>;
+  /** Credentials saved in the Settings page, decrypted; they win over env's. */
+  secrets?: Partial<Record<SecretName, string>>;
 };
 
 /**
@@ -81,7 +91,7 @@ export const BLANK_IS_A_VALUE: { readonly [S in SettingsSection]?: readonly stri
   company: ["nameLocal", "address", "vatNumber", "email", "phone", "website"],
   payment: ["bankName", "bankCode", "accountName", "accountNumber"],
   quote: ["defaultNotes", "defaultTerms", "defaultSalesperson", "footerText"],
-  mail: ["ccEmails", "replyTo"],
+  mail: ["smtpUser", "ccEmails", "replyTo"],
 };
 
 export function blankIsAValue(section: SettingsSection, key: string): boolean {
@@ -185,6 +195,32 @@ export function mergeSettings(
   };
   const payment = Object.values(paymentFields).some((v) => v !== "") ? paymentFields : null;
 
+  const secret = (name: SecretName) => meta.secrets?.[name] || env.secrets[name];
+  const transport = pick("mail", "transport");
+  const smtp: EffectiveSettings["mail"]["smtp"] = {
+    host: pick("mail", "smtpHost"),
+    port: pick("mail", "smtpPort"),
+    security: pick("mail", "smtpSecurity"),
+    user: pick("mail", "smtpUser"),
+    password: secret("smtpPassword"),
+  };
+  const apiKey = secret("resendApiKey");
+  // The default sender is Resend's shared test address. Through a mail server
+  // it is the account that signs in, which is what those servers accept.
+  const senderEmail =
+    transport === "smtp" && source("mail", "senderEmail") === "default"
+      ? isEmail(smtp.user)
+        ? smtp.user
+        : company.email
+      : pick("mail", "senderEmail");
+  const mailReady =
+    transport === "resend"
+      ? apiKey !== ""
+      : transport === "smtp" &&
+        smtp.host !== "" &&
+        senderEmail !== "" &&
+        (smtp.user === "" || smtp.password !== "");
+
   const currency = pick("money", "currency");
   const storedWords = db.quote?.showAmountInWords ?? env.layer.quote?.showAmountInWords;
 
@@ -209,10 +245,12 @@ export function mergeSettings(
     appearance: { brandColor: pick("appearance", "brandColor") },
     region: { timezone: pick("region", "timezone") },
     mail: {
-      enabled: env.apiKey !== "",
-      apiKey: env.apiKey,
+      enabled: mailReady,
+      transport,
+      apiKey,
+      smtp,
       senderName: pick("mail", "senderName") || companyName,
-      senderEmail: pick("mail", "senderEmail"),
+      senderEmail,
       ccEmails: [...pick("mail", "ccEmails")],
       replyTo: pick("mail", "replyTo"),
     },
@@ -235,7 +273,11 @@ export function settingsVersion(settings: EffectiveSettings, meta: SettingsMeta 
   );
   const content = {
     ...settings,
-    mail: { ...settings.mail, apiKey: settings.mail.apiKey ? "set" : "" },
+    mail: {
+      ...settings.mail,
+      apiKey: settings.mail.apiKey ? "set" : "",
+      smtp: { ...settings.mail.smtp, password: settings.mail.smtp.password ? "set" : "" },
+    },
     version: undefined,
   };
   return hashString(JSON.stringify([isoOf(meta.updatedAt), stamps, content]));

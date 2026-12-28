@@ -156,6 +156,15 @@ export const appSettings = pgTable("app_settings", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+// 6b. Credentials saved in the Settings page (SMTP password, Resend key),
+//     encrypted with a key derived from AUTH_SECRET (lib/server/secret-box.ts).
+//     Apart from app_settings, whose values are sent to the Settings page.
+export const appSecrets = pgTable("app_secrets", {
+  name: text("name").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 // 7. Uploaded branding images (logo / stamp / icon), base64-encoded so a
 //    plain pg_dump backs up everything.
 export const brandingAssets = pgTable("branding_assets", {

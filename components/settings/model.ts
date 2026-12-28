@@ -8,6 +8,7 @@ import type {
   SettingsLayer,
   SettingsSection,
 } from "@/lib/settings/schema";
+import type { SecretName, SecretState } from "@/lib/settings/secrets";
 import type { BrandingKind } from "@/lib/settings/types";
 
 export const SETTINGS_TABS = [
@@ -149,6 +150,12 @@ export type SettingsPageData = {
   /** effective company name (sender-name placeholder, previews) */
   companyName: string;
   mailEnabled: boolean;
+  /** where the mail credentials come from; never the credentials */
+  secrets: Record<SecretName, SecretState>;
+  /** AUTH_SECRET is set, so the page can save credentials */
+  canStoreSecrets: boolean;
+  /** who a test email goes to unless changed */
+  testRecipient: string;
   authEnabled: boolean;
   appVersion: string;
   /** YYYY-MM-DD in the business time zone */

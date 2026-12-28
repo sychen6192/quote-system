@@ -1,7 +1,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { quoteEmailLabels, quoteEmailSubject } from "@/components/emails/labels";
+import { quoteEmailHtml, quoteEmailText } from "@/components/emails/quote-email";
 import { quoteEmailProps } from "@/components/emails/quote-email-props";
+import { testEmail } from "@/components/emails/test-email";
 import type { QuoteView } from "@/lib/quote-view";
 import type { DocumentBranding } from "@/lib/settings/types";
 
@@ -99,5 +101,74 @@ describe("quoteEmailProps", () => {
     expect(props.quote.validUntil).toBe("Nov 8, 2026");
     expect(props.message).toBe("Hello");
     expect(props.payment).toEqual([]);
+  });
+});
+
+describe("the message", () => {
+  const props = (overrides: Partial<Parameters<typeof quoteEmailProps>[0]> = {}) =>
+    quoteEmailProps({ view: view(), branding, lang: "zh-TW", attachmentName: "報價單-QT-1.pdf", ...overrides });
+
+  it("has a plain-text part that reads on its own", () => {
+    const text = quoteEmailText(
+      props({
+        view: view({ title: "辦公室裝修" }),
+        message: "第一行\n第二行",
+        link: "https://quotes.acme.test/zh-TW/q/abc",
+        branding: { ...branding, footerText: "感謝您" },
+      })
+    );
+    expect(text).toContain("報價單號：QT-20261009-001");
+    expect(text).toContain("第一行\n第二行");
+    expect(text).toContain("線上檢視報價單：https://quotes.acme.test/zh-TW/q/abc");
+    expect(text).toContain("帳號：1234");
+    expect(text).toContain("艾克米有限公司\noffice@acme.test");
+    expect(text.trimEnd().endsWith("感謝您")).toBe(true);
+    expect(text).not.toMatch(/<[a-z]|undefined|null/i);
+  });
+
+  it("escapes everything typed into a quote or Settings", () => {
+    const evil = '<img src=x onerror="alert(1)">';
+    const html = quoteEmailHtml(
+      props({
+        view: view({ title: evil, customer: { ...view().customer, contactPerson: evil } }),
+        message: evil,
+        branding: {
+          ...branding,
+          company: { ...branding.company, name: evil, nameLocal: "", address: evil },
+          payment: { bankName: evil, bankCode: "", accountName: "", accountNumber: "" },
+          footerText: evil,
+        },
+        attachmentName: evil,
+      })
+    );
+    expect(html).not.toContain("<img");
+    expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
+  });
+
+  it("shows the button only when there is a page to open", () => {
+    expect(quoteEmailHtml(props())).not.toContain("<a ");
+    const html = quoteEmailHtml(props({ link: "https://quotes.acme.test/zh-TW/q/abc" }));
+    expect(html).toContain('href="https://quotes.acme.test/zh-TW/q/abc"');
+    expect(html).toContain("線上檢視報價單");
+  });
+
+  it("loads nothing from outside", () => {
+    expect(quoteEmailHtml(props({ message: "hi" }))).not.toMatch(/<img|<link|<script|<style|url\(/i);
+  });
+
+  it("is declared in its own language", () => {
+    expect(quoteEmailHtml(props())).toContain('<html lang="zh-TW"');
+    expect(quoteEmailHtml(props({ lang: "en" }))).toContain('<html lang="en"');
+  });
+});
+
+describe("the test message", () => {
+  it.each(["en", "zh-TW"] as const)("names the company (%s)", (lang) => {
+    const mail = testEmail({ lang, company: branding.company, brandColor: "#1D4ED8", footerText: "" });
+    const name = lang === "en" ? "Acme Ltd" : "艾克米有限公司";
+    expect(mail.subject).toContain(name);
+    expect(mail.html).toContain(name);
+    expect(mail.text).toContain(name);
+    expect(mail.text).toContain(quoteEmailLabels(lang).testBody);
   });
 });

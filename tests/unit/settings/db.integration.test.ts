@@ -1,6 +1,6 @@
 // Settings actions + service against a real, migrated Postgres. Skipped
 // unless TEST_DATABASE_URL is set.
-// WARNING: clears app_settings and branding_assets in that database.
+// WARNING: clears app_settings, app_secrets and branding_assets in that database.
 //   TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/qs_a3 npx jest tests/unit/settings/db.integration
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
 jest.mock("@/lib/auth/guard", () => ({
@@ -9,9 +9,9 @@ jest.mock("@/lib/auth/guard", () => ({
 }));
 
 import { sql } from "drizzle-orm";
-import { deleteBrandingAsset, saveSettings, uploadBrandingAsset } from "@/actions/settings";
+import { deleteBrandingAsset, saveSecrets, saveSettings, uploadBrandingAsset } from "@/actions/settings";
 import { closeDb, db } from "@/db";
-import { getBrandingAsset, getSettings, invalidateSettingsCache } from "@/services/settings";
+import { getBrandingAsset, getSettings, getSettingsProvenance, invalidateSettingsCache } from "@/services/settings";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
@@ -29,21 +29,40 @@ async function storedData(): Promise<unknown> {
 }
 
 describeDb("settings against Postgres", () => {
-  const ORIGINAL_URL = process.env.DATABASE_URL;
+  const ORIGINAL_ENV = { ...process.env };
 
   beforeAll(() => {
     process.env.DATABASE_URL = TEST_DATABASE_URL;
+    process.env.AUTH_SECRET = "integration-test-secret";
   });
 
   beforeEach(async () => {
     await db.execute(sql`DELETE FROM app_settings`);
+    await db.execute(sql`DELETE FROM app_secrets`);
     await db.execute(sql`DELETE FROM branding_assets`);
     invalidateSettingsCache();
   });
 
   afterAll(async () => {
     await closeDb();
-    process.env.DATABASE_URL = ORIGINAL_URL;
+    process.env = ORIGINAL_ENV;
+  });
+
+  it("keeps a credential encrypted, uses it, replaces it and forgets it", async () => {
+    await saveSettings("mail", { transport: "smtp", smtpHost: "smtp.acme.test", smtpUser: "sales@acme.test" });
+    expect((await getSettings()).mail.enabled).toBe(false);
+
+    expect(await saveSecrets({ smtpPassword: "first" })).toEqual({ success: true });
+    expect(await saveSecrets({ smtpPassword: "second" })).toEqual({ success: true });
+    const rows = (await db.execute(sql`SELECT * FROM app_secrets`)) as unknown as { value: string }[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0].value).not.toContain("second");
+    const { mail } = await getSettings();
+    expect(mail).toMatchObject({ enabled: true, senderEmail: "sales@acme.test", smtp: { password: "second" } });
+
+    expect(await saveSecrets({ smtpPassword: null })).toEqual({ success: true });
+    expect((await getSettings()).mail.enabled).toBe(false);
+    expect((await getSettingsProvenance()).secrets.smtpPassword).toBe("none");
   });
 
   it("creates row 1 on first save and merges later saves per field and section", async () => {

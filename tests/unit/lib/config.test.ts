@@ -241,9 +241,33 @@ describe("getEnvSettings", () => {
         mail: undefined,
         features: undefined,
       },
-      apiKey: "",
+      secrets: { smtpPassword: "", resendApiKey: "" },
       authEnabled: false,
     });
+  });
+
+  it.each<[string, Record<string, string>, Record<string, unknown>]>([
+    ["a host alone", { SMTP_HOST: "smtp.acme.test" }, { transport: "smtp", smtpHost: "smtp.acme.test" }],
+    ["port 465 means TLS", { SMTP_HOST: "h", SMTP_PORT: "465" }, { smtpPort: 465, smtpSecurity: "tls" }],
+    ["port 587 means STARTTLS", { SMTP_HOST: "h", SMTP_PORT: "587" }, { smtpPort: 587 }],
+    ["port 25 means unencrypted", { SMTP_HOST: "h", SMTP_PORT: "25" }, { smtpPort: 25, smtpSecurity: "none" }],
+    ["TLS means port 465", { SMTP_HOST: "h", SMTP_SECURITY: "TLS" }, { smtpPort: 465, smtpSecurity: "tls" }],
+    ["both as given", { SMTP_HOST: "h", SMTP_PORT: "2525", SMTP_SECURITY: "none" }, { smtpPort: 2525, smtpSecurity: "none" }],
+    ["a user name", { SMTP_HOST: "h", SMTP_USER: '"sales@acme.test"' }, { smtpUser: "sales@acme.test" }],
+    ["Resend from its key", { RESEND_API_KEY: "re_1" }, { transport: "resend" }],
+  ])("SMTP_*: %s", (_label, env, expected) => {
+    expect(getEnvSettings(env).layer.mail).toMatchObject(expected);
+  });
+
+  it("ignores an invalid host, port or encryption", () => {
+    const env = getEnvSettings({ SMTP_HOST: "smtp host/x", SMTP_PORT: "99999", SMTP_SECURITY: "ssl3" });
+    expect(env.layer.mail).toBeUndefined();
+  });
+
+  it("keeps the SMTP password out of the layer the Settings page shows", () => {
+    const env = getEnvSettings({ SMTP_HOST: "h", SMTP_PASSWORD: "'p@ss word'" });
+    expect(env.secrets.smtpPassword).toBe("p@ss word");
+    expect(JSON.stringify(env.layer)).not.toContain("p@ss");
   });
 
   it("treats TW_VAT_LOOKUP=0 as an explicit false and APP_PASSWORD as auth", () => {

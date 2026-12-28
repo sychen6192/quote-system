@@ -205,7 +205,6 @@
     "senderTitle": "Sender",
     "senderName": "Sender name",
     "senderEmail": "Sender email",
-    "senderEmailHint": "Must be on a verified domain.",
     "replyTo": "Reply-to",
     "ccEmails": "Always CC",
     "ccEmailsHint": "Up to {max}",
@@ -214,7 +213,50 @@
     "ccFullPlaceholder": "Limit reached",
     "ccInvalid": "Not a valid email address: {value}",
     "ccFull": "You can add up to {max} addresses.",
-    "ccRemove": "Remove {email}"
+    "ccRemove": "Remove {email}",
+    "transportTitle": "How mail is sent",
+    "transport": {
+      "none": "Off",
+      "smtp": "Mailbox (SMTP)",
+      "resend": "Resend"
+    },
+    "gmailPreset": "Use Gmail settings",
+    "smtpHost": "Mail server",
+    "smtpPort": "Port",
+    "smtpSecurity": "Encryption",
+    "security": {
+      "starttls": "STARTTLS (587)",
+      "tls": "SSL/TLS (465)",
+      "none": "None (local network only)"
+    },
+    "smtpUser": "User name",
+    "smtpPassword": "Password",
+    "gmailHint": "Gmail needs a 16-character app password, not your sign-in password.",
+    "gmailLink": "Create an app password",
+    "resendApiKey": "API key",
+    "secret": {
+      "saved": "Saved. Leave blank to keep it",
+      "env": "Using the value from .env",
+      "unreadable": "AUTH_SECRET has changed. Please enter it again.",
+      "unavailable": "Set AUTH_SECRET in .env before saving it here.",
+      "forget": "Remove",
+      "forgotten": "Removed"
+    },
+    "statusIncomplete": "Email setup isn't finished",
+    "senderHint": {
+      "smtp": "Leave blank to use the user name above.",
+      "resend": "Must be on a domain verified in Resend."
+    },
+    "test": {
+      "title": "Send a test",
+      "to": "Send to",
+      "submit": "Send test email",
+      "sending": "Sending…",
+      "saveFirst": "Save your changes first.",
+      "sent": "Test email sent. Check the inbox of {email}.",
+      "serverSaid": "The server said: {detail}",
+      "rateLimited": "Too many tests. Try again in {minutes, plural, one {# minute} other {# minutes}}."
+    }
   },
   "regional": {
     "title": "Regional",
