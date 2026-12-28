@@ -67,7 +67,10 @@
       "emptyText": "There is no data in this text."
     },
     "sheet": "Sheet",
-    "withTax": "Take out the {rate}% tax these prices include",
+    "withTax": "Take out the tax these prices include",
+    "taxRate": "Tax rate",
+    "taxRateRange": "Enter a tax rate from 0% to 100%.",
+    "multiply": "Multiply the prices by {scale, number}",
     "noColumn": "None",
     "column": "Column {n}",
     "columnLike": "Column {n} ({sample})",

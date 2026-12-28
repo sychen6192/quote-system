@@ -161,14 +161,34 @@ test("prices with tax in them or in another currency are read as what they are",
 
   // 105 with 5% tax in it is 100 before tax, unless the user knows better.
   let dialog = await paste([["Item", "Price (incl. VAT)"], [`E2E lamp ${stamp}`, "105"]]);
-  const takeOut = dialog.getByRole("switch", { name: importing.withTax.replace("{rate}", "5") });
+  const takeOut = dialog.getByRole("switch", { name: importing.withTax, exact: true });
+  const rate = dialog.getByRole("textbox", { name: importing.taxRate, exact: true });
   const line = dialog.getByRole("listitem").filter({ hasText: stamp });
   await expect(takeOut).toBeChecked();
+  await expect(rate).toHaveValue("5");
   await expect(line).toContainText("$100");
   await takeOut.click();
   await expect(line).toContainText("$105");
+  await expect(rate).toHaveCount(0);
   await takeOut.click();
+  await rate.fill("8");
+  await expect(line).toContainText("$97.22");
+  await rate.fill("");
+  await expect(dialog.getByRole("status")).toHaveText(importing.taxRateRange);
+  await expect(line).toHaveCount(0);
+  await rate.fill("5");
   await expect(line).toContainText("$100");
+  await dialog.getByRole("button", { name: "Import 1 product", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Prices in thousands are multiplied, which can be switched off.
+  dialog = await paste([["Item", "Price (in thousands)"], [`E2E press ${stamp}`, "1.25"]]);
+  const multiply = dialog.getByRole("switch", { name: importing.multiply.replace("{scale, number}", "1,000"), exact: true });
+  await expect(multiply).toBeChecked();
+  await expect(line).toContainText("$1,250");
+  await multiply.click();
+  await expect(line).toContainText("$1.25");
+  await multiply.click();
   await dialog.getByRole("button", { name: "Import 1 product", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
@@ -203,6 +223,7 @@ test("prices with tax in them or in another currency are read as what they are",
 
   await page.goto(`/en/products?q=${encodeURIComponent(stamp)}`);
   await expect(rows(page, "E2E lamp")).toContainText("$100");
+  await expect(rows(page, "E2E press")).toContainText("$1,250");
   await expect(rows(page, "E2E bearing")).toContainText("€11.40");
   await expect(rows(page, "E2E motor")).toContainText("$90");
   await removeAll(page, stamp);

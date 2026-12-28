@@ -8,6 +8,8 @@ export type SheetRow = {
   cells: string[];
   /** commas separate the cells, and one of them may have been in a number */
   commas?: true;
+  /** cells (0-based) that Excel shows in thousands, and that are here in full */
+  inFull?: number[];
 };
 
 export type Sheet = { name: string; rows: SheetRow[] };
@@ -51,9 +53,12 @@ function detectDelimiter(text: string): string {
 
 /**
  * A field in quotes (RFC 4180) starting at `start`, or null when what follows
- * the closing quote shows that the quotes belong to the text: 1/2" pipe.
+ * the closing quote shows that the quotes belong to the text: 1/2" pipe, or
+ * one that is all there is in a cell and stands for the one above.
  */
 function readQuoted(text: string, start: number, delimiter: string): { value: string; end: number } | null {
+  const ends = (char: string | undefined) => char === undefined || char === delimiter || char === "\n" || char === "\r";
+  if (text[start + 1] === delimiter) return null;
   let value = "";
   for (let i = start + 1; i < text.length; i++) {
     if (text[i] !== '"') {
@@ -62,9 +67,8 @@ function readQuoted(text: string, start: number, delimiter: string): { value: st
       value += '"';
       i++;
     } else {
-      const next = text[i + 1];
-      const closed = next === undefined || next === delimiter || next === "\n" || next === "\r";
-      return closed ? { value, end: i + 1 } : null;
+      const twoCells = ends(value[0]) && value.endsWith(delimiter);
+      return ends(text[i + 1]) && !twoCells ? { value, end: i + 1 } : null;
     }
   }
   return null;
@@ -295,6 +299,8 @@ type NumberFormat = {
   percent: boolean;
   /** the parts of a date that are shown, "" when it is none */
   date: string;
+  /** "#,##0,": a comma after the last digit leaves out three of them */
+  inThousands: boolean;
 };
 
 type CellFormat = {
@@ -394,6 +400,7 @@ function parseNumberFormat(tokens: RegExpMatchArray[]): NumberFormat {
     digits: 0,
     percent: false,
     date: "",
+    inThousands: /[0#?],+(?![0#?,])/.test(pattern),
   };
   if (/general|@/.test(pattern)) return format;
   if (!/[0#?]/.test(pattern)) {
@@ -405,7 +412,7 @@ function parseNumberFormat(tokens: RegExpMatchArray[]): NumberFormat {
   }
   if (!pattern.includes("0")) format.shows = "numbers";
   // Fractions, powers of ten and "in thousands" are shown as the number itself.
-  if (/\/|e[+-]|[0#?],+(?![0#?,])/.test(pattern)) return format;
+  if (format.inThousands || /\/|e[+-]/.test(pattern)) return format;
   return {
     ...format,
     decimals: /\.([0#?]*)/.exec(pattern)?.[1].length ?? 0,
@@ -480,27 +487,31 @@ function readStyles(xml: string): CellStyle[] {
 
 type Workbook = { strings: StringItem[]; styles: CellStyle[]; epoch: number };
 
-function cellText(attributes: string, content: string, { strings, styles, epoch }: Workbook): string {
+type Cell = { text: string; inFull?: boolean };
+
+function readCell(attributes: string, content: string, { strings, styles, epoch }: Workbook): Cell {
   const { format, struck } = styles[Number(attribute(attributes, "s") ?? 0)] ?? PLAIN;
-  const shownText = (text: string) => (format.text === null || text === "" ? text : format.text.replace("@", () => text));
+  const shownText = (text: string): Cell => ({
+    text: format.text === null || text === "" ? text : format.text.replace("@", () => text),
+  });
   const type = attribute(attributes, "t");
   if (type === "inlineStr") {
     const { text, own } = stringItem(content);
     return shownText(struck ? own : text);
   }
   const [value] = elements(content, "v");
-  if (!value) return "";
+  if (!value) return { text: "" };
   const text = xmlText(value.content);
   if (type === "s") {
     const item = strings[Number(text)];
     return shownText((struck ? item?.own : item?.text) ?? "");
   }
-  if (struck) return "";
-  if (type === "b") return text === "1" ? "TRUE" : "FALSE";
+  if (struck) return { text: "" };
+  if (type === "b") return { text: text === "1" ? "TRUE" : "FALSE" };
   if (type === "str") return shownText(text);
-  if (type === "e" || type === "d") return text;
   const number = Number(text);
-  return !Number.isFinite(number) || text.trim() === "" ? text : shownNumber(number, format, epoch);
+  if (type === "e" || type === "d" || !Number.isFinite(number) || text.trim() === "") return { text };
+  return { text: shownNumber(number, format, epoch), inFull: formatFor(number, format.numbers).inThousands };
 }
 
 const isHidden = (attributes: string) => /^(?:1|true)$/.test(attribute(attributes, "hidden") ?? "");
@@ -528,39 +539,43 @@ function readSheet(xml: string, workbook: Workbook): SheetRow[] {
     next = row + 1;
     if (isHidden(attributes)) continue;
     const cells: string[] = [];
+    const inFull: number[] = [];
     let column = 0;
     for (const cell of elements(content, "c")) {
       const reference = attribute(cell.attributes, "r");
       if (reference) column = columnIndex(reference);
       if (column < 0 || column >= MAX_COLUMNS) break;
-      const text = hidden.has(column) ? "" : cellText(cell.attributes, cell.content, workbook);
-      if (text !== "") {
+      const shown = hidden.has(column) ? { text: "" } : readCell(cell.attributes, cell.content, workbook);
+      if (shown.text !== "") {
         while (cells.length < column) cells.push("");
-        cells[column] = text;
+        cells[column] = shown.text;
+        if (shown.inFull) inFull.push(column);
       }
       column++;
     }
     size += cells.length;
     if (size > MAX_CELLS) throw new UnreadableWorkbookError("too large");
-    if (hasText(cells)) rows.push({ row, cells });
+    if (hasText(cells)) rows.push(inFull.length > 0 ? { row, cells, inFull } : { row, cells });
   }
 
   // One cell over several rows, such as a name beside its sizes, belongs to each of them.
-  const byRow = new Map(rows.map((entry) => [entry.row, entry.cells]));
+  const byRow = new Map(rows.map((entry) => [entry.row, entry]));
   const end = rows.at(-1)?.row ?? 0;
   let steps = 0;
   for (const { attributes } of elements(xml, "mergeCell")) {
     const range = /^([A-Z]+)(\d+):[A-Z]+(\d+)$/.exec(attribute(attributes, "ref") ?? "");
     if (!range) continue;
     const column = columnIndex(range[1]);
-    const text = byRow.get(Number(range[2]))?.[column];
+    const first = byRow.get(Number(range[2]));
+    const text = first?.cells[column];
     for (let row = Number(range[2]) + 1; text && row <= Math.min(Number(range[3]), end); row++) {
       // They do not overlap, except in a file made to take long.
       if (++steps > MAX_CELLS) return rows;
-      const cells = byRow.get(row);
-      if (!cells) continue;
-      while (cells.length <= column) cells.push("");
-      cells[column] ||= text;
+      const entry = byRow.get(row);
+      if (!entry || entry.cells[column]) continue;
+      while (entry.cells.length <= column) entry.cells.push("");
+      entry.cells[column] = text;
+      if (first.inFull?.includes(column)) entry.inFull = [...(entry.inFull ?? []), column];
     }
   }
   return rows;

@@ -9,10 +9,12 @@ import { CurrencyItems } from "@/components/app-shell/currency-picker";
 import { DownloadLink } from "@/components/app-shell/download-link";
 import { useSession } from "@/components/app-shell/session";
 import { useAppConfig } from "@/components/providers/app-config-provider";
-import { fieldClass } from "@/components/quote-form/field-bits";
+import { AdornedInput, fieldClass } from "@/components/quote-form/field-bits";
+import { toNumberOrNaN } from "@/components/quote-form/form-model";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field-error";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -36,6 +38,7 @@ import {
   type ProductColumn,
   type TableLayout,
 } from "@/lib/product-import";
+import { hasAtMostDecimals } from "@/lib/schemas/fields";
 import { MAX_IMPORT_ROWS, type ProductImportRow } from "@/lib/schemas/product";
 import {
   decodeText,
@@ -54,6 +57,7 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 1_800_000;
 /** Lines listed before importing; the counts cover all of them. */
 const MAX_LISTED = 200;
+const NO_ROWS: ProductImportRow[] = [];
 
 type Callbacks = { onImported: () => void; onClose: () => void };
 
@@ -260,28 +264,42 @@ function Review({
   const t = useTranslations("Products.import");
   const tProducts = useTranslations("Products");
   const session = useSession();
-  const taxId = useId();
+  const id = useId();
   const { currency: configured, defaultTaxRate } = useAppConfig();
   const [layout] = useState(() => readLayout(sheets[current].rows, configured));
   const [columns, setColumns] = useState(layout.columns);
   const [priceOpen, setPriceOpen] = useState(layout.priceUnclear);
   // Prices are what the table says they are, until the user says otherwise.
-  const [chosen, setChosen] = useState<{ currency?: string; withTax?: boolean }>({});
+  const [chosen, setChosen] = useState<{ currency?: string; withTax?: boolean; taxRate?: string; multiply?: boolean }>({});
   const priceColumn = columns.unitPrice ?? -1;
   const currency = chosen.currency ?? layout.currencies[priceColumn] ?? configured;
   // A list may have been taxed elsewhere, at another rate than ours.
-  const taxRate = layout.taxRates[priceColumn] ?? defaultTaxRate;
-  const { rows, problems, saysWithTax } = useMemo(
+  const taxRateText = chosen.taxRate ?? String(layout.taxRates[priceColumn] ?? defaultTaxRate);
+  const taxRate = toNumberOrNaN(taxRateText);
+  const {
+    rows: read,
+    problems,
+    saysWithTax,
+    scale,
+  } = useMemo(
     () =>
       columns.name === null || priceOpen
-        ? { rows: [], problems: [], saysWithTax: false }
+        ? { rows: NO_ROWS, problems: [], saysWithTax: false, scale: 1 }
         : readProducts(layout, columns, {
             currency,
             taxRateBp: defaultTaxRate > 0 ? toBasisPoints(taxRate) : 0,
             withTax: chosen.withTax,
+            multiply: chosen.multiply,
           }),
-    [layout, columns, priceOpen, currency, defaultTaxRate, taxRate, chosen.withTax]
+    [layout, columns, priceOpen, currency, defaultTaxRate, taxRate, chosen.withTax, chosen.multiply]
   );
+  const taxTakenOut = chosen.withTax ?? saysWithTax;
+  const taxRateOpen =
+    columns.unitPrice !== null &&
+    defaultTaxRate > 0 &&
+    taxTakenOut &&
+    !(taxRate >= 0 && taxRate <= 100 && hasAtMostDecimals(taxRate, 2));
+  const rows = taxRateOpen ? NO_ROWS : read;
   const tooMany = useMemo(
     () => rows.length > MAX_IMPORT_ROWS || new Blob([JSON.stringify(rows)]).size > MAX_REQUEST_BYTES,
     [rows]
@@ -328,6 +346,7 @@ function Review({
       setChosen((before) => ({
         currency: layout.currencies[index] ? undefined : before.currency,
         withTax: layout.withTax[index] === null ? before.withTax : undefined,
+        taxRate: layout.taxRates[index] === null ? before.taxRate : undefined,
       }));
     }
     setColumns((before) => {
@@ -362,6 +381,7 @@ function Review({
   const status = (): ReactNode => {
     if (columns.name === null) return t("chooseName");
     if (priceOpen) return t("choosePrice");
+    if (taxRateOpen) return t("taxRateRange");
     if (tooMany) return t("tooMany", { max: MAX_IMPORT_ROWS });
     if (rows.length === 0) return t("nothing");
     if (!checked) {
@@ -390,19 +410,51 @@ function Review({
           onCurrencyChange={(next) => setChosen((before) => ({ ...before, currency: next }))}
           disabled={saving}
         />
-        {columns.unitPrice !== null && defaultTaxRate > 0 ? (
-          <div className="flex min-h-11 items-center gap-3 md:min-h-0">
-            <Switch
-              id={taxId}
-              checked={chosen.withTax ?? saysWithTax}
-              onCheckedChange={(next) =>
-                setChosen((before) => ({ ...before, withTax: next === saysWithTax ? undefined : next }))
-              }
-              disabled={saving}
-            />
-            <Label htmlFor={taxId} className="font-normal leading-snug">
-              {t("withTax", { rate: taxRate })}
-            </Label>
+        {columns.unitPrice !== null && (scale > 1 || defaultTaxRate > 0) ? (
+          <div className="space-y-1">
+            {scale > 1 ? (
+              <div className="flex min-h-11 items-center gap-3 md:min-h-9">
+                <Switch
+                  id={`${id}-multiply`}
+                  checked={chosen.multiply ?? true}
+                  onCheckedChange={(multiply) => setChosen((before) => ({ ...before, multiply }))}
+                  disabled={saving}
+                />
+                <Label htmlFor={`${id}-multiply`} className="font-normal leading-snug">
+                  {t("multiply", { scale })}
+                </Label>
+              </div>
+            ) : null}
+            {defaultTaxRate > 0 ? (
+              <div className="flex min-h-11 items-center gap-3 md:min-h-9">
+                <Switch
+                  id={`${id}-tax`}
+                  checked={taxTakenOut}
+                  onCheckedChange={(withTax) => setChosen((before) => ({ ...before, withTax }))}
+                  disabled={saving}
+                />
+                <Label htmlFor={`${id}-tax`} className="font-normal leading-snug">
+                  {t("withTax")}
+                </Label>
+                {taxTakenOut ? (
+                  <AdornedInput suffix="%" className="w-20 shrink-0">
+                    {(adorned) => (
+                      <Input
+                        aria-label={t("taxRate")}
+                        aria-invalid={taxRateOpen || undefined}
+                        inputMode="decimal"
+                        autoComplete="off"
+                        value={taxRateText}
+                        onChange={(event) => setChosen((before) => ({ ...before, taxRate: event.target.value }))}
+                        onFocus={(event) => event.currentTarget.select()}
+                        disabled={saving}
+                        className={cn(fieldClass, adorned, "text-right")}
+                      />
+                    )}
+                  </AdornedInput>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ) : null}
         <div className="space-y-3">

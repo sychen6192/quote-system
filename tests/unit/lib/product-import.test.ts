@@ -86,6 +86,7 @@ describe("readLayout", () => {
     "單價 | 單價",
     "批發價 | 零售價(未稅)",
     "批發價(USD) | 零售價(TWD)",
+    "100 片單價 | 500 片單價",
     // Sizes, which could just as well be something else.
     "中杯 | 大杯",
     "S | M",
@@ -103,6 +104,26 @@ describe("readLayout", () => {
     expect(layoutOf("菜單\n菜名 | 小份 | 大份\n炒飯 | 80 | 100")).toMatchObject({ titles: { row: 2 }, priceUnclear: true });
     // Beside a price they are something else.
     expect(layoutOf("品名 | 單價 | 工資\n配管 | 800 | 1500").columns.unitPrice).toBe(1);
+    expect(layoutOf("服務項目 | 收費 | 時數\n家教 | 800 | 2").columns.unitPrice).toBe(1);
+  });
+
+  it.each(["材料費 | 工資", "設備費 | 月租", "Setup | Fee", "半天 | 費用", "工資 | 材料"])("does not take a part of what %s come to", (titles) => {
+    expect(layoutOf(`項目 | ${titles}\n配管 | 80 | 150`)).toMatchObject({ columns: { unitPrice: null }, priceUnclear: true });
+  });
+
+  it.each(["單價 | 批發", "定價 | 會員", "定價 | 優惠", "2025年價格 | 2026年", "Price | Members", "單價 | "])(
+    "asks when numbers that go along with the price may be another one: %p",
+    (titles) => {
+      const lines = "螺絲 | 100 | 70\n螺帽 | 40 | 30\n軸承 | 1,250 | 990\n扳手 | 600 | 480";
+      expect(layoutOf(`品名 | ${titles}\n${lines}`)).toMatchObject({ columns: { name: 0, unitPrice: null }, priceUnclear: true });
+      // Other numbers do not.
+      const other = "螺絲 | 100 | 500\n螺帽 | 40 | 500\n軸承 | 1,250 | 10\n扳手 | 600 | 24";
+      expect(layoutOf(`品名 | ${titles}\n${other}`)).toMatchObject({ columns: { name: 0, unitPrice: 1 }, priceUnclear: false });
+    }
+  );
+
+  it.each(["單價 | 成本", "單價 | 型號", "單價 | 安裝費", "單價 | 庫存", "Price | Cost"])("knows that %p is one price only", (titles) => {
+    expect(layoutOf(`品名 | 規格 | ${titles}\n螺絲 | M3 | 100 | 70\n螺帽 | M4 | 40 | 30`).columns.unitPrice).toBe(2);
   });
 
   it.each([
@@ -117,7 +138,11 @@ describe("readLayout", () => {
     expect(layout.priceUnclear).toBe(false);
   });
 
-  it.each(["舊單價", "原價", "底價", "總價", "Total price", "Last price", "進貨價", "Purchase price", "複價"])("leaves %s to the user", (title) => {
+  it.each([
+    "舊單價", "原價", "底價", "總價", "Total price", "Last price", "進貨價", "Purchase price", "複價",
+    // What they paid themselves, in the words of the trade.
+    "廠價", "出廠價", "廠商報價", "拿貨價", "批貨價", "叫貨價", "同行價", "到岸價", "出厂价", "Factory price", "Landed price", "FOB price", "EXW price",
+  ])("leaves %s to the user", (title) => {
     const layout = layoutOf(`品名 | ${title}\n螺絲 | 35`);
     expect(layout.columns).toEqual({ ...NONE, name: 0 });
     expect(layout.priceUnclear).toBe(true);
@@ -133,12 +158,29 @@ describe("readLayout", () => {
     });
   });
 
+  it("asks which of two prices it is that are not written as numbers alone", () => {
+    const layout = layoutOf("品名 | 批發價 | 零售價\n螺絲 | 100/包 | 150\n螺帽 | 80/包 | 120");
+    expect(layout).toMatchObject({ columns: { unitPrice: null }, priceUnclear: true });
+  });
+
   it("reads titles that go on in a second row", () => {
     const layout = layoutOf("品名 | 規格 | 單價 |  | 單位\n |  | 含稅 | 未稅 | \n膠帶 | 48mm | 105 | 100 | 捲");
     expect(layout.titles?.cells).toEqual(["品名", "規格", "單價 含稅", "單價 未稅", "單位"]);
     expect(layout.columns).toEqual({ ...NONE, name: 0, description: 1, unitPrice: 3, unit: 4 });
     expect(layout.products).toHaveLength(1);
     expect(layoutOf("品名 | 單價\n | (USD)\n軸承 | 12.5").currencies[1]).toBe("USD");
+    expect(layoutOf("品名 | 單價\n | (元)\n軸承 | 12.5").products).toHaveLength(1);
+    // Titles that are over both rows are in each of them, also those that are not known.
+    const over = layoutOf("項次 | 品名 | 產地 | 單位 | 單價\n項次 | 品名 | 產地 | 單位 | 含稅 | 未稅\n1 | 螺絲 | 台灣 | 包 | 105 | 100");
+    expect(over.titles?.cells).toEqual(["項次", "品名", "產地", "單位", "單價 含稅", "單價 未稅"]);
+    expect(over.columns).toEqual({ ...NONE, name: 1, unit: 3, unitPrice: 5 });
+    expect(over.products).toHaveLength(1);
+    // Two prices under one title are for the user to choose from.
+    const kinds = layoutOf("品名 | 規格 | 單價\n品名 | 規格 | 批發 | 零售\n螺絲 | M3 | 70 | 100");
+    expect(kinds.titles?.cells).toEqual(["品名", "規格", "單價 批發", "單價 零售"]);
+    expect(kinds).toMatchObject({ columns: { name: 0, description: 1, unitPrice: null }, priceUnclear: true });
+    // The first product is not a part of the titles because it has no number yet.
+    expect(layoutOf("品名 | 單價\n螺絲 | 缺貨\n螺帽 | 35").products).toHaveLength(2);
     // A product whose name is also a title is none.
     expect(layoutOf("服務 | 另計\n螺絲 | 35").titles).toBeNull();
     expect(layoutOf("品名 | 單價\n服務 | 100").products).toHaveLength(1);
@@ -151,12 +193,56 @@ describe("readLayout", () => {
     expect(layoutOf("品名 | 單價\n螺絲 | 35\n品名 | 規格 | 單價\n螺帽 | M3 | 3").titles?.row).toBe(1);
   });
 
+  it.each<[string, string, string[]]>([
+    ["2026 年產品價格表", "編號 | 貨品 | 單價", ["1 | 螺絲 | 35", "2 | 螺帽 | 20", "3 | 墊片 | 15", "4 | 鉚釘 | 12"]],
+    ["永安裝修\n裝修工程單價表", "編號 | 工程項目 | 單價", ["1 | 拆除 | 35", "2 | 泥作 | 20", "3 | 油漆 | 15", "4 | 木作 | 12"]],
+    ["2026 年產品價格表", "料號 | 貨品 | 單價", ["6204 | 軸承 | 35", "6205 | 軸承大 | 20", "6206 | 襯套 | 15", "6207 | 油封 | 12"]],
+    ["Bella Beauty Salon\nPrice List 2026", "No. | Treatment | Price", ["1 | Facial | 35", "2 | Massage | 20", "3 | Peeling | 15", "4 | Nails | 12"]],
+    ["大發五金行 | 2026 價格表", "編號 | 貨品 | 單價", ["1 | 螺絲 | 35", "2 | 螺帽 | 20", "3 | 墊片 | 15", "4 | 鉚釘 | 12"]],
+    ["產品名稱一覽 | 價格表", "編號 | 貨品 | 單價", ["1 | 螺絲 | 35", "2 | 螺帽 | 20", "3 | 墊片 | 15", "4 | 鉚釘 | 12"]],
+  ])("does not take the heading %p for the titles", (heading, titles, lines) => {
+    const { rows, problems } = read([heading, titles, ...lines].join("\n"));
+    expect(rows.map(({ unitPrice }) => unitPrice)).toEqual([35, 20, 15, 12]);
+    expect(rows[0].name).toBe(lines[0].split(" | ")[1]);
+    expect(problems).toEqual([]);
+    // Without any titles below it neither.
+    expect(read([heading, ...lines].join("\n")).rows.map(({ unitPrice }) => unitPrice)).toEqual([35, 20, 15, 12]);
+  });
+
+  it("reads a list without titles that has a heading and few products", () => {
+    const headings = [
+      "Price List 2026", "大發五金\n產品價格表", "Prices\nRef | Désignation | Prix HT", "飲料\n號 | 飲品 | 大杯",
+      "報價單位：大發公司 | 產品價格表", " | | 產品價格表", " | 以上價格均未稅，如需發票請告知",
+    ];
+    for (const heading of headings) {
+      const { rows } = read(`${heading}\n1 | 紅茶 | 25\n2 | 綠茶 | 30`);
+      expect(rows.map(({ name, unitPrice }) => [name, unitPrice])).toEqual([["紅茶", 25], ["綠茶", 30]]);
+    }
+    // The first column is empty.
+    const { rows } = read(" | 本公司保留調整價格的權利\n | 1.1 | 拆除 | 式 | 30000\n | 1.2 | 泥作 | 坪 | 2500");
+    expect(rows.map(({ name, unitPrice }) => [name, unitPrice])).toEqual([["拆除", 30000], ["泥作", 2500]]);
+  });
+
+  it("finds the names behind the codes of a list without titles", () => {
+    for (const [first, second] of [["A-100", "A-101"], ["壹", "貳"], ["(三)", "(四)"], ["1.1", "1.2"], ["B2", "B3"], ["一、", "二、"]]) {
+      expect(layoutOf(`${first} | 拆除工程 | 式 | 30000\n${second} | 泥作 | 坪 | 2500`).columns).toEqual({ ...NONE, name: 1, unit: 2, unitPrice: 3 });
+    }
+    expect(layoutOf("A-100 | 30000\nA-101 | 2500").columns).toEqual({ ...NONE, name: 0, unitPrice: 1 });
+    expect(layoutOf("3M 膠帶 | 白色加寬 | 30\nA4 紙 | 五百張一包 | 25").columns).toEqual({ ...NONE, name: 0, description: 1, unitPrice: 2 });
+  });
+
   it("does not take the numbers of the lines for names", () => {
     expect(layoutOf("項目 | 品名規格 | 單位 | 數量 | 單價\n1 | 配管工程 | 式 | 1 | 12000\n2 | 燈具安裝 | 組 | 10 | 350").columns).toEqual({
       ...NONE, name: 1, unit: 2, unitPrice: 4,
     });
     expect(layoutOf("Item | Description | Price\n1 | Bolt M3 | 35\n2 | Nut | 3").columns).toEqual({ ...NONE, name: 1, unitPrice: 2 });
+    expect(layoutOf("項次 | 工程內容 | 單價\n壹 | 拆除 | 30000\n貳 | 泥作 | 80000").columns).toEqual({ ...NONE, name: 1, unitPrice: 2 });
+    expect(layoutOf("Ref | Treatment | Price\nA1 | Facial | 35\nA2 | Peeling | 20").columns).toEqual({ ...NONE, name: 1, unitPrice: 2 });
+    // What describes them comes after another name, but is the name when there is none.
+    expect(layoutOf("Treatment | Details | Price\nFacial | 60 min | 35\nPeeling | 30 min | 20").columns).toEqual({ ...NONE, name: 0, description: 1, unitPrice: 2 });
+    expect(layoutOf("Code | Details | Remarks | Price\nA1 | Facial | new | 35\nA2 | Peeling | | 20").columns).toMatchObject({ name: 1, unitPrice: 3 });
     // Unless there is nothing else, or they are what the products are called.
+    expect(layoutOf("料號 | 單價\nA-100 | 120\nA-200 | 130").columns).toEqual({ ...NONE, name: 0, unitPrice: 1 });
     expect(layoutOf("Item | Price\n6204 | 120\n6205 | 130").columns).toEqual({ ...NONE, name: 0, unitPrice: 1 });
     expect(layoutOf("品名 | 廠牌 | 單價\n6204 | SKF | 120").columns).toEqual({ ...NONE, name: 0, description: 1, unitPrice: 2 });
   });
@@ -277,6 +363,29 @@ describe("tax in the prices", () => {
     ["Acme Inc. Tax ID 12345678\nItem | Price\nBolt | 105", null],
     ["含稅務諮詢服務\n品名 | 單價\n螺絲 | 105", null],
     ["以上價格不含發票\n品名 | 單價\n螺絲 | 100", false],
+    ["以上價格不附發票\n品名 | 單價\n螺絲 | 100", false],
+    ["發票外加 5%\n品名 | 單價\n螺絲 | 100", false],
+    // Once a list says that its prices have tax in them, invoices are another matter.
+    ["以上價格均含稅，如不需發票請告知\n品名 | 單價\n螺絲 | 105", true],
+    ["以上價格均含稅，不需發票者可折讓\n品名 | 單價\n螺絲 | 105", true],
+    ["以上價格含稅，未附發票者恕不退換\n品名 | 單價\n螺絲 | 105", true],
+    ["含稅價，恕不另開發票\n品名 | 單價\n螺絲 | 105", true],
+    ["以上價格皆含稅。退換貨請附發票，無發票恕不受理\n品名 | 單價\n螺絲 | 105", true],
+    ["以上價格均含稅\n恕不開立發票\n品名 | 單價\n螺絲 | 105", true],
+    // And so are delivery, other sizes and the like.
+    ["以上價格含稅、運費另加\n品名 | 單價\n螺絲 | 105", true],
+    ["品名 | 單價\n螺絲 | 105\n以上價格含稅 大量訂購另議", true],
+    ["All prices include VAT - custom sizes on request\nItem | Price\nBolt | 105", true],
+    ["Prices include VAT if not stated otherwise\nItem | Price\nBolt | 105", true],
+    ["以上價格含運費、安裝費及營業稅\n品名 | 單價\n螺絲 | 105", true],
+    ["以上價格不含運費、安裝費及營業稅\n品名 | 單價\n螺絲 | 100", false],
+    ["含稅加 5%\n品名 | 單價\n螺絲 | 100", false],
+    ["品名 | 單價\n螺絲 | 100\n以上未稅，含稅+5%", false],
+    ["含稅價 另議\n品名 | 單價\n螺絲 | 105", null],
+    ["以上價格 如需含稅 請來電\n品名 | 單價\n螺絲 | 105", null],
+    ["含營業稅申報服務\n品名 | 單價\n螺絲 | 105", null],
+    ["如不需發票請告知\n品名 | 單價\n螺絲 | 105", null],
+    ["退換貨請附發票，無發票恕不受理\n品名 | 單價\n螺絲 | 105", null],
     ["Prices include delivery. VAT is extra.\nItem | Price\nBolt | 100", false],
     ["Prices include shipping but not VAT\nItem | Price\nBolt | 100", false],
     ["Prices include UK delivery and are subject to VAT\nItem | Price\nBolt | 100", false],
@@ -354,7 +463,30 @@ describe("tax in the prices", () => {
     expect(layoutOf("品名 | 單價(未稅，5%外加)\n螺絲 | 105").taxRates[1]).toBeNull();
   });
 
-  it("does what the user says for every line", () => {
+  it.each<[string, number | null]>([
+    ["以上價格含稅 5%，訂金 30%", 5],
+    ["單價含稅(8%)", 8],
+    ["含營業稅 5% 內含", 5],
+    ["含5%營業稅及10%服務費", 5],
+    ["All prices include VAT at 20%", 20],
+    ["Prices include 20% VAT and 5% packing", 20],
+    // Percentages of something else, whatever stands between them.
+    ["以上價格含稅及10%服務費", null],
+    ["以上價格含稅 10% 服務費另計", null],
+    ["以上報價含稅、訂金 30%、驗收後付清", null],
+    ["以上報價含稅 訂金30% 尾款70%", null],
+    ["※以上含稅價・付款：簽約 40% 完工 60%", null],
+    ["以上為含稅價 現金付款另有 3% 折扣", null],
+    ["Prices include VAT and 50% deposit is required", null],
+    ["Prices include 10% service charge and VAT", null],
+    ["Prices incl. VAT 50% deposit with order", null],
+    ["All prices 20% off incl. VAT", null],
+  ])("takes a percentage for the tax only where it says so: %p", (note, rate) => {
+    const layout = layoutOf(`${note}\n品名 | 單價\n螺絲 | 105`);
+    expect([layout.withTax[1], layout.taxRates[1]]).toEqual([true, rate]);
+  });
+
+  it("does what the user says for the whole list", () => {
     const text = "品名 | 單價 | 備註\n甲 | 105 | 含稅\n乙 | 210 | 未稅\n丙 | 315";
     const layout = layoutOf(text);
     const prices = (withTax?: boolean) => {
@@ -363,7 +495,8 @@ describe("tax in the prices", () => {
       return rows.map(({ unitPrice }) => unitPrice);
     };
     expect(prices()).toEqual([100, 210, 315]);
-    expect(prices(true)).toEqual([100, 200, 300]);
+    // All that do not say themselves that there is none in them.
+    expect(prices(true)).toEqual([100, 210, 300]);
     expect(prices(false)).toEqual([105, 210, 315]);
   });
 });
@@ -391,6 +524,13 @@ describe("the currency of the prices", () => {
   it.each([
     ["幣別：美金\n品名 | 單價\n軸承 | 12.5", "USD"],
     ["Acme | All prices in USD\nItem | Price\nBearing | 12.5", "USD"],
+    ["Unit: USD\nItem | Price\nBearing | 12.5", "USD"],
+    ["(US$)\nItem | Price\nBearing | 12.5", "USD"],
+    ["All amounts in US dollars\nItem | Price\nBearing | 12.5", "USD"],
+    ["另有美金價格\n品名 | 單價\n軸承 | 400", null],
+    ["美金價格另計\n品名 | 單價\n軸承 | 400", null],
+    ["本產品以美金計價進口，價格隨匯率調整\n品名 | 單價\n軸承 | 400", null],
+    ["Prices in TWD; USD prices available\nItem | Price\nBearing | 400", "TWD"],
     ["品名 | 單價\n軸承 | 12.5\n以上以歐元計價", "EUR"],
     ["匯率：1 USD = 31.5 價格每週更新\n品名 | 單價\n軸承 | 400", null],
     ["美金匯款帳號 0123\n品名 | 單價\n軸承 | 400", null],
@@ -481,8 +621,51 @@ describe("readPrice", () => {
     ]);
     expect(read("單位：新台幣仟元\n品名 | 單價\n沖床 | 1.005").rows[0].unitPrice).toBe(1005);
     expect(read("品名 | 單價(萬元)\n廠房 | 350").rows[0].unitPrice).toBe(3500000);
-    // Not every thousand is about the unit.
-    expect(read("千元以下商品\n品名 | 單價\n螺絲 | 35").rows[0].unitPrice).toBe(35);
+    expect(read("品名 | 單價(萬元/坪)\n店面 | 85").rows[0].unitPrice).toBe(850000);
+    expect(read("車款 | 售價(萬)\n轎車 | 85.9").rows[0].unitPrice).toBe(859000);
+    expect(read("Item | Price (NT$'000)\nPress | 1,250").rows[0].unitPrice).toBe(1250000);
+  });
+
+  it.each([
+    "單位：千元", "單位：千元 未稅", "(金額單位：新台幣仟元，未稅)", "新台幣千元", "以上價格以千元計", "單位為千元，訂購滿 3 萬元免運",
+    "Prices are in NT$ thousands", "NT$ in thousands", "All prices in thousands of NT$",
+  ])("reads the prices in thousands where a note says %p", (note) => {
+    expect(read(`${note}\n品名 | 單價\n沖床 | 35`)).toMatchObject({ rows: [{ unitPrice: 35000 }], scale: 1000 });
+  });
+
+  it.each([
+    "千元以下商品",
+    "單位：新台幣元，訂購滿 1 萬元免運費",
+    "單位：元（滿3千元免運）",
+    "單位：元；最低出貨金額 5千元",
+    "以上單位為新台幣元，未滿 3 千元須加收運費",
+    "訂單滿萬元免運，出貨單位以箱計",
+    "計價單位：支，千元以上享 95 折",
+    "單位：元，單筆十萬元以上另有優惠",
+    "Sold in thousands",
+  ])("does not take an amount for the unit of the prices: %p", (note) => {
+    expect(read(`${note}\n品名 | 單價\n螺絲 | 35`)).toMatchObject({ rows: [{ unitPrice: 35 }], scale: 1 });
+    expect(read(`品名 | 單價\n螺絲 | 35\n${note}`).rows[0].unitPrice).toBe(35);
+  });
+
+  it("does not take an amount in a title for its unit either", () => {
+    for (const title of ["單價(滿萬元免運)", "單價（訂購滿 3 千元）", "單價(千元以上)"]) {
+      expect(read(`品名 | ${title}\n螺絲 | 35`).rows[0].unitPrice).toBe(35);
+    }
+  });
+
+  it("leaves prices in thousands as they are when the user says so, and cells that are in full", () => {
+    const layout = layoutOf("品名 | 單價(千元)\n沖床 | 1250\n模具 | 35500");
+    layout.products[1].inFull = [1];
+    const prices = (multiply?: boolean) => {
+      const { rows, scale } = readProducts(layout, layout.columns, { currency: "TWD", taxRateBp: 0, multiply });
+      expect(scale).toBe(1000);
+      return rows.map(({ unitPrice }) => unitPrice);
+    };
+    expect(prices()).toEqual([1250000, 35500]);
+    expect(prices(false)).toEqual([1250, 35500]);
+    layout.products[0].inFull = [1];
+    expect(readProducts(layout, layout.columns, { currency: "TWD", taxRateBp: 0 }).scale).toBe(1);
   });
 
   it("knows the signs of the list's own currency", () => {
@@ -528,6 +711,7 @@ describe("readProducts", () => {
       ],
       problems: [],
       saysWithTax: false,
+      scale: 1,
     });
   });
 
@@ -589,6 +773,7 @@ describe("readProducts", () => {
       ],
       problems: [],
       saysWithTax: false,
+      scale: 1,
     });
   });
 
@@ -598,8 +783,29 @@ describe("readProducts", () => {
       rows: [{ name: "螺帽", unitPrice: 35 }, { name: "墊片", unitPrice: 35 }],
       problems: [{ row: 2, name: "螺絲", problem: "unreadablePrice", value: "1,200" }],
     });
+    // Nor where the row is no longer than its titles, but there are words in the others.
+    for (const [titles, line] of [["品名,單價,備註", "墊片,20,小"], ["品名,單價,", "墊片,20,"], ["品名,單價,單位", "墊片,20,包"], ["品名,單價,規格", "墊片,20,M3"]]) {
+      const split = readLayout(parseText(`${titles}\n螺絲,1,200\n${line}`), "TWD");
+      expect(readProducts(split, split.columns, { currency: "TWD", taxRateBp: 500 })).toMatchObject({
+        rows: [{ name: "墊片", unitPrice: 20 }],
+        problems: [{ row: 2, name: "螺絲", problem: "unreadablePrice", value: "1,200" }],
+      });
+    }
+    // What a shop has of it, or the number of a model, is none.
+    for (const titles of ["品名,單價,庫存", "品名,單價,型號"]) {
+      const own = readLayout(parseText(`${titles}\n軸承,35,608\n軸承大,120,6204`), "TWD");
+      expect(readProducts(own, own.columns, { currency: "TWD", taxRateBp: 500 }).rows).toMatchObject([{ unitPrice: 35 }, { unitPrice: 120 }]);
+    }
     // In a spreadsheet, a column without a title is one of its own.
     expect(read("品名 | 單價\n螺絲 | 35 | 300").rows).toMatchObject([{ unitPrice: 35 }]);
+  });
+
+  it("reads what stands for the cell above it", () => {
+    expect(read("品名 | 規格 | 單位 | 單價 | 備註\n螺絲 | M3 | 包 | 105 | 含稅\n〃 | M4 | 〃 | 210 | 同上\n同上 | M5 | \" | 〃 | 同上").rows).toMatchObject([
+      { name: "螺絲", description: "M3", unit: "包", unitPrice: 100 },
+      { name: "螺絲", description: "M4", unit: "包", unitPrice: 200 },
+      { name: "螺絲", description: "M5", unit: "包", unitPrice: 200 },
+    ]);
   });
 
   it("reads text that a program wrote as a formula", () => {

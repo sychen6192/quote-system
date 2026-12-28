@@ -68,6 +68,13 @@ describe("parseText", () => {
     ]);
   });
 
+  it("takes a quote on its own for one, which stands for the cell above", () => {
+    expect(cells('螺絲\t包\t3\n螺帽\t"\t5\n墊片\t"\t2')).toEqual([["螺絲", "包", "3"], ["螺帽", '"', "5"], ["墊片", '"', "2"]]);
+    expect(cells('螺絲\t包\n螺帽\t"\n墊片\t"\n')).toEqual([["螺絲", "包"], ["螺帽", '"'], ["墊片", '"']]);
+    expect(cells('螺帽,",5\n1/2" 水管,包,3')).toEqual([["螺帽", '"', "5"], ['1/2" 水管', "包", "3"]]);
+    expect(cells('螺絲,"","\n兩行\n",""""')).toEqual([["螺絲", "", "\n兩行\n", '"']]);
+  });
+
   it.each([
     ["semicolons", "Name;Preis\nBolzen;1,50", [["Name", "Preis"], ["Bolzen", "1,50"]]],
     ["commas beside semicolons in quotes", '"a;b;c",1\n"d;e",2', [["a;b;c", "1"], ["d;e", "2"]]],
@@ -261,6 +268,24 @@ describe("readXlsx", () => {
       { row: 3, cells: ["燈泡", "5W", "", "", "80"] },
       { row: 5, cells: ["燈泡", "10W"] },
       { row: 6, cells: ["燈泡", "12W", "", "", "130"] },
+    ]);
+  });
+
+  it("remembers which numbers are shown in thousands", async () => {
+    const [sheet] = await readXlsx(
+      workbook({
+        styles: `<numFmts><numFmt numFmtId="200" formatCode="#,##0,"/><numFmt numFmtId="201" formatCode="[&gt;=1000]#,##0.0,&quot;K&quot;;0"/></numFmts>
+          <cellXfs><xf numFmtId="0"/><xf numFmtId="200"/><xf numFmtId="201"/></cellXfs>`,
+        sheet: `<row><c><v>1</v></c><c s="1"><v>1250000</v></c><c s="2"><v>35500</v></c></row>
+          <row><c><v>2</v></c><c s="1" t="str"><v>35.5</v></c><c s="2"><v>800</v></c></row>
+          <row><c><v>3</v></c><c s="1"/></row>`,
+        after: '<mergeCells><mergeCell ref="C1:C1"/><mergeCell ref="B1:B1"/><mergeCell ref="C2:C2"/></mergeCells>',
+      })
+    );
+    expect(sheet.rows).toEqual([
+      { row: 1, cells: ["1", "1250000", "35500"], inFull: [1, 2] },
+      { row: 2, cells: ["2", "35.5", "800"] },
+      { row: 3, cells: ["3"] },
     ]);
   });
 
