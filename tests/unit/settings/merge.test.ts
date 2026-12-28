@@ -70,7 +70,7 @@ describe("mergeSettings — env only (existing deployments)", () => {
         defaultNotes: "",
         defaultTerms: "",
         defaultSalesperson: "",
-        showAmountInWords: true,
+        showAmountInWords: null, // decided per quote, by its currency
         footerText: "",
         publicUrl: "",
       },
@@ -117,7 +117,7 @@ describe("mergeSettings — env only (existing deployments)", () => {
       defaultNotes: "Line 1\nLine 2",
       defaultTerms: "Net 30",
       defaultSalesperson: "",
-      showAmountInWords: false, // USD
+      showAmountInWords: null,
       footerText: "",
       publicUrl: "https://quote.example.com",
     });
@@ -239,12 +239,11 @@ describe("mergeSettings — derived fields", () => {
     expect(merge({}, { money: { currency } }).money.fractionDigits).toBe(digits);
   });
 
-  it.each<[string, Env, unknown, boolean]>([
-    ["TWD default", {}, {}, true],
-    ["USD from env", { CURRENCY: "USD" }, {}, false],
-    ["USD from db", {}, { money: { currency: "USD" } }, false],
-    ["TWD but turned off", {}, { quote: { showAmountInWords: false } }, false],
-    ["USD but turned on", { CURRENCY: "USD" }, { quote: { showAmountInWords: true } }, true],
+  it.each<[string, Env, unknown, boolean | null]>([
+    ["left open", {}, {}, null],
+    ["left open, whatever the currency", { CURRENCY: "USD" }, {}, null],
+    ["turned off", {}, { quote: { showAmountInWords: false } }, false],
+    ["turned on", { CURRENCY: "USD" }, { quote: { showAmountInWords: true } }, true],
   ])("showAmountInWords: %s", (_label, env, db, expected) => {
     expect(merge(env, db).quote.showAmountInWords).toBe(expected);
   });

@@ -19,6 +19,7 @@ function view(overrides: Partial<QuoteView> = {}): QuoteView {
     issuedDate: "2026-10-09",
     validUntil: "2026-11-08",
     salesperson: "陳志明",
+    currency: "TWD",
     customer: { companyName: "宏達電子股份有限公司", contactPerson: null, email: null, phone: null, address: null, vatNumber: null },
     items: [],
     taxRate: 5,

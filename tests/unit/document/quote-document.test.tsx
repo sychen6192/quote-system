@@ -32,7 +32,7 @@ const view = quoteViewFromForm(
     ],
     notes: "備註",
   },
-  { today: "2026-10-09", quotationNumber: "QT-1" }
+  { today: "2026-10-09", currency: "TWD", quotationNumber: "QT-1" }
 );
 
 const html = (interactive: boolean, shown = view) =>

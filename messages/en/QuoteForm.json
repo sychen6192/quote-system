@@ -65,7 +65,8 @@
     "shippingMethod": "Delivery method",
     "shippingDate": "Delivery date",
     "notes": "Notes",
-    "terms": "Terms & conditions"
+    "terms": "Terms & conditions",
+    "currency": "Currency"
   },
   "placeholders": {
     "contactPerson": "e.g. Jane Chen",
@@ -224,5 +225,8 @@
     "title": "This quote has just been accepted",
     "description": "An accepted quote cannot be edited. You can save your changes as a new quote instead.",
     "saveAsNew": "Save as a new quote"
+  },
+  "currency": {
+    "changed": "Now in {currency}. Amounts were not converted."
   }
 }

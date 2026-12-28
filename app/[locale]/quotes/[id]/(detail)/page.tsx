@@ -20,7 +20,6 @@ import { authMode } from "@/lib/auth/accounts";
 import { isAuthenticated } from "@/lib/auth/guard";
 import { pickCompanyName } from "@/lib/company-name";
 import { todayInTimeZone } from "@/lib/dates";
-import { minorUnitStep } from "@/lib/money";
 import { localizedPdfFilename } from "@/lib/pdf/labels";
 import { isPrivateOrigin } from "@/lib/public-url";
 import { quoteViewFromRecord } from "@/lib/quote-view";
@@ -85,12 +84,8 @@ export default async function QuoteDetailPage({ params }: { params: Params }) {
   const timeZone = settings.region.timezone;
   const today = todayInTimeZone(timeZone);
   // Rounded like the PDF and the saved totals (whole NT$ per line and for the tax).
-  const view = quoteViewFromRecord(quote, { today, minorUnitStep: minorUnitStep(branding.fractionDigits) });
-  const money = documentMoney(view, {
-    currency: branding.currency,
-    currencyLocale: branding.currencyLocale,
-    fractionDigits: branding.fractionDigits,
-  });
+  const view = quoteViewFromRecord(quote, { today, currency: branding.currency });
+  const money = documentMoney(view, branding);
   const date = (iso: string | null) => formatDocumentDate(iso, lang);
   const timestamp = timestampFormatter(lang, timeZone);
   const origin = await sharingOrigin(settings, requestHeaders);

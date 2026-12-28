@@ -271,7 +271,6 @@
     "currencyOtherPlaceholder": "例如：CHF",
     "localeOtherPlaceholder": "例如：de-CH",
     "sample": "範例",
-    "currencyWarning": "既有報價單的金額不會換算。",
     "timeTitle": "日期與時間",
     "timezone": "時區",
     "timezonePlaceholder": "選擇時區",
@@ -280,7 +279,8 @@
     "timezoneEmpty": "找不到符合的時區。",
     "taiwanTitle": "臺灣在地功能",
     "vatLookup": "統一編號查詢",
-    "vatLookupHint": "輸入統一編號即可帶入公司名稱與地址。"
+    "vatLookupHint": "輸入統一編號即可帶入公司名稱與地址。",
+    "currencyHint": "新報價單預設使用，每張也可以另外選。"
   },
   "about": {
     "title": "關於",

@@ -4,7 +4,6 @@ import { answerEmail } from "@/components/emails/answer-email";
 import { localeOfRegion } from "@/i18n/locales";
 import { todayInTimeZone } from "@/lib/dates";
 import { sendMail } from "@/lib/email/send";
-import { minorUnitStep } from "@/lib/money";
 import { localizedPdfFilename } from "@/lib/pdf/labels";
 import { renderQuotePdf } from "@/lib/pdf/quote-pdf";
 import { quoteViewFromRecord } from "@/lib/quote-view";
@@ -40,7 +39,7 @@ export async function notifyOfAnswer(quote: SharedQuote): Promise<void> {
     const branding = await getDocumentBranding("pdf");
     const accepted = answer.decision === "accepted";
     const { subject, html, text } = answerEmail({
-      view: quoteViewFromRecord(quote, { today, minorUnitStep: minorUnitStep(branding.fractionDigits) }),
+      view: quoteViewFromRecord(quote, { today, currency: branding.currency }),
       answer,
       branding,
       link: origin ? `${origin}/${lang}/quotes/${quote.id}` : null,

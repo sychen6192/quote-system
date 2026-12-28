@@ -14,7 +14,6 @@ import { todayInTimeZone } from "@/lib/dates";
 import { uniqueEmails } from "@/lib/email/address";
 import { sendMail } from "@/lib/email/send";
 import type { MailFailureReason } from "@/lib/email/types";
-import { minorUnitStep } from "@/lib/money";
 import { localizedPdfFilename } from "@/lib/pdf/labels";
 import { renderQuotePdf } from "@/lib/pdf/quote-pdf";
 import { isPrivateOrigin } from "@/lib/public-url";
@@ -114,7 +113,7 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
         ? await ensureQuoteLink(viewer, id, { markSent: false, origin: requestOrigin(requestHeaders) })
         : null;
     const props = quoteEmailProps({
-      view: quoteViewFromRecord(quote, { today, minorUnitStep: minorUnitStep(branding.fractionDigits) }),
+      view: quoteViewFromRecord(quote, { today, currency: branding.currency }),
       branding,
       lang,
       message,

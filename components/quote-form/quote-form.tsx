@@ -74,6 +74,7 @@ import {
   StatusNoticeBanner,
 } from "./banners";
 import { createDraftCarrier, expectedVersionArg } from "./conflict";
+import { CurrencySelect } from "./currency-select";
 import { CustomerSection } from "./customer-section";
 import { DetailsSection } from "./details-section";
 import {
@@ -696,6 +697,7 @@ export function QuoteForm({
                       setOpenSections((current) => ({ ...current, [id]: open }))
                     }
                     summary={<SectionSummary id={id} />}
+                    aside={id === "items" ? <CurrencySelect /> : undefined}
                   >
                     {id === "customer" ? (
                       <CustomerSection />

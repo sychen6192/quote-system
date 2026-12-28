@@ -10,11 +10,12 @@ import {
   amountInWords,
   documentMoney,
   formatAmount,
-  formatUnitPrice,
   formatDocumentTimestamp,
   formatQuantity,
   formatTotal,
+  formatUnitPrice,
   present,
+  showsAmountInWords,
   type DocumentMoney,
 } from "@/components/quote-document/format";
 import { fillLabel, type QuoteDocumentLabels } from "@/components/quote-document/label-keys";
@@ -25,6 +26,7 @@ import type { QuoteView } from "@/lib/quote-view";
 import type { DocumentBranding } from "@/lib/settings/types";
 import { signaturePath, signatureViewBox } from "@/lib/signature";
 import { pdfWrapSyllables } from "./line-wrap";
+import { pdfMoneyText } from "./money-text";
 import { numberColumnWidths } from "./table-layout";
 import { estimateLineCount } from "./text-metrics";
 
@@ -228,11 +230,7 @@ const s = StyleSheet.create({
 export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocumentProps) {
   const accent = documentAccent(branding.brandColor);
   // Every figure in one format, so the printed amounts add up (see documentMoney).
-  const money: DocumentMoney = documentMoney(view, {
-    currency: branding.currency,
-    currencyLocale: branding.currencyLocale,
-    fractionDigits: branding.fractionDigits,
-  });
+  const money: DocumentMoney = documentMoney(view, branding);
   const { company } = branding;
   const { customer, totals, acceptance } = view;
 
@@ -257,8 +255,9 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
   const number = view.quotationNumber ?? "";
   // Unit price and amount columns grow with their longest figure, so very
   // large values never run into each other (the item column absorbs it).
-  const prices = view.items.map((item) => formatUnitPrice(item.unitPrice, money));
-  const amounts = view.items.map((item) => formatAmount(item.amount, money));
+  const figure = (text: string) => pdfMoneyText(text, money.currency);
+  const prices = view.items.map((item) => figure(formatUnitPrice(item.unitPrice, money)));
+  const amounts = view.items.map((item) => figure(formatAmount(item.amount, money)));
   const numberCols = numberColumnWidths(prices, amounts, {
     price: labels.colUnitPrice,
     amount: labels.colAmount,
@@ -405,7 +404,7 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
                   {item.description ? <Lines text={item.description} style={s.description} /> : null}
                 </View>
                 <Text style={[s.td, s.colQty]}>
-                  {formatQuantity(item.quantity, money.currencyLocale)}
+                  {figure(formatQuantity(item.quantity, money.currencyLocale))}
                   {item.unit ? <Text style={s.unit}> {item.unit}</Text> : null}
                 </Text>
                 <Text style={[s.td, s.colPrice, priceCol, { fontSize: numberCols.price.fontSize }]}>
@@ -438,13 +437,13 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
           </View>
           <View style={s.totals}>
             {totalRows(view, money, labels, lang, { minus: "-" }).map((row) => (
-              <TotalRow key={row.field} label={row.label} value={row.value} />
+              <TotalRow key={row.field} label={row.label} value={figure(row.value)} />
             ))}
             <View style={[s.grandTotal, { backgroundColor: accent.soft, borderTopColor: accent.color }]}>
               <Text style={s.grandLabel}>{labels.total}</Text>
-              <Text style={[s.grandValue, { color: accent.text }]}>{formatTotal(totals.total, money)}</Text>
+              <Text style={[s.grandValue, { color: accent.text }]}>{figure(formatTotal(totals.total, money))}</Text>
             </View>
-            {branding.showAmountInWords ? (
+            {showsAmountInWords(branding.showAmountInWords, money) ? (
               <View style={s.words}>
                 <Text style={s.wordsLabel}>{labels.amountInWords}</Text>
                 <Text style={s.wordsValue}>{amountInWords(totals.total, money, lang)}</Text>

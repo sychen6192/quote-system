@@ -1,17 +1,15 @@
 // Settings actions + service against a real, migrated Postgres. Skipped
 // unless TEST_DATABASE_URL is set.
-// WARNING: clears app_settings, app_secrets and branding_assets in that database.
+// WARNING: clears app_settings, app_secrets, branding_assets and every quote in that database.
 //   TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/qs_a3 npx jest tests/unit/settings/db.integration
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
 jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 
 import { sql } from "drizzle-orm";
 import { deleteBrandingAsset, saveSecrets, saveSettings, uploadBrandingAsset } from "@/actions/settings";
-import { closeDb, db } from "@/db";
+import { db } from "@/db";
 import { getBrandingAsset, getSettings, getSettingsProvenance, invalidateSettingsCache } from "@/services/settings";
-
-const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
-const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
+import { describeDb, useTestDatabase } from "../../helpers/test-database";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
@@ -27,9 +25,9 @@ async function storedData(): Promise<unknown> {
 
 describeDb("settings against Postgres", () => {
   const ORIGINAL_ENV = { ...process.env };
+  useTestDatabase();
 
   beforeAll(() => {
-    process.env.DATABASE_URL = TEST_DATABASE_URL;
     process.env.AUTH_SECRET = "integration-test-secret";
   });
 
@@ -40,8 +38,7 @@ describeDb("settings against Postgres", () => {
     invalidateSettingsCache();
   });
 
-  afterAll(async () => {
-    await closeDb();
+  afterAll(() => {
     process.env = ORIGINAL_ENV;
   });
 
@@ -94,6 +91,34 @@ describeDb("settings against Postgres", () => {
     await db.execute(sql`INSERT INTO app_settings (id, data) VALUES (1, '{"company":"oops"}'::jsonb)`);
     expect(await saveSettings("company", { name: "Fixed" })).toEqual({ success: true });
     expect(await storedData()).toEqual({ company: { name: "Fixed" } });
+  });
+
+  it("changing the currency leaves existing quotes in the one they were written in", async () => {
+    const insert = (number: string, currency: string | null) =>
+      db.execute(sql`insert into quotations (quotation_number, currency, salesperson, valid_until)
+        values (${number}, ${currency}, 'Alice', '2026-11-08')`);
+    const currencies = async () =>
+      ((await db.execute(sql`select currency from quotations order by quotation_number`)) as unknown as { currency: string | null }[]).map(
+        (row) => row.currency
+      );
+    await db.execute(sql`truncate quote_events, quotation_items, quotations, customers restart identity cascade`);
+    try {
+      await insert("A-1", null);
+      await insert("A-2", "USD");
+      // Something else in the settings does not touch them.
+      await saveSettings("appearance", { brandColor: "#0f766e" });
+      expect(await currencies()).toEqual([null, "USD"]);
+
+      expect(await saveSettings("money", { currency: "EUR" })).toEqual({ success: true });
+      expect(await currencies()).toEqual(["TWD", "USD"]);
+      expect((await getSettings()).money.currency).toBe("EUR");
+
+      await insert("A-3", null);
+      expect(await saveSettings("money", { currency: "JPY" })).toEqual({ success: true });
+      expect(await currencies()).toEqual(["TWD", "USD", "EUR"]);
+    } finally {
+      await db.execute(sql`truncate quote_events, quotation_items, quotations, customers restart identity cascade`);
+    }
   });
 
   it("stores, serves and deletes branding uploads", async () => {

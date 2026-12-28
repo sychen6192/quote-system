@@ -31,6 +31,7 @@ export const FORM_FIELDS = [
   "salesperson",
   "issuedDate",
   "validUntil",
+  "currency",
   "items",
   "taxRate",
   "discountType",
@@ -56,7 +57,7 @@ export const ITEM_FIELDS = [
 export const SECTION_FIELDS: Record<SectionId, readonly FormFieldName[]> = {
   customer: ["companyName", "contactPerson", "email", "phone", "vatNumber", "address"],
   details: ["title", "salesperson", "issuedDate", "validUntil"],
-  items: ["items"],
+  items: ["currency", "items"],
   totals: ["taxRate", "discountType", "discountValue", "otherFees"],
   terms: ["paymentMethod", "shippingMethod", "shippingDate", "notes", "terms"],
 };
@@ -199,7 +200,7 @@ export function lenientNumber(value: unknown): number {
 /**
  * The same conversions as quoteRecordValues on the server (cents, basis
  * points), applied to whatever the form holds while typing. Pass the
- * currency's minorUnitStep so the figures are rounded as they will be saved.
+ * currency's unit step so the figures are rounded as they will be saved.
  */
 export function formTotals(
   values: Partial<
@@ -225,15 +226,15 @@ export function formTotals(
   });
 }
 
-/**
- * Cents rounded the way formatMoney displays them (half away from zero), e.g.
- * 45016250 → 45016300 for TWD (0 fraction digits).
- */
-export function roundToDisplayed(cents: number, fractionDigits: number): number {
-  const digits = Math.min(Math.max(Math.trunc(fractionDigits) || 0, 0), 2);
-  const step = 10 ** (2 - digits);
-  const rounded = Math.round(Math.abs(cents) / step) * step;
-  return cents < 0 ? -rounded : rounded;
+/** Whether any price or other amount (not just a percentage) has been typed. */
+export function hasPrices(
+  values: Partial<Pick<QuoteFormValues, "items" | "discountType" | "discountValue" | "otherFees">>
+): boolean {
+  return (
+    (values.items ?? []).some((item) => lenientNumber(item?.unitPrice) > 0) ||
+    lenientNumber(values.otherFees) > 0 ||
+    (values.discountType !== "percent" && lenientNumber(values.discountValue) > 0)
+  );
 }
 
 /**

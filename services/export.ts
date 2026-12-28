@@ -1,6 +1,6 @@
 import "server-only";
 import type { AppLocale } from "@/i18n/locales";
-import { minorUnitStep, toDecimalString } from "@/lib/money";
+import { minorUnitStep, quoteMoney, toDecimalString, type MoneySettings } from "@/lib/money";
 import type { DisplayStatus } from "@/lib/status";
 import enStatus from "@/messages/en/Status.json";
 import zhStatus from "@/messages/zh-TW/Status.json";
@@ -120,8 +120,8 @@ const STATUS_LABELS: Record<AppLocale, Record<DisplayStatus, string>> = {
 
 export type QuotesCsvOptions = {
   locale: AppLocale;
-  currency: string;
-  fractionDigits: number;
+  /** the configured currency; each row is in its quote's own */
+  money: MoneySettings;
 };
 
 /** BOM and the localised header line: written once, before any batch. */
@@ -136,16 +136,17 @@ export function quotesCsvRows(rows: QuoteListItem[], options: QuotesCsvOptions):
   // Amounts use the currency's digits, unless that would drop cents: quotes
   // saved before amounts were rounded to the displayed unit (TWD before
   // 1.0.1) may hold e.g. 1665 cents of tax, written as 16.65, not 17.
-  const step = minorUnitStep(options.fractionDigits);
-  const money = (cents: number | null | undefined): TrustedCell => {
+  const decimal = (cents: number | null | undefined, digits: number): TrustedCell => {
     const value = typeof cents === "number" && Number.isFinite(cents) ? Math.round(cents) : 0;
-    return { trusted: toDecimalString(value, value % step === 0 ? options.fractionDigits : 2) };
+    return { trusted: toDecimalString(value, value % minorUnitStep(digits) === 0 ? digits : 2) };
   };
   const date = (value: string | null | undefined): TrustedCell => ({
     trusted: value ? value.slice(0, 10) : "",
   });
 
   const records: CsvCell[][] = rows.map((q) => {
+    const { currency, fractionDigits } = quoteMoney(q.currency, options.money);
+    const money = (cents: number | null | undefined) => decimal(cents, fractionDigits);
     const cells: Record<Column, CsvCell> = {
       quotationNumber: q.quotationNumber,
       title: q.title,
@@ -158,7 +159,7 @@ export function quotesCsvRows(rows: QuoteListItem[], options: QuotesCsvOptions):
       phone: q.customer?.phone,
       vatNumber: q.customer?.vatNumber,
       salesperson: q.salesperson,
-      currency: { trusted: options.currency },
+      currency: { trusted: currency },
       subtotal: money(q.subtotal),
       discount: money(q.discountAmount),
       tax: money(q.taxAmount),

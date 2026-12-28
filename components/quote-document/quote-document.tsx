@@ -13,11 +13,12 @@ import {
   amountInWords,
   documentMoney,
   formatAmount,
-  formatUnitPrice,
   formatDocumentTimestamp,
   formatQuantity,
   formatTotal,
+  formatUnitPrice,
   present,
+  showsAmountInWords,
   type DocumentMoney,
 } from "./format";
 import { fillLabel, type QuoteDocumentLabels } from "./label-keys";
@@ -62,11 +63,7 @@ export function QuoteDocument({
 }: QuoteDocumentProps) {
   const accent = documentAccent(branding.brandColor);
   // Every figure in one format, so the printed amounts add up (see documentMoney).
-  const money: DocumentMoney = documentMoney(view, {
-    currency: branding.currency,
-    currencyLocale: branding.currencyLocale,
-    fractionDigits: branding.fractionDigits,
-  });
+  const money: DocumentMoney = documentMoney(view, branding);
   const { company } = branding;
   const { customer, totals, acceptance } = view;
 
@@ -383,7 +380,7 @@ export function QuoteDocument({
                 {formatTotal(totals.total, money)}
               </Desc>
             </div>
-            {branding.showAmountInWords ? (
+            {showsAmountInWords(branding.showAmountInWords, money) ? (
               <div className="mt-1.5 flex justify-between gap-3 px-3 text-[11px] text-slate-600">
                 <Term list={!interactive} className="shrink-0 text-slate-500">
                   {labels.amountInWords}

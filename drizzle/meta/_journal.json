@@ -43,6 +43,13 @@
       "when": 1798459649841,
       "tag": "0005_quote_links",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798462091048,
+      "tag": "0006_quote_currency",
+      "breakpoints": true
     }
   ]
 }

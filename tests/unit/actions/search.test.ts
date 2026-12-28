@@ -32,9 +32,9 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe.each([
-  ["searchCustomers", searchCustomers, mockCustomers, mockRecent],
-  ["searchProducts", searchProducts, mockProducts, mockRecentProducts],
-] as const)("%s", (_name, action, service, recent) => {
+  ["searchCustomers", searchCustomers, mockCustomers, mockRecent, 8],
+  ["searchProducts", searchProducts, mockProducts, mockRecentProducts, { currency: undefined, limit: 8 }],
+] as const)("%s", (_name, action, service, recent, query) => {
   it.each(["ac", ""])("returns UNAUTHORIZED first (%p)", async (q) => {
     mockAuth.mockRejectedValueOnce(new Error("UNAUTHENTICATED"));
     await expect(action(q)).resolves.toMatchObject({ success: false, code: "UNAUTHORIZED" });
@@ -45,17 +45,17 @@ describe.each([
   it("trims, caps the query length and limits to 8 results", async () => {
     const res = await action(`  ${"a".repeat(150)}  `);
     expect(res.success).toBe(true);
-    expect(service).toHaveBeenCalledWith("a".repeat(100), 8);
+    expect(service).toHaveBeenCalledWith("a".repeat(100), query);
   });
 
   it("drops NUL and control characters (Postgres rejects NUL)", async () => {
     await action("ac\u0000me");
-    expect(service).toHaveBeenCalledWith("acme", 8);
+    expect(service).toHaveBeenCalledWith("acme", query);
   });
 
   it("searches with a single character", async () => {
     await action(" 台 ");
-    expect(service).toHaveBeenCalledWith("台", 8);
+    expect(service).toHaveBeenCalledWith("台", query);
   });
 
   it("returns INTERNAL (logged) when the query fails", async () => {
@@ -67,12 +67,19 @@ describe.each([
 });
 
 describe.each([
-  ["searchCustomers", searchCustomers, mockCustomers, mockRecent, { companyName: "Recent Co" }],
-  ["searchProducts", searchProducts, mockProducts, mockRecentProducts, { productName: "Recent item", unitPrice: 200 }],
-] as const)("%s with nothing typed", (_name, action, service, recent, first) => {
+  ["searchCustomers", searchCustomers, mockCustomers, mockRecent, 8, { companyName: "Recent Co" }],
+  [
+    "searchProducts",
+    searchProducts,
+    mockProducts,
+    mockRecentProducts,
+    { currency: undefined, limit: 8 },
+    { productName: "Recent item", unitPrice: 200 },
+  ],
+] as const)("%s with nothing typed", (_name, action, service, recent, query, first) => {
   it.each(["", "   ", "\u0000", null, 42])("lists the most recent entries for %p", async (q) => {
     await expect(action(q)).resolves.toEqual({ success: true, data: [first] });
-    expect(recent).toHaveBeenCalledWith(8);
+    expect(recent).toHaveBeenCalledWith(query);
     expect(service).not.toHaveBeenCalled();
   });
 
@@ -81,5 +88,19 @@ describe.each([
     const res = await action("");
     expect(res).toMatchObject({ success: false, code: "INTERNAL" });
     expect(JSON.stringify(res)).not.toContain("relation");
+  });
+});
+
+describe("searchProducts: the quote's currency", () => {
+  it("is passed on", async () => {
+    await searchProducts("wid", "USD");
+    expect(mockProducts).toHaveBeenCalledWith("wid", { currency: "USD", limit: 8 });
+    await searchProducts("", "USD");
+    expect(mockRecentProducts).toHaveBeenCalledWith({ currency: "USD", limit: 8 });
+  });
+
+  it.each(["", "usd", "ABC", "USD'; --", 42, null, { currency: "USD" }])("is ignored when it is not one (%p)", async (currency) => {
+    await searchProducts("wid", currency);
+    expect(mockProducts).toHaveBeenCalledWith("wid", { currency: undefined, limit: 8 });
   });
 });

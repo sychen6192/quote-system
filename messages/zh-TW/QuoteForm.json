@@ -65,7 +65,8 @@
     "shippingMethod": "交貨方式",
     "shippingDate": "交貨日期",
     "notes": "備註",
-    "terms": "報價條款"
+    "terms": "報價條款",
+    "currency": "幣別"
   },
   "placeholders": {
     "contactPerson": "例如：王小明",
@@ -224,5 +225,8 @@
     "title": "這張報價單剛成交",
     "description": "已成交的報價單不能修改。您可以把修改內容存成新的報價單。",
     "saveAsNew": "存成新報價單"
+  },
+  "currency": {
+    "changed": "已改用 {currency}，金額沒有換算。"
   }
 }

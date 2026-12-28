@@ -40,14 +40,7 @@ export function quoteEmailProps({
       number: view.quotationNumber ?? "",
       title: view.title,
       validUntil: formatDocumentDate(view.validUntil, lang),
-      total: formatTotal(
-        view.totals.total,
-        documentMoney(view, {
-          currency: branding.currency,
-          currencyLocale: branding.currencyLocale,
-          fractionDigits: branding.fractionDigits,
-        })
-      ),
+      total: formatTotal(view.totals.total, documentMoney(view, branding)),
       recipientName: view.customer.contactPerson ?? view.customer.companyName,
     },
     message: present(message ?? null),

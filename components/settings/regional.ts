@@ -1,27 +1,5 @@
-// Currency, money-locale and time-zone options for the Settings page.
+// Money-locale and time-zone options for the Settings page.
 // Pure and client-safe; every Intl call degrades gracefully.
-
-export const COMMON_CURRENCIES = [
-  "TWD",
-  "USD",
-  "EUR",
-  "JPY",
-  "CNY",
-  "HKD",
-  "SGD",
-  "GBP",
-  "KRW",
-  "AUD",
-  "CAD",
-  "MYR",
-  "THB",
-  "VND",
-  "PHP",
-  "IDR",
-  "INR",
-  "CHF",
-  "NZD",
-] as const;
 
 export const COMMON_MONEY_LOCALES = [
   "zh-TW",
@@ -35,15 +13,6 @@ export const COMMON_MONEY_LOCALES = [
   "de-DE",
   "fr-FR",
 ] as const;
-
-/** "TWD" → "New Taiwan Dollar" in the UI language (the code when unknown). */
-export function currencyName(code: string, uiLocale: string): string {
-  try {
-    return new Intl.DisplayNames([uiLocale], { type: "currency" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
 
 /** "zh-TW" → "Chinese (Taiwan)" in the UI language (the tag when unknown). */
 export function localeName(tag: string, uiLocale: string): string {

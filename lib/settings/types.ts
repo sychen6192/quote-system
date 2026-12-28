@@ -31,7 +31,8 @@ export type EffectiveSettings = {
     defaultNotes: string;
     defaultTerms: string;
     defaultSalesperson: string;
-    showAmountInWords: boolean;
+    /** null: not chosen, so only quotes in TWD show it */
+    showAmountInWords: boolean | null;
     footerText: string;
     /** origin of the customers' links, e.g. https://quote.example.com; "" = whatever staff use */
     publicUrl: string;
@@ -73,7 +74,7 @@ export type PublicAppConfig = {
   defaultTaxRate: number;
   validityDays: number;
   defaultSalesperson: string;
-  showAmountInWords: boolean;
+  showAmountInWords: boolean | null;
   timezone: string;
   brandColor: string;
   twVatLookup: boolean;
@@ -95,10 +96,11 @@ export type DocumentBranding = {
   /** null when no stamp is configured */
   stampSrc: string | null;
   brandColor: string;
+  /** the configured currency; a quote may be in another (lib/money quoteMoney) */
   currency: string;
   currencyLocale: string;
   fractionDigits: number;
-  showAmountInWords: boolean;
+  showAmountInWords: boolean | null;
   footerText: string;
   timezone: string;
 };

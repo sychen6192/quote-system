@@ -6,6 +6,7 @@ jest.mock("@/db", () => {
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
 jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/services/settings", () => ({ invalidateSettingsCache: jest.fn() }));
+jest.mock("@/services/quote-currency", () => ({ recordQuoteCurrencies: jest.fn() }));
 
 import { revalidatePath } from "next/cache";
 import type { SQL } from "drizzle-orm";
@@ -17,6 +18,7 @@ import { SHARED_VIEWER } from "../../helpers/guard";
 import { openSecret } from "@/lib/server/secret-box";
 import { MAX_BRANDING_BYTES } from "@/lib/settings/branding";
 import type { SettingsSection } from "@/lib/settings/schema";
+import { recordQuoteCurrencies } from "@/services/quote-currency";
 import { invalidateSettingsCache } from "@/services/settings";
 
 const PNG = Buffer.from(
@@ -153,6 +155,21 @@ describe("saveSettings", () => {
     );
     expect(query.sql).toContain('"app_settings"."data"');
     expect(JSON.stringify(query.params)).not.toContain("ignored");
+  });
+
+  it("settles the currency of existing quotes before it changes, or changes nothing", async () => {
+    const record = recordQuoteCurrencies as jest.Mock;
+    await saveSettings("company", { name: "Acme" });
+    expect(record).not.toHaveBeenCalled();
+
+    record.mockImplementationOnce(async () => expect(mockInsert).toHaveBeenCalledTimes(1));
+    await expect(saveSettings("money", { currency: "USD" })).resolves.toEqual({ success: true });
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(mockInsert).toHaveBeenCalledTimes(2);
+
+    record.mockRejectedValueOnce(new Error("lock timeout"));
+    await expect(saveSettings("money", { currency: "EUR" })).resolves.toMatchObject({ success: false, code: "INTERNAL" });
+    expect(mockInsert).toHaveBeenCalledTimes(2);
   });
 });
 

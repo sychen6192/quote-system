@@ -138,7 +138,9 @@ describe("resolveSettingsFields", () => {
           expect(expected).toBe(effective.company.name);
           continue;
         }
-        if (section === "money" && key === "currency") expected = String(expected);
+        // Left open it follows each quote's currency; the page shows what that
+        // means for the configured one.
+        if (key === "showAmountInWords") expected ??= effective.money.currency === "TWD";
         expect({ section, key, value }).toEqual({ section, key, value: expected });
       }
     }

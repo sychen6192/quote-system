@@ -190,6 +190,31 @@ describe("updateQuote", () => {
     const usd = txMock.argsOf("update", "set")[1] as Record<string, unknown>;
     expect(usd).toMatchObject({ subtotal: 100_300, discountAmount: 5_015, taxAmount: 4_764, totalAmount: 100_049 });
   });
+
+  describe("currency", () => {
+    const saved = () => txMock.argsOf("update", "set")[1] as Record<string, unknown>;
+    // 1.5 × 3.35 = 5.025: US$5.03, or NT$5.
+    const input = (currency?: string) =>
+      validInput({ currency, discountValue: 0, taxRate: 0, items: [{ productName: "Widget", quantity: 1.5, unitPrice: 3.35 }] });
+
+    it("keeps the quote's own when the form does not send one, and rounds to it", async () => {
+      useTx({ select: [[{ id: 1, customerId: 42, currency: "USD" }], [{ n: 0 }]] });
+      await updateQuote(1, input());
+      expect(saved()).toMatchObject({ currency: "USD", totalAmount: 503 });
+    });
+
+    it("falls back to the configured one for a quote without any", async () => {
+      useTx({ select: [[{ id: 1, customerId: 42, currency: null }], [{ n: 0 }]] });
+      await updateQuote(1, input());
+      expect(saved()).toMatchObject({ currency: "TWD", totalAmount: 500 });
+    });
+
+    it("changes to the one that was picked", async () => {
+      useTx({ select: [[{ id: 1, customerId: 42, currency: "TWD" }], [{ n: 0 }]] });
+      await updateQuote(1, input("USD"));
+      expect(saved()).toMatchObject({ currency: "USD", totalAmount: 503 });
+    });
+  });
 });
 
 // Two open editors (phone and desktop) must not silently overwrite each other.

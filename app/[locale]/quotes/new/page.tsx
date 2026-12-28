@@ -69,6 +69,7 @@ export default async function NewQuotePage({
   const defaults = {
     today,
     validityDays: settings.quote.validityDays,
+    currency: settings.money.currency,
     taxRate: settings.quote.defaultTaxRate,
     // Whoever is signed in; without accounts Settings' default salesperson,
     // else the one on the last quote saved on this device.

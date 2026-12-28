@@ -2,12 +2,12 @@ import {
   collectErrorPaths,
   emptyItem,
   formTotals,
+  hasPrices,
   isFormPath,
   lenientNumber,
   mapServerFieldErrors,
   moneyBreakParts,
   normalizeDecimalInput,
-  roundToDisplayed,
   previewFieldToFormPath,
   quoteDraftKey,
   quoteDraftPrefix,
@@ -90,7 +90,7 @@ describe("formTotals", () => {
       ],
     };
     const parsed = quoteFormSchema.parse(values);
-    expect(formTotals(values)).toEqual(quoteRecordValues(parsed).totals);
+    expect(formTotals(values)).toEqual(quoteRecordValues(parsed, { currency: "USD" }).totals);
   });
 
   it("treats half-typed values leniently", () => {
@@ -320,14 +320,23 @@ describe("emptyItem", () => {
   });
 });
 
-describe("roundToDisplayed", () => {
-  it("rounds cents to the currency's displayed precision", () => {
-    expect(roundToDisplayed(45016250, 0)).toBe(45016300);
-    expect(roundToDisplayed(45016249, 0)).toBe(45016200);
-    expect(roundToDisplayed(-150, 0)).toBe(-200);
-    expect(roundToDisplayed(12345, 2)).toBe(12345);
-    expect(roundToDisplayed(12345, 1)).toBe(12350);
-    expect(roundToDisplayed(12345, 3)).toBe(12345);
+describe("hasPrices", () => {
+  it("is false while no amount has been typed", () => {
+    expect(hasPrices({})).toBe(false);
+    expect(hasPrices({ items: [{ productName: "A", quantity: 2, unitPrice: "" }], otherFees: 0 })).toBe(false);
+    expect(hasPrices({ items: [{ productName: "A", quantity: 2, unitPrice: "abc" }] })).toBe(false);
+  });
+
+  it("does not count a percentage: it means the same in every currency", () => {
+    expect(hasPrices({ discountType: "percent", discountValue: 10 })).toBe(false);
+  });
+
+  it.each([
+    ["a unit price", { items: [{ productName: "", quantity: "", unitPrice: "12.5" }] }],
+    ["an amount discount", { discountType: "amount" as const, discountValue: "100" }],
+    ["other fees", { otherFees: "1" }],
+  ])("is true with %s", (_name, values) => {
+    expect(hasPrices(values)).toBe(true);
   });
 });
 

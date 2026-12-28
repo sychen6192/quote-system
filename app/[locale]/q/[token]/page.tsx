@@ -26,7 +26,6 @@ import { Button } from "@/components/ui/button";
 import { getSignedIn } from "@/lib/auth/guard";
 import { pickCompanyName } from "@/lib/company-name";
 import { todayInTimeZone } from "@/lib/dates";
-import { minorUnitStep } from "@/lib/money";
 import { localizedPdfFilename } from "@/lib/pdf/labels";
 import { quoteViewFromRecord } from "@/lib/quote-view";
 import { normalizeStatus } from "@/lib/status";
@@ -107,7 +106,7 @@ export default async function CustomerQuotePage({ params }: { params: Params }) 
   }
 
   const today = todayInTimeZone(branding.timezone);
-  const view = quoteViewFromRecord(quote, { today, minorUnitStep: minorUnitStep(branding.fractionDigits) });
+  const view = quoteViewFromRecord(quote, { today, currency: branding.currency });
   // The company seal takes a sign-in everywhere else.
   const customerBranding = {
     ...branding,

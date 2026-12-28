@@ -8,6 +8,7 @@ import {
   formatTotal,
   formatUnitPrice,
   present,
+  showsAmountInWords,
 } from "@/components/quote-document/format";
 
 const TWD = { currency: "TWD", currencyLocale: "zh-TW", fractionDigits: 0 };
@@ -69,6 +70,15 @@ describe("amountInWords", () => {
   it("prefixes other currencies with their code", () => {
     expect(amountInWords(100000, USD, "zh-TW")).toBe("USD 壹仟元整");
     expect(amountInWords(123456, USD, "en")).toBe("USD One thousand two hundred thirty-four and 56/100 only");
+  });
+});
+
+describe("showsAmountInWords", () => {
+  it("is a custom of NT$ quotes, unless Settings says otherwise", () => {
+    expect(showsAmountInWords(null, TWD)).toBe(true);
+    expect(showsAmountInWords(null, USD)).toBe(false);
+    expect(showsAmountInWords(true, USD)).toBe(true);
+    expect(showsAmountInWords(false, TWD)).toBe(false);
   });
 });
 

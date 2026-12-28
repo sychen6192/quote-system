@@ -5,9 +5,9 @@
     "title": "Accepted this month",
     "count": "{count, plural, =0 {None yet} one {# quote} other {# quotes}}",
     "lastMonth": "Last month {amount}",
-    "range": "Last {months} months",
+    "range": "Last {months} months{currency, select, none {} other { ({currency})}}",
     "quotes": "{count, plural, one {# quote} other {# quotes}}",
-    "chart": "Accepted amount per month, last {months} months",
+    "chart": "Accepted per month, last {months} months{currency, select, none {} other { ({currency})}}",
     "month": "{month}: {amount}, {count, plural, one {# quote} other {# quotes}}",
     "empty": "No accepted quotes in the last {months} months"
   },

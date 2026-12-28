@@ -2,6 +2,7 @@
 // (zodResolver), saveSettings and the DB/env readers all use these schemas.
 // Every message is a KEY of the "Validation" i18n namespace.
 import { z } from "zod";
+import { isSupportedCurrency } from "@/lib/currencies";
 import { parsePublicUrl } from "@/lib/public-url";
 import { validateQuoteNumberPattern } from "@/lib/quote-number";
 import type { BrandingKind } from "./types";
@@ -49,21 +50,6 @@ export function isEmail(value: string): boolean {
 
 export function isBrandColor(value: string): boolean {
   return BRAND_COLOR_RE.test(value);
-}
-
-/** ISO 4217 code that this runtime's Intl can format. */
-export function isSupportedCurrency(code: string): boolean {
-  if (!/^[A-Z]{3}$/.test(code)) return false;
-  try {
-    // Intl.NumberFormat accepts any well-formed code ("ABC"), so prefer the list.
-    if (typeof Intl.supportedValuesOf === "function") {
-      return Intl.supportedValuesOf("currency").includes(code);
-    }
-    new Intl.NumberFormat("en", { style: "currency", currency: code });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export function isSupportedLocale(tag: string): boolean {

@@ -90,6 +90,9 @@ export const quotations = pgTable(
     shippingDate: date("shipping_date"),
     paymentMethod: text("payment_method"),
     shippingMethod: text("shipping_method"),
+    // ISO 4217. Null: saved by a version that had one currency for all quotes,
+    // so the configured one (services/quote-currency.ts writes it down).
+    currency: text("currency"),
     // Financials in cents (see header comment)
     subtotal: bigint("subtotal", { mode: "number" }).notNull().default(0),
     discountType: text("discount_type", { enum: DISCOUNT_TYPES })

@@ -9,6 +9,7 @@ import {
   formatQuantity,
   formatTotal,
   formatUnitPrice,
+  showsAmountInWords,
 } from "@/components/quote-document/format";
 import { fillLabel, type QuoteDocumentLabels } from "@/components/quote-document/label-keys";
 import { SignatureDrawing } from "@/components/quote-document/quote-document";
@@ -96,7 +97,7 @@ export function QuoteDetails({
             <dt>{labels.total}</dt>
             <dd className="money">{formatTotal(totals.total, money)}</dd>
           </div>
-          {branding.showAmountInWords ? (
+          {showsAmountInWords(branding.showAmountInWords, money) ? (
             <div className="flex items-baseline justify-between gap-4 text-xs text-muted-foreground">
               <dt className="shrink-0">{labels.amountInWords}</dt>
               <dd className="text-right">{amountInWords(totals.total, money, locale)}</dd>

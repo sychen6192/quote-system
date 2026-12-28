@@ -28,6 +28,8 @@ export type TrendModel = {
   ticks: TrendTick[];
   /** formatted sum of all months */
   total: string;
+  /** the currency it counts, when there are quotes in others too */
+  currency: string | null;
 };
 
 /** The smallest 1, 2, 2.5 or 5 × 10ⁿ that is ≥ `value`: a round number for the top gridline. */
@@ -46,7 +48,11 @@ export function niceCeil(value: number): number {
 
 export function buildTrend(
   months: readonly { month: string; value: number; count: number }[],
-  { locale, money }: { locale: string; money: MoneyFormat }
+  {
+    locale,
+    money,
+    otherCurrencies = false,
+  }: { locale: string; money: MoneyFormat; otherCurrencies?: boolean }
 ): TrendModel {
   const label = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
   const name = new Intl.DateTimeFormat(locale, { year: "numeric", month: "long", timeZone: "UTC" });
@@ -72,5 +78,6 @@ export function buildTrend(
     ticks:
       top > 0 ? [0, 0.5, 1].map((ratio) => ({ ratio, label: compact.format((top * ratio) / 100) })) : [],
     total: formatMoney(total, money),
+    currency: otherCurrencies ? money.currency : null,
   };
 }

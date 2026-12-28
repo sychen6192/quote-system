@@ -4,7 +4,7 @@
 //   TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/qs_a2 npx jest tests/unit/services/db.integration
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
 jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
-jest.mock("@/services/settings", () => ({ getSettings: jest.fn() }));
+jest.mock("@/services/settings", () => ({ getSettings: jest.fn(), getSettingsProvenance: jest.fn() }));
 
 import { sql } from "drizzle-orm";
 import { createQuote } from "@/actions/create-quote";
@@ -37,7 +37,8 @@ import {
   type QuoteListItem,
   type QuoteListParams,
 } from "@/services/quotes";
-import { getSettings } from "@/services/settings";
+import { recordQuoteCurrencies } from "@/services/quote-currency";
+import { getSettings, getSettingsProvenance } from "@/services/settings";
 import { describeDb, useTestDatabase } from "../../helpers/test-database";
 import { testSettings } from "../actions/helpers";
 
@@ -133,7 +134,7 @@ describeDb("quotes against Postgres", () => {
       expect(a?.events.map((e) => e.type)).toEqual(["created"]);
 
       // stored totals equal the shared view model's totals (TWD: whole NT$)
-      const view = quoteViewFromRecord(a!, { today: TODAY, minorUnitStep: 100 });
+      const view = quoteViewFromRecord(a!, { today: TODAY, currency: "TWD" });
       expect([a?.subtotal, a?.discountAmount, a?.taxAmount, a?.totalAmount]).toEqual([
         view.totals.subtotal,
         view.totals.discount,
@@ -309,13 +310,14 @@ describeDb("quotes against Postgres", () => {
       const all = await getQuotesList({ today: TODAY });
       expect(all.statusCounts).toEqual({ all: 5, draft: 1, sent: 1, accepted: 1, rejected: 1, expired: 1 });
       // Totals include 5% tax in whole dollars (50 + 2.5 is 53); "all" is their sum.
+      const twd = (amount: number) => [{ currency: "TWD", amount }];
       expect(all.statusAmounts).toEqual({
-        all: 154400,
-        draft: 10500,
-        sent: 31500,
-        accepted: 105000,
-        rejected: 2100,
-        expired: 5300,
+        all: twd(154400),
+        draft: twd(10500),
+        sent: twd(31500),
+        accepted: twd(105000),
+        rejected: twd(2100),
+        expired: twd(5300),
       });
       expect(all.metadata).toEqual({ total: 5, page: 1, pageSize: 20, totalPages: 1 });
 
@@ -354,24 +356,27 @@ describeDb("quotes against Postgres", () => {
     it("computes dashboard KPIs in the business timezone", async () => {
       const m = await getDashboardMetrics({ today: TODAY, timeZone: "Asia/Taipei" });
       expect(m).toEqual({
-        openPipelineValue: 31500, // the sent, unexpired quote (300 + 5%)
+        openPipeline: [{ currency: "TWD", amount: 31500 }], // the sent, unexpired quote (300 + 5%)
         openCount: 1,
-        acceptedThisMonthValue: 105000,
+        acceptedThisMonth: [{ currency: "TWD", amount: 105000 }],
         acceptedThisMonthCount: 1,
-        acceptedTotalValue: 105000,
+        acceptedLastMonth: [],
         acceptanceRate90d: 0.5,
         draftCount: 1,
         expiredCount: 1,
         totalQuotes: 5,
         totalCustomers: 4, // "Acme Corp" and " acme corp " are one customer
+        otherCurrencies: false,
       });
       // Decided 2026-10-31 18:00 UTC = 2026-11-01 02:00 in Taipei: November there, October in UTC.
       await db.execute(sql`update quotations set decided_at = '2026-10-31 18:00:00' where id = ${ids.accepted}`);
       const taipeiNov = await getDashboardMetrics({ today: "2026-11-02", timeZone: "Asia/Taipei" });
       expect(taipeiNov.acceptedThisMonthCount).toBe(1);
+      expect(taipeiNov.acceptedLastMonth).toEqual([]);
       expect(taipeiNov.openCount).toBe(1); // valid until 2026-11-08
       const utcNov = await getDashboardMetrics({ today: "2026-11-02", timeZone: "UTC" });
       expect(utcNov.acceptedThisMonthCount).toBe(0);
+      expect(utcNov.acceptedLastMonth).toEqual([{ currency: "TWD", amount: 105000 }]);
     });
 
     it("sums accepted quotes per month in the business timezone", async () => {
@@ -411,7 +416,7 @@ describeDb("quotes against Postgres", () => {
       expect(acme).toMatchObject({
         companyName: "acme corp", // newest snapshot wins (input is trimmed on save)
         quoteCount: 2,
-        acceptedTotal: 31500,
+        acceptedTotals: [{ currency: "TWD", amount: 31500 }],
         lastIssuedDate: TODAY,
         lastQuoteId: ids.sent,
       });
@@ -445,11 +450,12 @@ describeDb("quotes against Postgres", () => {
         contactPerson: "Bob",
         paymentMethod: null,
         shippingMethod: null,
+        currency: "TWD",
       });
 
-      // Each entry also carries the payment terms and delivery method of its quote.
-      await create({ companyName: "Terms Co", paymentMethod: "月結30天", shippingMethod: "宅配" });
-      const withTerms = { companyName: "Terms Co", paymentMethod: "月結30天", shippingMethod: "宅配" };
+      // Each entry also carries the payment terms, delivery method and currency of its quote.
+      const withTerms = { companyName: "Terms Co", paymentMethod: "月結30天", shippingMethod: "宅配", currency: "USD" };
+      await create(withTerms);
       expect((await recentCustomerOptions(1))[0]).toMatchObject(withTerms);
       expect(await searchCustomerOptions("terms")).toEqual([expect.objectContaining(withTerms)]);
       expect(await getLatestCustomerByName(" TERMS CO ")).toMatchObject(withTerms);
@@ -471,14 +477,17 @@ describeDb("quotes against Postgres", () => {
         "widget",
         "Widget Pro",
       ]);
-      expect(await recentProductOptions(1)).toEqual([
+      expect(await recentProductOptions({ limit: 1 })).toEqual([
         { productName: "Gizmo", description: null, unit: null, unitPrice: 1000, isTaxable: true },
       ]);
     });
 
     it("exports the filtered list as CSV", async () => {
       const rows = (await exportAll({ status: "expired", today: TODAY })).flat();
-      const csv = quotesToCsv(rows, { locale: "en", currency: "TWD", fractionDigits: 0 });
+      const csv = quotesToCsv(rows, {
+        locale: "en",
+        money: { currency: "TWD", currencyLocale: "zh-TW", fractionDigits: 0 },
+      });
       const lines = csv.split("\r\n").filter(Boolean);
       expect(lines).toHaveLength(2);
       // numbered from its own issue date
@@ -512,6 +521,108 @@ describeDb("quotes against Postgres", () => {
       await expect(searchCustomerOptions("\u0000")).resolves.toEqual([]);
       await expect(searchProductOptions("wid\u0000")).resolves.toHaveLength(2);
       await expect(getLatestCustomerByName("\u0000")).resolves.toBeNull();
+    });
+  });
+
+  describe("several currencies", () => {
+    const TWD = (amount: number) => ({ currency: "TWD", amount });
+    const USD = (amount: number) => ({ currency: "USD", amount });
+    const JPY = (amount: number) => ({ currency: "JPY", amount });
+    const item = (unitPrice: number, productName = "Widget") => [{ productName, quantity: 1, unitPrice }];
+    // No tax, so the sums are easy to follow.
+    const add = async (overrides: Record<string, unknown>, status?: "sent" | "accepted") => {
+      const id = await create({ taxRate: 0, ...overrides });
+      if (status) await setQuoteStatus(id, status);
+      if (status === "accepted") await db.execute(sql`update quotations set decided_at = '2026-10-08 18:00:00' where id = ${id}`);
+      return id;
+    };
+
+    it("stores the quote's own currency, and never converts or changes it by itself", async () => {
+      const usd = await add({ currency: "USD", items: item(10.55) });
+      const twd = await add({ items: item(10.55) });
+      expect(await getQuoteById(usd)).toMatchObject({ currency: "USD", totalAmount: 1055 });
+      expect(await getQuoteById(twd)).toMatchObject({ currency: "TWD", totalAmount: 1100 });
+      // Another currency in Settings is for new quotes only.
+      (getSettings as jest.Mock).mockResolvedValue(
+        testSettings({ money: { currency: "EUR", currencyLocale: "zh-TW", fractionDigits: 2 } })
+      );
+      const res = await updateQuote(twd, input({ taxRate: 0, items: item(20.4) }));
+      expect(res).toMatchObject({ success: true });
+      expect(await getQuoteById(twd)).toMatchObject({ currency: "TWD", totalAmount: 2000 });
+      expect(await getQuoteById(await add({ items: item(20.4) }))).toMatchObject({ currency: "EUR", totalAmount: 2040 });
+    });
+
+    it("sums each currency on its own, the configured one first", async () => {
+      await add({ currency: "USD", items: item(100) }, "sent");
+      await add({ currency: "JPY", items: item(5000) }, "sent");
+      await add({ items: item(300) }, "sent");
+      await add({ currency: "USD", items: item(50) }, "accepted");
+      const legacy = await add({ items: item(700) }, "accepted");
+      // Saved before quotes had a currency, and not recorded yet.
+      await db.execute(sql`update quotations set currency = null where id = ${legacy}`);
+
+      const { statusAmounts } = await getQuotesList({ today: TODAY });
+      expect(statusAmounts.sent).toEqual([TWD(30000), JPY(500000), USD(10000)]);
+      expect(statusAmounts.accepted).toEqual([TWD(70000), USD(5000)]);
+      expect(statusAmounts.all).toEqual([TWD(100000), JPY(500000), USD(15000)]);
+      expect(statusAmounts.draft).toEqual([]);
+
+      const metrics = await getDashboardMetrics({ today: TODAY, timeZone: "Asia/Taipei" });
+      expect(metrics).toMatchObject({
+        openPipeline: [TWD(30000), JPY(500000), USD(10000)],
+        openCount: 3,
+        acceptedThisMonthCount: 2,
+        totalQuotes: 5,
+        totalCustomers: 1,
+        otherCurrencies: true,
+      });
+      expect(metrics.acceptedThisMonth).toEqual([TWD(70000), USD(5000)]);
+      // The chart has one scale: only the configured currency.
+      const [month] = await getAcceptedByMonth({ today: TODAY, timeZone: "Asia/Taipei", months: 1 });
+      expect(month).toEqual({ month: "2026-10", value: 70000, count: 1 });
+
+      const [customer] = (await getCustomerDirectory({})).data;
+      expect(customer.acceptedTotals).toEqual([TWD(70000), USD(5000)]);
+      const csv = quotesToCsv((await exportAll({ status: "accepted", sort: "oldest", today: TODAY })).flat(), {
+        locale: "en",
+        money: { currency: "TWD", currencyLocale: "zh-TW", fractionDigits: 0 },
+      });
+      expect(csv).toContain(",USD,50.00,0.00,0.00,0.00,50.00,");
+      expect(csv).toContain(",TWD,700,0,0,0,700,");
+    });
+
+    it("suggests an item with its price in the quote's currency, or without one", async () => {
+      await add({ currency: "USD", items: item(9.5) });
+      await add({ items: item(300) });
+      await add({ items: item(80, "Widget case") });
+      const names = async (currency?: string) =>
+        (await searchProductOptions("wid", { currency })).map((o) => [o.productName, o.unitPrice]);
+      expect(await names()).toEqual([["Widget case", 8000], ["Widget", 30000]]);
+      expect(await names("USD")).toEqual([["Widget case", null], ["Widget", 950]]);
+      expect(await names("JPY")).toEqual([["Widget case", null], ["Widget", null]]);
+      expect((await recentProductOptions({ currency: "USD" })).map((o) => o.unitPrice)).toEqual([null, 950]);
+    });
+
+    it("records the configured currency on quotes that have none, once", async () => {
+      const [a, b, usd] = [await add({}), await add({}), await add({ currency: "USD" })];
+      await db.execute(sql`update quotations set currency = null, updated_at = '2026-10-01' where id in (${a}, ${b})`);
+      const provenance = getSettingsProvenance as jest.Mock;
+
+      // The store could not be read: what they were in is unknown.
+      provenance.mockResolvedValueOnce({ env: {}, stored: {}, storeUnavailable: true });
+      await recordQuoteCurrencies();
+      expect((await getQuoteById(a))?.currency).toBeNull();
+
+      provenance.mockResolvedValueOnce({ env: { money: { currency: "JPY" } }, stored: {}, storeUnavailable: false });
+      await recordQuoteCurrencies();
+      const currencies = await Promise.all([a, b, usd].map(async (id) => (await getQuoteById(id))?.currency));
+      expect(currencies).toEqual(["JPY", "JPY", "USD"]);
+      // Not an edit: an editor that is open keeps its version.
+      expect((await getQuoteById(a))?.updatedAt).toEqual(new Date("2026-10-01T00:00:00Z"));
+
+      provenance.mockResolvedValueOnce({ env: {}, stored: { money: { currency: "EUR" } }, storeUnavailable: false });
+      await recordQuoteCurrencies();
+      expect((await getQuoteById(a))?.currency).toBe("JPY");
     });
   });
 

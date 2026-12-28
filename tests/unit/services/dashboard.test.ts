@@ -12,12 +12,17 @@ const mockSelect = db.select as jest.Mock;
 const mockExecute = db.execute as jest.Mock;
 
 let fields: Record<string, SQL> = {};
+let rows: Record<string, unknown>[] = [];
 
 beforeEach(() => {
-  (getSettings as jest.Mock).mockResolvedValue({ region: { timezone: "Asia/Taipei" } });
+  (getSettings as jest.Mock).mockResolvedValue({
+    region: { timezone: "Asia/Taipei" },
+    money: { currency: "TWD" },
+  });
+  rows = [{ currency: "TWD", openCount: "2", decided90: "4", accepted90: "1" }];
   mockSelect.mockImplementation((selection: Record<string, SQL>) => {
     fields = selection;
-    return { from: async () => [{ openCount: "2", decided90: "4", accepted90: "1" }] };
+    return { from: () => ({ groupBy: async () => rows }) };
   });
 });
 
@@ -29,6 +34,27 @@ describe("getDashboardMetrics", () => {
     expect(m.openCount).toBe(2);
     expect(m.acceptanceRate90d).toBe(0.25);
     expect(m.totalQuotes).toBe(0);
+  });
+
+  it("adds up counts over the currencies, but keeps their amounts apart", async () => {
+    rows = [
+      { currency: "USD", openCount: "1", openPipeline: "9900", decided90: "2", accepted90: "2", totalCustomers: "3" },
+      { currency: "TWD", openCount: "2", openPipeline: "50000", decided90: "2", accepted90: "1", totalCustomers: "3" },
+      { currency: "EUR", openCount: "0", openPipeline: "0", totalCustomers: "3" },
+    ];
+    const m = await getDashboardMetrics({ today: "2026-10-09", timeZone: "UTC" });
+    expect(m).toMatchObject({ openCount: 3, acceptanceRate90d: 0.75, totalCustomers: 3, otherCurrencies: true });
+    expect(m.openPipeline).toEqual([
+      { currency: "TWD", amount: 50000 },
+      { currency: "USD", amount: 9900 },
+    ]);
+    expect(m.acceptedThisMonth).toEqual([]);
+  });
+
+  it("is all zeros without a quote", async () => {
+    rows = [];
+    const m = await getDashboardMetrics({ today: "2026-10-09", timeZone: "UTC" });
+    expect(m).toMatchObject({ totalQuotes: 0, totalCustomers: 0, openPipeline: [], acceptanceRate90d: null, otherCurrencies: false });
   });
 
   it("derives the month from today and the 90-day window", async () => {

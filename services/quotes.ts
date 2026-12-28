@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { customers, quotationItems, quotations, quoteEvents, quoteLinks } from "@/db/schema";
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { isIsoDate, todayInTimeZone } from "@/lib/dates";
+import type { CurrencyAmount } from "@/lib/money";
 import { parseQuoteId } from "@/lib/schemas/quote";
 import { MAX_SEARCH_QUERY_LENGTH, firstParam, normalizeSearchQuery } from "@/lib/search-query";
 import {
@@ -11,6 +12,7 @@ import {
   isDisplayStatus,
   type DisplayStatus,
 } from "@/lib/status";
+import { quoteCurrencySql, sortAmounts } from "@/services/quote-currency";
 import { standingAnswer } from "@/services/quote-links";
 import { getSettings } from "@/services/settings";
 
@@ -69,13 +71,14 @@ export type QuoteListItem = QuoteRow & {
 };
 
 export type StatusCounts = Record<DisplayStatus | "all", number>;
+export type StatusAmounts = Record<DisplayStatus | "all", CurrencyAmount[]>;
 
 export type QuotesResponse = {
   data: QuoteListItem[];
   metadata: { total: number; page: number; pageSize: number; totalPages: number };
   statusCounts: StatusCounts;
-  /** Sum of the quotes' totals (cents) per status, counted like statusCounts. */
-  statusAmounts: StatusCounts;
+  /** What the quotes add up to per status and currency, counted like statusCounts. */
+  statusAmounts: StatusAmounts;
 };
 
 const firstString = firstParam;
@@ -221,14 +224,16 @@ async function selectQuotes(
 /** How many quotes each status has, and what they add up to, in one query. */
 async function countByStatus(
   search: SQL | undefined,
-  today: string
-): Promise<{ counts: StatusCounts; amounts: StatusCounts }> {
+  today: string,
+  currency: string
+): Promise<{ counts: StatusCounts; amounts: StatusAmounts }> {
   const count = (status: DisplayStatus) =>
     sql<number>`count(*) filter (where ${quoteStatusCondition(status, today)})`.mapWith(Number);
   const amount = (status: DisplayStatus) =>
     sql<number>`coalesce(sum(${quotations.totalAmount}) filter (where ${quoteStatusCondition(status, today)}), 0)`.mapWith(Number);
-  const [row] = await db
+  const rows = await db
     .select({
+      currency: quoteCurrencySql(currency),
       all: sql<number>`count(*)`.mapWith(Number),
       draft: count("draft"),
       sent: count("sent"),
@@ -244,12 +249,17 @@ async function countByStatus(
     })
     .from(quotations)
     .leftJoin(customers, eq(quotations.customerId, customers.id))
-    .where(search);
-  const counts = { all: 0 } as StatusCounts;
-  const amounts = { all: 0 } as StatusCounts;
+    .where(search)
+    .groupBy(sql`1`);
+  const counts = {} as StatusCounts;
+  const amounts = {} as StatusAmounts;
   for (const key of ["all", ...DISPLAY_STATUS_VALUES] as const) {
-    counts[key] = Number(row?.[key] ?? 0);
-    amounts[key] = Number(row?.[`${key}Amount`] ?? 0);
+    const used = rows.filter((row) => row[key] > 0);
+    counts[key] = used.reduce((sum, row) => sum + row[key], 0);
+    amounts[key] = sortAmounts(
+      used.map((row) => ({ currency: row.currency, amount: row[`${key}Amount`] })),
+      currency
+    );
   }
   return { counts, amounts };
 }
@@ -264,7 +274,8 @@ export async function getQuotesList(params: QuoteListParams = {}): Promise<Quote
   const today = await resolveToday(params.today);
   const search = and(quoteSearchCondition(filters.q), quoteCustomerCondition(filters.customer));
 
-  const { counts: statusCounts, amounts: statusAmounts } = await countByStatus(search, today);
+  const { currency } = (await getSettings()).money;
+  const { counts: statusCounts, amounts: statusAmounts } = await countByStatus(search, today, currency);
   const total = filters.status ? statusCounts[filters.status] : statusCounts.all;
   const { page, totalPages, offset } = paginate(filters.page, total, filters.pageSize);
 

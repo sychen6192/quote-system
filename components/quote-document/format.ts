@@ -4,13 +4,9 @@
 // offset can move them to another day.
 import { amountInWordsEn, amountInWordsZhTW } from "@/lib/amount-in-words";
 import { isIsoDate, isValidTimeZone, todayInTimeZone } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, quoteMoney, type MoneySettings } from "@/lib/money";
 
-export type DocumentMoney = {
-  currency: string;
-  currencyLocale: string;
-  fractionDigits: number;
-};
+export type DocumentMoney = MoneySettings;
 
 export function isChineseLocale(locale: string): boolean {
   return locale.toLowerCase().startsWith("zh");
@@ -105,18 +101,23 @@ export function formatUnitPrice(cents: number, money: DocumentMoney): string {
 }
 
 type DocumentFigures = {
+  currency: string;
   items: readonly { amount: number }[];
   totals: { subtotal: number; discount: number; tax: number; otherFees: number; total: number };
 };
 
 /**
- * The money format to print `view` with. Views are computed rounded to the
- * currency's displayed unit (lib/money minorUnitStep), so this is normally
- * `money` itself. If any line amount or total still carries cents the
- * currency hides (NT$10.50), those figures would each round on their own and
- * stop adding up on paper, so the whole document shows cents instead.
+ * The money format to print `view` with: the quote's own currency in the
+ * `configured` number style. Views are computed rounded to the currency's
+ * displayed unit (lib/money currencyUnitStep), so its usual digits normally
+ * do. If any line amount or total still carries cents the currency hides
+ * (NT$10.50), those figures would each round on their own and stop adding up
+ * on paper, so the whole document shows cents instead.
  */
-export function documentMoney(view: DocumentFigures, money: DocumentMoney): DocumentMoney {
+export function documentMoney(view: DocumentFigures, configured: DocumentMoney): DocumentMoney {
+  // The branding is passed as `configured`: keep only its money fields.
+  const { currency, currencyLocale, fractionDigits } = quoteMoney(view.currency, configured);
+  const money = { currency, currencyLocale, fractionDigits };
   const digits = money.fractionDigits;
   if (digits >= 2) return money;
   const step = digits === 1 ? 10 : 100;
@@ -141,6 +142,14 @@ export function displayedCents(cents: number, fractionDigits: number): number {
   const step = fractionDigits === 1 ? 10 : 100;
   const rounded = Math.round(Math.abs(value) / step) * step;
   return value < 0 ? -rounded : rounded;
+}
+
+/**
+ * Whether the total is written out as well. Unless Settings says so either
+ * way, only in NT$: it is a custom of Taiwanese documents.
+ */
+export function showsAmountInWords(setting: boolean | null, money: { currency: string }): boolean {
+  return setting ?? money.currency === "TWD";
 }
 
 /**

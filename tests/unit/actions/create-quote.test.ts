@@ -271,5 +271,37 @@ describe("createQuote", () => {
       await expect(createQuote(input())).resolves.toMatchObject({ success: true });
       expect(storedQuote()).toMatchObject({ discountAmount: 5_015, taxAmount: 4_764, totalAmount: 100_049 });
     });
+
+    it("follows the quote's own currency, not the configured one", async () => {
+      await expect(createQuote({ ...input(), currency: "USD" })).resolves.toMatchObject({ success: true });
+      expect(storedQuote()).toMatchObject({ currency: "USD", discountAmount: 5_015, totalAmount: 100_049 });
+    });
+  });
+
+  describe("currency", () => {
+    const storedCurrency = () =>
+      (txMock.argsOf("insert", "values").find((v) => "totalAmount" in (v as object)) as Record<string, unknown>)?.currency;
+
+    it("is written on every quote: the configured one unless the form says otherwise", async () => {
+      await createQuote(validInput());
+      expect(storedCurrency()).toBe("TWD");
+    });
+
+    it.each([
+      ["", "TWD"],
+      [" jpy ", "JPY"],
+    ])("%p is stored as %s", async (currency, expected) => {
+      await createQuote(validInput({ currency }));
+      expect(storedCurrency()).toBe(expected);
+    });
+
+    it("rejects a code that is not a currency", async () => {
+      await expect(createQuote(validInput({ currency: "ABC" }))).resolves.toMatchObject({
+        success: false,
+        code: "VALIDATION",
+        fieldErrors: { currency: ["invalidCurrency"] },
+      });
+      expect(mockTransaction).not.toHaveBeenCalled();
+    });
   });
 });

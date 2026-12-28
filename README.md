@@ -15,6 +15,7 @@
 - **Email it.** Send the quote with its PDF attached from your own mailbox (any SMTP server, Gmail included) or through [Resend](https://resend.com), with editable recipient, CC and message. Set it up and send a test from the Settings page.
 - **Let customers accept online.** Send a link, by email or chat: your customer reads the quote on their phone, signs with a finger or declines, and the quote is marked accepted or rejected with their signature in the PDF. You see when they opened it, and an accepted quote is locked, so it stays what was agreed.
 - **Know where you stand.** The dashboard leads with what was accepted this month over a 12-month trend, with open pipeline, acceptance rate, drafts and expired quotes beside it and the quotes expiring in the next 7 days; status lifecycle (draft, sent, accepted, rejected, expired) with an activity log. A sent quote's main button marks it accepted, the quote list changes any status, and a quote is marked sent in one tap after downloading or sharing its PDF.
+- **A currency per quote.** Quote one customer in NT$ and the next in US dollars or yen; totals on the dashboard, in lists and in the CSV keep the currencies apart.
 - **Fast entry.** Pick a recent customer or item from a list (or search all of them) to fill in their details, last payment terms and prices; the salesperson is remembered per device; duplicate a quote, payment-term and validity presets (valid-until follows when the quote date moves), draft autosave with restore, Ctrl/⌘+S to save. Optional Taiwan 統一編號 lookup.
 - **Customer directory** with quote counts, accepted totals and one-tap "new quote for this customer"; a customer opens their quotes, with what they add up to.
 - **Set up in the app.** Company details, logo, company stamp, app icon, brand colour, quote numbering (`QT-{YYYY}{MM}{DD}-{SEQ:3}`, ROC years supported), default tax, terms, bank details, email sender, currency and time zone, all on the Settings page.
@@ -149,7 +150,7 @@ Set values on the Settings page where you can; environment variables in `.env` p
 | `QUOTE_VALIDITY_DAYS` | `30` | Days a new quote stays valid (1-365) |
 | `DEFAULT_TAX_RATE` | `5` | Tax rate (%) for new quotes (0-100) |
 | `DEFAULT_NOTES`, `DEFAULT_TERMS` | empty | Notes and terms for new quotes (`\n` for line breaks) |
-| `CURRENCY` | `TWD` | ISO 4217 currency code |
+| `CURRENCY` | `TWD` | ISO 4217 code of the currency new quotes start with |
 | `CURRENCY_LOCALE` | `zh-TW` | Locale for formatting money, independent of the UI language |
 | `APP_URL` | the address you open the app at | Address your customers can open, used in the links you send them, e.g. `https://quote.example.com` |
 | `BRAND_COLOR` | `#1D4ED8` | Brand colour (`#RRGGBB`) for buttons, PDF accent and the installed app |
@@ -343,7 +344,6 @@ tests/         Jest unit tests (tests/unit) and Playwright smoke tests (tests/e2
 ## Roadmap
 
 - Convert an accepted quote into an invoice
-- A different currency per quote
 - Creating and editing quotes while offline
 - More languages
 

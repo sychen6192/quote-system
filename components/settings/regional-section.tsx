@@ -4,7 +4,6 @@ import { useId, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useFormContext, useWatch } from "react-hook-form";
 import { z } from "zod";
-import { TriangleAlert } from "lucide-react";
 import { currencyFractionDigits, formatMoney } from "@/lib/money";
 import { settingsSectionSchemas } from "@/lib/settings/schema";
 import {
@@ -26,14 +25,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { COMMON_CURRENCIES, currencyName } from "@/lib/currencies";
 import { cn } from "@/lib/utils";
 import { buildSectionPatch } from "./model";
-import {
-  COMMON_CURRENCIES,
-  COMMON_MONEY_LOCALES,
-  currencyName,
-  localeName,
-} from "./regional";
+import { COMMON_MONEY_LOCALES, localeName } from "./regional";
 import { useSettingsPage } from "./settings-context";
 import {
   fieldClass,
@@ -103,7 +98,7 @@ export function RegionalSection() {
         <Form {...form}>
           <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">
             <SettingsCard title={t("moneyTitle")}>
-              <MoneyFields initialCurrency={initial.currency} />
+              <MoneyFields />
             </SettingsCard>
 
             <SettingsCard title={t("timeTitle")}>
@@ -169,6 +164,7 @@ function SelectOrOther({
   name,
   section,
   label,
+  description,
   options,
   describe,
   otherLabel,
@@ -179,6 +175,7 @@ function SelectOrOther({
   name: "currency" | "currencyLocale";
   section: "money";
   label: string;
+  description?: string;
   options: readonly string[];
   describe: (value: string) => string;
   otherLabel: string;
@@ -297,6 +294,7 @@ function SelectOrOther({
               />
             ) : null}
           </div>
+          {description ? <FormDescription>{description}</FormDescription> : null}
           <FormMessage />
         </FormItem>
       )}
@@ -304,13 +302,12 @@ function SelectOrOther({
   );
 }
 
-function MoneyFields({ initialCurrency }: { initialCurrency: string }) {
+function MoneyFields() {
   const t = useTranslations("Settings.regional");
   const uiLocale = useLocale();
   const { control } = useFormContext<RegionalForm>();
   const currency = useWatch({ control, name: "currency" }) ?? "";
   const currencyLocale = useWatch({ control, name: "currencyLocale" }) ?? "";
-  const currencyChanged = currency.trim().toUpperCase() !== initialCurrency;
 
   let sample: string | null = null;
   if (/^[A-Z]{3}$/.test(currency.trim().toUpperCase()) && currencyLocale.trim()) {
@@ -333,6 +330,7 @@ function MoneyFields({ initialCurrency }: { initialCurrency: string }) {
           name="currency"
           section="money"
           label={t("currency")}
+          description={t("currencyHint")}
           options={COMMON_CURRENCIES}
           describe={(code) => currencyName(code, uiLocale)}
           otherLabel={t("other")}
@@ -357,19 +355,6 @@ function MoneyFields({ initialCurrency }: { initialCurrency: string }) {
         <span aria-live="polite" className="money text-lg font-semibold tracking-tight">
           {sample ?? "—"}
         </span>
-      </div>
-
-      <div
-        className={cn(
-          "flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors",
-          currencyChanged
-            ? "border-warning/40 bg-warning/10 text-warning"
-            : "border-border bg-muted/50 text-muted-foreground"
-        )}
-        role={currencyChanged ? "alert" : undefined}
-      >
-        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <p>{t("currencyWarning")}</p>
       </div>
     </div>
   );

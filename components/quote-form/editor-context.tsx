@@ -1,8 +1,10 @@
 "use client";
 
 import { createContext, useContext, useEffect, useEffectEvent, useMemo } from "react";
+import { useWatch } from "react-hook-form";
 import { useAppConfig } from "@/components/providers/app-config-provider";
-import { currencyFractionDigits, formatMoney, minorUnitStep, type MoneyFormat } from "@/lib/money";
+import { formatMoney, minorUnitStep, quoteMoney } from "@/lib/money";
+import type { QuoteFormValues } from "@/lib/schemas/quote";
 
 type Listener = (path: string) => void;
 
@@ -79,10 +81,11 @@ export function useRevealListener(onReveal: (path: string) => void): void {
   useEffect(() => reveal.on((path) => handler(path)), [reveal]);
 }
 
+/** For inside a number field, so the shortest: "$" for US dollars too. */
 function currencySymbol(currency: string, currencyLocale: string): string {
   try {
     return (
-      new Intl.NumberFormat(currencyLocale, { style: "currency", currency })
+      new Intl.NumberFormat(currencyLocale, { style: "currency", currency, currencyDisplay: "narrowSymbol" })
         .formatToParts(0)
         .find((part) => part.type === "currency")?.value ?? currency
     );
@@ -91,20 +94,18 @@ function currencySymbol(currency: string, currencyLocale: string): string {
   }
 }
 
-/** Money formatting from the configured currency (never the UI locale). */
+/** Money formatting in the currency chosen for the quote (never the UI locale). */
 export function useMoney() {
-  const { currency, currencyLocale, fractionDigits } = useAppConfig();
+  const { currency: configured, currencyLocale, fractionDigits } = useAppConfig();
+  const chosen = useWatch<QuoteFormValues, "currency">({ name: "currency" });
   return useMemo(() => {
-    const format: MoneyFormat = { currency, currencyLocale, fractionDigits };
-    const digits =
-      typeof fractionDigits === "number" ? fractionDigits : currencyFractionDigits(currency);
+    const settings = quoteMoney(chosen, { currency: configured, currencyLocale, fractionDigits });
     return {
-      currency,
-      digits,
+      ...settings,
       /** Cents per displayed unit: line amounts and totals are rounded to it (lib/money). */
-      step: minorUnitStep(digits),
-      symbol: currencySymbol(currency, currencyLocale),
-      format: (cents: number) => formatMoney(cents, format),
+      step: minorUnitStep(settings.fractionDigits),
+      symbol: currencySymbol(settings.currency, currencyLocale),
+      format: (cents: number) => formatMoney(cents, settings),
     };
-  }, [currency, currencyLocale, fractionDigits]);
+  }, [chosen, configured, currencyLocale, fractionDigits]);
 }

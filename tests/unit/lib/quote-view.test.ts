@@ -8,6 +8,8 @@ import {
 import { quoteFormSchema, type QuoteFormValues } from "@/lib/schemas/quote";
 
 const today = "2026-10-09";
+// Amounts to the cent, unless a test is about a currency without cents.
+const options = { today, currency: "USD" };
 
 function formValues(overrides: Partial<QuoteFormValues> = {}): QuoteFormValues {
   return {
@@ -40,7 +42,7 @@ function formValues(overrides: Partial<QuoteFormValues> = {}): QuoteFormValues {
 
 function recordFrom(values: QuoteFormValues, extra: Partial<QuoteRecord> = {}): QuoteRecord {
   const parsed = quoteFormSchema.parse(values);
-  const rec = quoteRecordValues(parsed);
+  const rec = quoteRecordValues(parsed, { currency: "USD" });
   return {
     id: 7,
     quotationNumber: "QT-20261001-007",
@@ -106,7 +108,7 @@ describe("acceptance", () => {
       ...overrides,
     }) as NonNullable<QuoteRecord["answers"]>[number];
   const acceptance = (extra: Partial<QuoteRecord>) =>
-    quoteViewFromRecord(recordFrom(formValues(), extra), { today }).acceptance;
+    quoteViewFromRecord(recordFrom(formValues(), extra), options).acceptance;
 
   it("is what the customer signed on an accepted quote", () => {
     expect(acceptance({ status: "accepted", answers: [answer()] })).toEqual({
@@ -126,7 +128,7 @@ describe("acceptance", () => {
 
 describe("quoteRecordValues", () => {
   it("converts the parsed form to cents / basis points with computed totals", () => {
-    const rec = quoteRecordValues(quoteFormSchema.parse(formValues()));
+    const rec = quoteRecordValues(quoteFormSchema.parse(formValues()), options);
     expect(rec.customer).toEqual({
       companyName: "Acme Corp",
       contactPerson: "Jane",
@@ -161,7 +163,8 @@ describe("quoteRecordValues", () => {
 
   it("stores an amount discount in cents", () => {
     const rec = quoteRecordValues(
-      quoteFormSchema.parse(formValues({ discountType: "amount", discountValue: 99.99 }))
+      quoteFormSchema.parse(formValues({ discountType: "amount", discountValue: 99.99 })),
+      options
     );
     expect(rec.quote.discountValue).toBe(9999);
     expect(rec.quote.discountAmount).toBe(9999);
@@ -177,8 +180,8 @@ describe("quoteViewFromRecord / quoteViewFromForm", () => {
       { items: [{ productName: "x", quantity: 0.333, unitPrice: 0.01, isTaxable: true }] },
     ]) {
       const values = formValues(overrides);
-      const fromForm = quoteViewFromForm(values, { today });
-      const fromRecord = quoteViewFromRecord(recordFrom(values), { today });
+      const fromForm = quoteViewFromForm(values, options);
+      const fromRecord = quoteViewFromRecord(recordFrom(values), options);
       expect(fromForm.totals).toEqual(fromRecord.totals);
       expect(fromForm.items.map((i) => i.amount)).toEqual(fromRecord.items.map((i) => i.amount));
       expect(fromForm.discount).toEqual(fromRecord.discount);
@@ -187,7 +190,7 @@ describe("quoteViewFromRecord / quoteViewFromForm", () => {
   });
 
   it("maps a record to the view model", () => {
-    const view = quoteViewFromRecord(recordFrom(formValues()), { today });
+    const view = quoteViewFromRecord(recordFrom(formValues()), options);
     expect(view).toMatchObject({
       id: 7,
       quotationNumber: "QT-20261001-007",
@@ -212,12 +215,12 @@ describe("quoteViewFromRecord / quoteViewFromForm", () => {
 
   it("derives expired only for open quotes", () => {
     const expired = recordFrom(formValues({ validUntil: "2026-10-08" }));
-    expect(quoteViewFromRecord(expired, { today }).displayStatus).toBe("expired");
+    expect(quoteViewFromRecord(expired, options).displayStatus).toBe("expired");
     expect(
-      quoteViewFromRecord({ ...expired, status: "accepted" }, { today }).displayStatus
+      quoteViewFromRecord({ ...expired, status: "accepted" }, options).displayStatus
     ).toBe("accepted");
     expect(
-      quoteViewFromForm(formValues({ validUntil: "2026-10-08" }), { today }).displayStatus
+      quoteViewFromForm(formValues({ validUntil: "2026-10-08" }), options).displayStatus
     ).toBe("expired");
   });
 
@@ -229,7 +232,7 @@ describe("quoteViewFromRecord / quoteViewFromForm", () => {
       otherFees: null,
       issuedDate: null,
     });
-    const view = quoteViewFromRecord(legacy, { today });
+    const view = quoteViewFromRecord(legacy, options);
     expect(view.status).toBe("draft");
     expect(view.customer.companyName).toBeNull();
     expect(view.taxRate).toBe(0);
@@ -248,7 +251,7 @@ describe("quoteViewFromRecord / quoteViewFromForm", () => {
           { productName: "", quantity: NaN, unitPrice: "" },
         ],
       },
-      { today, id: 3, quotationNumber: "QT-1", status: "sent" }
+      { ...options, id: 3, quotationNumber: "QT-1", status: "sent" }
     );
     expect(view).toMatchObject({
       id: 3,
@@ -280,15 +283,17 @@ describe("formValuesFromRecord", () => {
       phone: "",
       terms: "",
     });
-    expect(quoteRecordValues(quoteFormSchema.parse(back))).toEqual(
-      quoteRecordValues(quoteFormSchema.parse(values))
+    expect(back.currency).toBe("USD");
+    expect(quoteRecordValues(quoteFormSchema.parse(back), { currency: "TWD" })).toEqual(
+      quoteRecordValues(quoteFormSchema.parse(values), { currency: "USD" })
     );
   });
 });
 
-describe("minor-unit rounding in the views", () => {
-  const values = () =>
+describe("a quote's currency", () => {
+  const values = (currency?: string) =>
     formValues({
+      currency,
       discountType: "percent",
       discountValue: 5,
       taxRate: 5,
@@ -298,14 +303,21 @@ describe("minor-unit rounding in the views", () => {
         { productName: "B", description: "", unit: "", quantity: 1.5, unitPrice: 333, isTaxable: true },
       ],
     });
+  const all = (own: string | undefined, configured: string) => {
+    const settings = { today, currency: configured };
+    return {
+      fromRecord: quoteViewFromRecord(recordFrom(values(), { currency: own ?? null }), settings),
+      fromForm: quoteViewFromForm(values(own), settings),
+      stored: quoteRecordValues(quoteFormSchema.parse(values(own)), settings),
+    };
+  };
 
-  it("rounds line amounts and totals to whole units, identically in all three", () => {
-    const step = 100;
-    const record = recordFrom(values());
-    const fromRecord = quoteViewFromRecord(record, { today, minorUnitStep: step });
-    const fromForm = quoteViewFromForm(values(), { today, minorUnitStep: step });
-    const stored = quoteRecordValues(quoteFormSchema.parse(values()), { minorUnitStep: step });
-
+  it.each([
+    ["its own", "TWD", "USD"],
+    ["the configured one when it has none", undefined, "TWD"],
+  ])("rounds to whole units of %s, identically in all three", (_name, own, configured) => {
+    const { fromRecord, fromForm, stored } = all(own, configured);
+    expect([fromRecord.currency, fromForm.currency, stored.quote.currency]).toEqual(["TWD", "TWD", "TWD"]);
     expect(fromRecord.items.map((i) => i.amount)).toEqual([50_000, 50_000]);
     expect(fromRecord.totals).toMatchObject({ subtotal: 100_000, discount: 5_000, tax: 4_800, total: 99_800 });
     expect(fromForm.items.map((i) => i.amount)).toEqual([50_000, 50_000]);
@@ -314,9 +326,12 @@ describe("minor-unit rounding in the views", () => {
     expect(stored.quote).toMatchObject({ subtotal: 100_000, discountAmount: 5_000, taxAmount: 4_800, totalAmount: 99_800 });
   });
 
-  it("keeps plain cents without a step", () => {
-    const view = quoteViewFromRecord(recordFrom(values()), { today });
-    expect(view.items.map((i) => i.amount)).toEqual([49_950, 49_950]);
-    expect(view.totals.subtotal).toBe(99_900);
+  it("keeps the cents of a currency that has them, whatever is configured", () => {
+    const { fromRecord, fromForm, stored } = all("USD", "TWD");
+    expect([fromRecord.currency, fromForm.currency, stored.quote.currency]).toEqual(["USD", "USD", "USD"]);
+    expect(fromRecord.items.map((i) => i.amount)).toEqual([49_950, 49_950]);
+    expect(fromRecord.totals.subtotal).toBe(99_900);
+    expect(fromForm.totals).toEqual(fromRecord.totals);
+    expect(stored.totals).toEqual(fromRecord.totals);
   });
 });

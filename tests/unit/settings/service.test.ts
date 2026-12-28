@@ -412,7 +412,7 @@ describe("getDocumentBranding", () => {
       brandColor: "#1D4ED8",
       currency: "TWD",
       fractionDigits: 0,
-      showAmountInWords: true,
+      showAmountInWords: null,
       timezone: "Asia/Taipei",
       payment: null,
     });

@@ -20,9 +20,9 @@ export type QuoteFinancialsOptions = {
   /** cents, untaxed, added after tax */
   otherFees?: number | null;
   /**
-   * Cents per displayed unit: minorUnitStep(fractionDigits) of the configured
-   * currency (100 for TWD). Line amounts, discount, tax and fees are rounded
-   * to it so the printed figures add up. Omitted: plain cents.
+   * Cents per displayed unit: currencyUnitStep of the quote's currency (100
+   * for TWD). Line amounts, discount, tax and fees are rounded to it so the
+   * printed figures add up. Omitted: plain cents.
    */
   minorUnitStep?: number;
 };
@@ -45,6 +45,20 @@ export type MoneyFormat = {
   fractionDigits?: number;
 };
 
+/** A currency and how its amounts are written: Settings' `money`, or a quote's (quoteMoney). */
+export type MoneySettings = {
+  currency: string;
+  currencyLocale: string;
+  fractionDigits: number;
+};
+
+/** What some quotes in one currency add up to. */
+export type CurrencyAmount = {
+  currency: string;
+  /** cents */
+  amount: number;
+};
+
 /** 1 % = 100 basis points */
 export const BASIS_POINTS_PER_PERCENT = 100;
 
@@ -61,15 +75,19 @@ const ZERO_DECIMAL_CURRENCIES = new Set([
   "UGX",
 ]);
 
+const intlDigits = new Map<string, number>();
+
 export function currencyFractionDigits(currency: string): number {
   const code = (currency || "").trim().toUpperCase();
   if (ZERO_DECIMAL_CURRENCIES.has(code)) return 0;
+  const known = intlDigits.get(code);
+  if (known !== undefined) return known;
   try {
-    const digits = new Intl.NumberFormat("en", {
-      style: "currency",
-      currency: code,
-    }).resolvedOptions().maximumFractionDigits;
-    return typeof digits === "number" ? digits : 2;
+    const digits =
+      new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions()
+        .maximumFractionDigits ?? 2;
+    intlDigits.set(code, digits);
+    return digits;
   } catch {
     return 2;
   }
@@ -123,6 +141,11 @@ export function minorUnitStep(fractionDigits: number): number {
   if (fractionDigits === 0) return 100;
   if (fractionDigits === 1) return 10;
   return 1;
+}
+
+/** minorUnitStep of a currency: what a quote in it is rounded to. */
+export function currencyUnitStep(currency: string): number {
+  return minorUnitStep(currencyFractionDigits(currency));
 }
 
 function validStep(step: number | undefined): number {
@@ -251,6 +274,23 @@ export function toDecimalString(cents: number, fractionDigits = 2): string {
 }
 
 /**
+ * How a quote's amounts are written: in its own currency, in the configured
+ * number style. A quote without a currency is in the configured one (see
+ * services/quote-currency).
+ */
+export function quoteMoney(
+  currency: string | null | undefined,
+  configured: MoneySettings
+): MoneySettings {
+  if (!currency || currency === configured.currency) return configured;
+  return {
+    currency,
+    currencyLocale: configured.currencyLocale,
+    fractionDigits: currencyFractionDigits(currency),
+  };
+}
+
+/**
  * The one money formatter (spec §4): currency symbol and grouping come from
  * the configured money locale, never from the UI locale.
  */
@@ -267,4 +307,15 @@ export function formatMoney(cents: number, format: MoneyFormat): string {
     console.warn("formatMoney: invalid currency config", format, error);
     return `${format.currency} ${toDecimalString(value, digits)}`;
   }
+}
+
+/**
+ * "$1,234,567 + US$12,300.00": amounts in different currencies stand beside
+ * each other, they do not add up to one figure. Nothing at all is $0.
+ */
+export function formatAmounts(amounts: readonly CurrencyAmount[], configured: MoneySettings): string {
+  if (amounts.length === 0) return formatMoney(0, configured);
+  return amounts
+    .map(({ currency, amount }) => formatMoney(amount, quoteMoney(currency, configured)))
+    .join(" + ");
 }

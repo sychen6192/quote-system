@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { customers, quotationItems, quotations } from "@/db/schema";
-import { minorUnitStep } from "@/lib/money";
 import { quoteRecordValues } from "@/lib/quote-view";
 import { quoteFormSchema, quoteIdSchema, toFieldErrors } from "@/lib/schemas/quote";
 import { normalizeStatus } from "@/lib/status";
@@ -68,15 +67,13 @@ export async function updateQuote(
   const parsed = quoteFormSchema.safeParse(data);
   if (!parsed.success) return validationError(toFieldErrors(parsed.error));
 
-  let step: number;
+  let configured: string;
   try {
-    step = minorUnitStep((await getSettings()).money.fractionDigits);
+    configured = (await getSettings()).money.currency;
   } catch (error) {
     console.error("updateQuote: could not load settings:", error);
     return internalError("Failed to update quote");
   }
-  // Stored totals are whole displayed units (e.g. NT$), like the document.
-  const values = quoteRecordValues(parsed.data, { minorUnitStep: step });
 
   try {
     await db.transaction(async (tx) => {
@@ -84,6 +81,7 @@ export async function updateQuote(
         .select({
           status: quotations.status,
           customerId: quotations.customerId,
+          currency: quotations.currency,
           updatedAt: quotations.updatedAt,
         })
         .from(quotations)
@@ -94,6 +92,7 @@ export async function updateQuote(
       if (expected !== undefined && (existing.updatedAt?.getTime() ?? null) !== expected) {
         throw new QuoteConflict();
       }
+      const values = quoteRecordValues(parsed.data, { currency: existing.currency || configured });
 
       // The bill-to row is this quote's own snapshot. Legacy rows may lack one
       // or share it with another quote; never edit another quote's snapshot.

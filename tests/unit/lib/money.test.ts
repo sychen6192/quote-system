@@ -1,9 +1,12 @@
 import {
   calculateQuoteFinancials,
   currencyFractionDigits,
+  currencyUnitStep,
+  formatAmounts,
   formatMoney,
   lineAmount,
   minorUnitStep,
+  quoteMoney,
   roundToStep,
   toBasisPoints,
   toCents,
@@ -430,5 +433,28 @@ describe("minor-unit rounding", () => {
     expect(plain).toMatchObject({ subtotal: 100300, discount: 5015, tax: 4764, total: 100049 });
     expect(calculateQuoteFinancials(items, { ...opts, minorUnitStep: 1 })).toEqual(plain);
     expect(calculateQuoteFinancials(items, { ...opts, minorUnitStep: 7 })).toEqual(plain);
+  });
+});
+
+describe("a quote's currency", () => {
+  const TWD = { currency: "TWD", currencyLocale: "zh-TW", fractionDigits: 0 };
+
+  it.each([null, undefined, "", "TWD"])("is the configured one for %p", (currency) => {
+    expect(quoteMoney(currency, TWD)).toBe(TWD);
+  });
+
+  it("brings its own digits and keeps the configured number style", () => {
+    expect(quoteMoney("USD", TWD)).toEqual({ currency: "USD", currencyLocale: "zh-TW", fractionDigits: 2 });
+    expect(quoteMoney("JPY", TWD)).toEqual({ currency: "JPY", currencyLocale: "zh-TW", fractionDigits: 0 });
+    expect(currencyUnitStep("USD")).toBe(1);
+    expect(currencyUnitStep("JPY")).toBe(100);
+  });
+
+  it("amounts in several currencies stand side by side", () => {
+    expect(formatAmounts([{ currency: "TWD", amount: 123456700 }], TWD)).toBe("$1,234,567");
+    expect(
+      formatAmounts([{ currency: "TWD", amount: 123456700 }, { currency: "USD", amount: 1230000 }], TWD)
+    ).toBe("$1,234,567 + US$12,300.00");
+    expect(formatAmounts([], TWD)).toBe("$0");
   });
 });

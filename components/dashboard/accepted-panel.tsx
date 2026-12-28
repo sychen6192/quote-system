@@ -9,6 +9,8 @@ export type KeyFigure = {
   href: string;
   label: string;
   value: ReactNode;
+  /** the same figure in other currencies, e.g. "+ US$12,300.00" */
+  more?: string;
   hint?: ReactNode;
 };
 
@@ -30,6 +32,7 @@ function fittedFontSize(value: ReactNode): CSSProperties | undefined {
 export function AcceptedPanel({
   title,
   value,
+  more,
   context,
   trend,
   figures,
@@ -39,6 +42,8 @@ export function AcceptedPanel({
   title: string;
   /** formatted money */
   value: string;
+  /** the same in other currencies, e.g. "+ US$12,300.00" */
+  more?: string;
   /** one line under the figure, e.g. "2 quotes · Last month $346,500" */
   context: ReactNode;
   trend: TrendModel;
@@ -65,6 +70,11 @@ export function AcceptedPanel({
             {value}
           </p>
         </div>
+        {more ? (
+          <p className="money mt-2 text-lg font-semibold leading-snug tracking-tight text-foreground">
+            {more}
+          </p>
+        ) : null}
         <p className="mt-2.5 text-sm text-muted-foreground">{context}</p>
         <AcceptedTrend model={trend} className="mt-6" />
       </div>
@@ -90,6 +100,9 @@ export function AcceptedPanel({
                 {figure.value}
               </span>
             </span>
+            {figure.more ? (
+              <span className="money block text-sm font-medium text-foreground">{figure.more}</span>
+            ) : null}
             {figure.hint ? (
               <span className="mt-0.5 block truncate text-xs text-muted-foreground">{figure.hint}</span>
             ) : null}

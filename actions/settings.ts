@@ -14,6 +14,7 @@ import {
 } from "@/lib/settings/schema";
 import { MAX_SECRET_LENGTH, isSecretName, type SecretName } from "@/lib/settings/secrets";
 import type { BrandingKind } from "@/lib/settings/types";
+import { recordQuoteCurrencies } from "@/services/quote-currency";
 import { invalidateSettingsCache } from "@/services/settings";
 import {
   internalError,
@@ -50,24 +51,28 @@ export async function saveSettings(
     // each other's changes with a stale copy.
     const current = sql`CASE WHEN jsonb_typeof(${appSettings.data} -> ${section}::text) = 'object'
       THEN ${appSettings.data} -> ${section}::text ELSE '{}'::jsonb END`;
-    await db
-      .insert(appSettings)
-      .values({
-        id: 1,
-        data: sql`jsonb_build_object(${section}::text, ${values}::jsonb)`,
-        updatedAt: sql`now()`,
-      })
-      .onConflictDoUpdate({
-        target: appSettings.id,
-        set: {
-          data: sql`jsonb_set(
-            CASE WHEN jsonb_typeof(${appSettings.data}) = 'object' THEN ${appSettings.data} ELSE '{}'::jsonb END,
-            ARRAY[${section}::text],
-            (${current} || ${values}::jsonb) - ${removed}::text[]
-          )`,
+    await db.transaction(async (tx) => {
+      // Quotes that name no currency are in the one about to be replaced.
+      if (section === "money") await recordQuoteCurrencies(tx);
+      await tx
+        .insert(appSettings)
+        .values({
+          id: 1,
+          data: sql`jsonb_build_object(${section}::text, ${values}::jsonb)`,
           updatedAt: sql`now()`,
-        },
-      });
+        })
+        .onConflictDoUpdate({
+          target: appSettings.id,
+          set: {
+            data: sql`jsonb_set(
+              CASE WHEN jsonb_typeof(${appSettings.data}) = 'object' THEN ${appSettings.data} ELSE '{}'::jsonb END,
+              ARRAY[${section}::text],
+              (${current} || ${values}::jsonb) - ${removed}::text[]
+            )`,
+            updatedAt: sql`now()`,
+          },
+        });
+    });
   } catch (error) {
     console.error("saveSettings failed:", error);
     return internalError("Failed to save settings");

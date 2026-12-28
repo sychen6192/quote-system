@@ -45,8 +45,7 @@ export async function GET(request: NextRequest) {
       },
       {
         locale: pickLocale(params.get("lang"), request.cookies.get("NEXT_LOCALE")?.value),
-        currency: settings.money.currency,
-        fractionDigits: settings.money.fractionDigits,
+        money: settings.money,
       }
     );
     return new Response(csv, {

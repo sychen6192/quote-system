@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSupportedCurrency } from "@/lib/currencies";
 import { isIsoDate } from "@/lib/dates";
 import { calculateQuoteFinancials, lineAmount, toBasisPoints, toCents } from "@/lib/money";
 
@@ -123,7 +124,14 @@ const quoteBaseSchema = z.object({
     })
     .optional(),
 
-  // Totals
+  // Totals. No currency: the quote keeps the one it has, a new one gets the
+  // configured one.
+  currency: z
+    .string({ error: "invalidCurrency" })
+    .trim()
+    .toUpperCase()
+    .refine((v) => v === "" || isSupportedCurrency(v), "invalidCurrency")
+    .optional(),
   taxRate: requiredNumber()
     .refine((v) => v >= 0 && v <= 100, "taxRateRange")
     .refine((v) => hasAtMostDecimals(v, 2), "tooManyDecimals"),

@@ -5,6 +5,7 @@ import { useFormContext, useWatch } from "react-hook-form";
 import { useLocale, useTranslations } from "next-intl";
 import { X } from "lucide-react";
 import { useAppConfig } from "@/components/providers/app-config-provider";
+import { amountInWords, showsAmountInWords } from "@/components/quote-document/format";
 import { Button } from "@/components/ui/button";
 import {
   FormControl,
@@ -16,13 +17,12 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { amountInWordsEn, amountInWordsZhTW } from "@/lib/amount-in-words";
 import type { QuoteFinancials } from "@/lib/money";
 import type { QuoteFormValues } from "@/lib/schemas/quote";
 import { cn } from "@/lib/utils";
 import { useMoney, useRevealListener } from "./editor-context";
 import { AdornedInput, decimalInputProps } from "./field-bits";
-import { formTotals, lenientNumber, roundToDisplayed } from "./form-model";
+import { formTotals, lenientNumber } from "./form-model";
 
 const TOTAL_FIELDS = ["items", "taxRate", "discountType", "discountValue", "otherFees"] as const;
 
@@ -57,7 +57,7 @@ export function TotalsSection() {
   const locale = useLocale();
   const form = useFormContext<QuoteFormValues>();
   const money = useMoney();
-  const { showAmountInWords, currency } = useAppConfig();
+  const { showAmountInWords } = useAppConfig();
   const totals = useFormTotals();
   const taxRate = lenientNumber(useWatch<QuoteFormValues, "taxRate">({ name: "taxRate" }));
   const discountType = useWatch<QuoteFormValues, "discountType">({ name: "discountType" });
@@ -89,12 +89,9 @@ export function TotalsSection() {
     );
   };
 
-  // Words must match the figure shown: NT$450,162.50 displays as NT$450,163.
-  const shown = roundToDisplayed(totals.total, money.digits);
-  const words = showAmountInWords
-    ? locale === "zh-TW"
-      ? amountInWordsZhTW(shown, { prefix: currency === "TWD" ? "新台幣" : "" })
-      : amountInWordsEn(shown)
+  // Exactly what the document prints.
+  const words = showsAmountInWords(showAmountInWords, money)
+    ? amountInWords(totals.total, money, locale)
     : null;
   const partlyExempt = totals.taxableSubtotal !== totals.subtotal;
 

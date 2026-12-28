@@ -22,7 +22,7 @@ import {
 } from "@/components/dashboard/setup-state";
 import { toQuoteRowView } from "@/components/quotes/quote-row";
 import { todayInTimeZone } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { formatAmounts, formatMoney, quoteMoney, type CurrencyAmount } from "@/lib/money";
 import {
   getAcceptedByMonth,
   getDashboardMetrics,
@@ -55,8 +55,8 @@ export default async function DashboardPage({ params }: { params: Params }) {
   const today = todayInTimeZone(settings.region.timezone);
   const money = settings.money;
   const [metrics, months, expiring, recent, branding, list, cookieStore] = await Promise.all([
-    getDashboardMetrics({ today, timeZone: settings.region.timezone }),
-    getAcceptedByMonth({ today, timeZone: settings.region.timezone }),
+    getDashboardMetrics({ today, timeZone: settings.region.timezone, currency: money.currency }),
+    getAcceptedByMonth({ today, timeZone: settings.region.timezone, currency: money.currency }),
     getExpiringSoon(today, 7, 50),
     getRecentQuotes(6, today),
     getBrandingStatus(),
@@ -108,7 +108,11 @@ export default async function DashboardPage({ params }: { params: Params }) {
 
   const rate = metrics.acceptanceRate90d;
   const rows = recent.map((row) => toQuoteRowView(row, { today, money, locale }));
-  const lastMonth = months.at(-2)?.value ?? 0;
+  // One large figure; amounts in other currencies go beside it.
+  const figure = (amounts: CurrencyAmount[]) => ({
+    value: formatAmounts(amounts.slice(0, 1), money),
+    more: amounts.length > 1 ? `+ ${formatAmounts(amounts.slice(1), money)}` : undefined,
+  });
 
   return (
     <PageContainer className="space-y-6">
@@ -119,25 +123,25 @@ export default async function DashboardPage({ params }: { params: Params }) {
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <AcceptedPanel
           title={t("accepted.title")}
-          value={formatMoney(metrics.acceptedThisMonthValue, money)}
+          {...figure(metrics.acceptedThisMonth)}
           context={
             <>
               {t("accepted.count", { count: metrics.acceptedThisMonthCount })}
-              {lastMonth > 0 ? (
+              {metrics.acceptedLastMonth.length > 0 ? (
                 <>
                   <span aria-hidden="true"> · </span>
-                  {t("accepted.lastMonth", { amount: formatMoney(lastMonth, money) })}
+                  {t("accepted.lastMonth", { amount: formatAmounts(metrics.acceptedLastMonth, money) })}
                 </>
               ) : null}
             </>
           }
-          trend={buildTrend(months, { locale, money })}
+          trend={buildTrend(months, { locale, money, otherCurrencies: metrics.otherCurrencies })}
           figuresLabel={t("kpi.label")}
           figures={[
             {
               href: "/quotes?status=sent",
               label: t("kpi.openPipeline"),
-              value: formatMoney(metrics.openPipelineValue, money),
+              ...figure(metrics.openPipeline),
               hint: t("kpi.openPipelineHint", { count: metrics.openCount }),
             },
             {
@@ -159,7 +163,7 @@ export default async function DashboardPage({ params }: { params: Params }) {
               id: q.id,
               number: q.quotationNumber,
               customerName: q.customer?.companyName?.trim() || null,
-              total: formatMoney(q.totalAmount, money),
+              total: formatMoney(q.totalAmount, quoteMoney(q.currency, money)),
               daysLeft: q.daysLeft,
             }))}
           />

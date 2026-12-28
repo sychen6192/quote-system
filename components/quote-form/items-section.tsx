@@ -80,9 +80,9 @@ const ROW_GRID = cn(
   "grid grid-cols-2 gap-x-3 gap-y-3",
   "[grid-template-areas:'name_name'_'desc_desc'_'unit_qty'_'price_price'_'tax_amount']",
   "@lg:grid-cols-4 @lg:[grid-template-areas:'name_name_name_name'_'desc_desc_desc_desc'_'unit_qty_price_price'_'tax_tax_amount_amount']",
-  "@[40rem]:grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_4.25rem_7rem_5.5rem_2.25rem] @[40rem]:gap-x-2 @[40rem]:gap-y-1",
+  "@[40rem]:grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_4.25rem_7.75rem_5.5rem_2.25rem] @[40rem]:gap-x-2 @[40rem]:gap-y-1",
   "@[40rem]:[grid-template-areas:'num_name_unit_qty_price_amount_menu'_'._desc_desc_desc_tax_tax_.']",
-  "@[50rem]:grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_5rem_7.5rem_7rem_2.25rem]",
+  "@[50rem]:grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_5rem_8.5rem_7rem_2.25rem]",
   "@[50rem]:[grid-template-areas:'num_name_unit_qty_price_amount_menu'_'._desc_desc_desc_desc_tax_.']"
 );
 
@@ -302,7 +302,7 @@ function ItemRow({
       setShowDescription(true);
     }
     if (option.unit) set("unit", option.unit);
-    set("unitPrice", fromCents(option.unitPrice));
+    if (option.unitPrice !== null) set("unitPrice", fromCents(option.unitPrice));
     set("isTaxable", option.isTaxable);
     requestAnimationFrame(() =>
       form.setFocus(`items.${index}.quantity`, { shouldSelect: true })
@@ -367,13 +367,15 @@ function ItemRow({
             </FormLabel>
             <FormControl>
               <AsyncCombobox<ProductOption>
+                // Prices belong to a currency: forget the ones already loaded.
+                key={money.currency}
                 ref={field.ref}
                 name={field.name}
                 value={String(field.value ?? "")}
                 onValueChange={field.onChange}
                 onBlur={field.onBlur}
                 onPick={pickProduct}
-                search={searchProducts}
+                search={(query) => searchProducts(query, money.currency)}
                 minChars={0}
                 getKey={(option) => option.productName.toLowerCase()}
                 onSessionError={onSessionExpired}
@@ -400,10 +402,12 @@ function ItemRow({
                       <span className="min-w-0 truncate font-medium">
                         <Highlight text={option.productName} query={query} />
                       </span>
-                      <span className="money shrink-0 text-xs text-muted-foreground">
-                        {money.format(option.unitPrice)}
-                        {option.unit ? ` / ${option.unit}` : ""}
-                      </span>
+                      {option.unitPrice === null ? null : (
+                        <span className="money shrink-0 text-xs text-muted-foreground">
+                          {money.format(option.unitPrice)}
+                          {option.unit ? ` / ${option.unit}` : ""}
+                        </span>
+                      )}
                     </span>
                     {option.description && (
                       <span className="truncate pl-[1.375rem] text-xs text-muted-foreground">

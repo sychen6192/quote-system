@@ -26,7 +26,7 @@ const view = (companyName = "宏達電子") =>
       taxRate: 5,
       items: [{ productName: "設計", quantity: 1, unitPrice: 1000 }],
     },
-    { today: "2026-10-09", quotationNumber: "QT-1" }
+    { today: "2026-10-09", currency: "TWD", quotationNumber: "QT-1" }
   );
 
 const LINK = "https://quote.example.com/zh-TW/quotes/5";

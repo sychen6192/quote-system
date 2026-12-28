@@ -271,7 +271,6 @@
     "currencyOtherPlaceholder": "e.g. CHF",
     "localeOtherPlaceholder": "e.g. de-CH",
     "sample": "Example",
-    "currencyWarning": "Existing amounts aren't converted.",
     "timeTitle": "Date and time",
     "timezone": "Time zone",
     "timezonePlaceholder": "Choose a time zone",
@@ -280,7 +279,8 @@
     "timezoneEmpty": "No matching time zone.",
     "taiwanTitle": "Taiwan",
     "vatLookup": "Unified Business Number lookup",
-    "vatLookupHint": "Fills in the company name and address from the VAT number."
+    "vatLookupHint": "Fills in the company name and address from the VAT number.",
+    "currencyHint": "New quotes start with it. Each quote can use another."
   },
   "about": {
     "title": "About",

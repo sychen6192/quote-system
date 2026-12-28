@@ -23,16 +23,17 @@ import type { CustomerOption } from "@/services/customers";
 import { AsyncCombobox, Highlight } from "./async-combobox";
 import { useEditor } from "./editor-context";
 import { RequiredMark, fieldClass } from "./field-bits";
+import { hasPrices } from "./form-model";
 
 type CustomerField = "companyName" | "contactPerson" | "email" | "phone" | "vatNumber" | "address";
-type TermsField = "paymentMethod" | "shippingMethod";
-const TERMS_FIELDS: readonly TermsField[] = ["paymentMethod", "shippingMethod"];
+type TermsField = "paymentMethod" | "shippingMethod" | "currency";
+const TERMS_FIELDS: readonly TermsField[] = ["paymentMethod", "shippingMethod", "currency"];
 
 export function CustomerSection() {
   const t = useTranslations("QuoteForm");
   const form = useFormContext<QuoteFormValues>();
   const { onSessionExpired, submitting } = useEditor();
-  const { twVatLookup } = useAppConfig();
+  const { twVatLookup, currency: configured } = useAppConfig();
   const [lookingUp, setLookingUp] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   // What the last pick put into the terms fields, so the next pick can tell
@@ -43,16 +44,21 @@ export function CustomerSection() {
     form.setValue(field, value, { shouldDirty: true, shouldValidate: true });
 
   /**
-   * Payment terms and delivery method follow the picked customer (from their
-   * last quote), but never overwrite what was typed by hand: a field changes
-   * only while it is empty or still holds what an earlier pick put there.
+   * Payment terms, delivery method and currency follow the picked customer
+   * (from their last quote), but never overwrite what was chosen by hand: a
+   * field changes only while it is empty (the currency: the configured one) or
+   * still holds what an earlier pick put there. Once there are prices the
+   * currency stays too, they would mean something else in another.
    */
   const carryTerms = (option: CustomerOption): string[] => {
     const carried: string[] = [];
     for (const field of TERMS_FIELDS) {
       const next = option[field]?.trim() ?? "";
       const current = String(form.getValues(field) ?? "");
-      if (current.trim() !== "" && current !== pickedTerms.current[field]) continue;
+      if (field === "currency") {
+        const untouched = !current || current === configured || current === pickedTerms.current.currency;
+        if (!next || next === (current || configured) || !untouched || hasPrices(form.getValues())) continue;
+      } else if (current.trim() !== "" && current !== pickedTerms.current[field]) continue;
       pickedTerms.current[field] = next;
       if (next !== current) fill(field, next);
       if (next) carried.push(t("customer.termsItem", { label: t(`fields.${field}`), value: next }));

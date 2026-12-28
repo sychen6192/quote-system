@@ -221,7 +221,6 @@ export function mergeSettings(
         (smtp.user === "" || smtp.password !== "");
 
   const currency = pick("money", "currency");
-  const storedWords = db.quote?.showAmountInWords ?? env.layer.quote?.showAmountInWords;
 
   const settings: EffectiveSettings = {
     company,
@@ -233,7 +232,9 @@ export function mergeSettings(
       defaultNotes: pick("quote", "defaultNotes"),
       defaultTerms: pick("quote", "defaultTerms"),
       defaultSalesperson: pick("quote", "defaultSalesperson"),
-      showAmountInWords: storedWords ?? currency === "TWD",
+      // Its default depends on the currency of the quote.
+      showAmountInWords:
+        db.quote?.showAmountInWords ?? env.layer.quote?.showAmountInWords ?? null,
       footerText: pick("quote", "footerText"),
       publicUrl: pick("quote", "publicUrl"),
     },

@@ -12,6 +12,8 @@ import type { NextRequest } from "next/server";
 import { testSettings } from "../actions/helpers";
 
 const BOM = "﻿";
+const TWD = { currency: "TWD", currencyLocale: "zh-TW", fractionDigits: 0 };
+const USD = { currency: "USD", currencyLocale: "en-US", fractionDigits: 2 };
 
 function quote(overrides: Partial<QuoteListItem> = {}): QuoteListItem {
   return {
@@ -32,6 +34,7 @@ function quote(overrides: Partial<QuoteListItem> = {}): QuoteListItem {
     taxRate: 500,
     taxAmount: 6173,
     otherFees: 0,
+    currency: null,
     totalAmount: 129629,
     status: "sent",
     notes: null,
@@ -94,7 +97,7 @@ describe("toCsv / exportFilename", () => {
 
 describe("quotesToCsv", () => {
   it("writes localised headers, guarded text and decimal money", () => {
-    const csv = quotesToCsv([quote()], { locale: "zh-TW", currency: "USD", fractionDigits: 2 });
+    const csv = quotesToCsv([quote()], { locale: "zh-TW", money: USD });
     expect(csv.startsWith(BOM)).toBe(true);
     const [header, row] = csv.slice(1).split("\r\n");
     expect(header.split(",").slice(0, 3)).toEqual(["報價單號", "主旨", "狀態"]);
@@ -136,7 +139,7 @@ describe("quotesToCsv", () => {
           totalAmount: 129500,
         }),
       ],
-      { locale: "en", currency: "TWD", fractionDigits: 0 }
+      { locale: "en", money: TWD }
     );
     const [header, row] = csv.slice(1).split("\r\n");
     expect(header.startsWith("Quote number,Title,Status")).toBe(true);
@@ -147,22 +150,32 @@ describe("quotesToCsv", () => {
   it("keeps legacy cents that are not a whole displayed unit (TWD saved before 1.0.1)", () => {
     // 3 × NT$111 at 5%: tax stored unrounded as 16.65
     const legacy = quote({ subtotal: 33300, discountAmount: 0, taxAmount: 1665, otherFees: 0, totalAmount: 34965 });
-    const [, row] = quotesToCsv([legacy], { locale: "en", currency: "TWD", fractionDigits: 0 }).slice(1).split("\r\n");
+    const [, row] = quotesToCsv([legacy], { locale: "en", money: TWD }).slice(1).split("\r\n");
     // Each cell keeps its exact value, so the columns still add up.
     expect(row).toContain(",TWD,333,0,16.65,0,349.65,");
 
     const [, tenths] = quotesToCsv([quote({ subtotal: 1230, discountAmount: 5, taxAmount: 61, otherFees: 10, totalAmount: 1296 })], {
       locale: "en",
-      currency: "XYZ",
-      fractionDigits: 1,
+      money: { currency: "XYZ", currencyLocale: "en-US", fractionDigits: 1 },
     })
       .slice(1)
       .split("\r\n");
     expect(tenths).toContain(",XYZ,12.3,0.05,0.61,0.1,12.96,");
   });
 
+  it("writes each quote in its own currency, with that currency's digits", () => {
+    const amounts = { subtotal: 100000, discountAmount: 0, taxAmount: 5000, otherFees: 0, totalAmount: 105000 };
+    const csv = quotesToCsv([quote({ ...amounts, currency: "USD" }), quote({ ...amounts, currency: null })], {
+      locale: "en",
+      money: TWD,
+    });
+    const [, usd, configured] = csv.slice(1).split("\r\n");
+    expect(usd).toContain(",USD,1000.00,0.00,50.00,0.00,1050.00,");
+    expect(configured).toContain(",TWD,1000,0,50,0,1050,");
+  });
+
   it("writes only the header for an empty export", () => {
-    const csv = quotesToCsv([], { locale: "en", currency: "TWD", fractionDigits: 0 });
+    const csv = quotesToCsv([], { locale: "en", money: TWD });
     expect(csv.split("\r\n").filter(Boolean)).toHaveLength(1);
   });
 });
@@ -183,7 +196,7 @@ async function readAll(stream: ReadableStream<Uint8Array>): Promise<string> {
 }
 
 describe("quotesCsvStream", () => {
-  const options = { locale: "en" as const, currency: "TWD", fractionDigits: 0 };
+  const options = { locale: "en" as const, money: TWD };
 
   it("writes the BOM and header once, then every batch in order", async () => {
     const q = (n: number) => quote({ id: n, quotationNumber: `QT-${n}` });

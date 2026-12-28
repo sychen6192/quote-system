@@ -32,7 +32,7 @@ const view = (overrides: Record<string, unknown> = {}) =>
       items: [{ productName: "設計", quantity: 1, unitPrice: 1000 }],
       ...overrides,
     },
-    { today: "2026-10-09" }
+    { today: "2026-10-09", currency: "TWD" }
   );
 
 const pairs = (rows: { label: string; value: string }[]) => rows.map(({ label, value }) => [label, value]);
