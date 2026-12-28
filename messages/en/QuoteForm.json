@@ -13,6 +13,7 @@
   "banners": {
     "draftTitle": "Restore your unsaved draft?",
     "draftBody": "Unsaved changes from {when}.",
+    "draftOutdated": "Unsaved changes from {when}. The quote was updated after that, so check it once restored.",
     "restore": "Restore draft",
     "discard": "Discard",
     "restored": "Draft restored",

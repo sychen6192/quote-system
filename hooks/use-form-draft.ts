@@ -18,6 +18,8 @@ export type StoredDraft<T> = {
   values: T
   /** The key it went to the server with. No answer came, so it may be saved there. */
   sentAs?: string
+  /** Typed into an older version of the record than the one it is stored for. */
+  outdated?: true
 }
 
 export type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem"> &
@@ -60,11 +62,11 @@ export function writeDraft<T>(
   key: string,
   values: T,
   savedAt: number,
-  sentAs?: string
+  { sentAs, outdated }: Pick<StoredDraft<T>, "sentAs" | "outdated"> = {}
 ): boolean {
   if (!storage) return false
   try {
-    const draft: StoredDraft<T> = { version: DRAFT_VERSION, savedAt, values, sentAs }
+    const draft: StoredDraft<T> = { version: DRAFT_VERSION, savedAt, values, sentAs, outdated }
     storage.setItem(key, JSON.stringify(draft))
     return true
   } catch {
@@ -80,6 +82,20 @@ export function removeDraft(storage: DraftStorage | null, key: string): void {
   }
 }
 
+/** Every key starting with `prefix` except `other`. */
+function keysWith(storage: DraftStorage | null, prefix: string, other: string): string[] {
+  const keys: string[] = []
+  try {
+    for (let i = 0; i < (storage?.length ?? 0); i++) {
+      const key = storage?.key?.(i)
+      if (key?.startsWith(prefix) && key !== other) keys.push(key)
+    }
+  } catch {
+    // Enumeration can throw when storage is blocked mid-session.
+  }
+  return keys
+}
+
 /**
  * Removes every key starting with `prefix` except `keep` (stale edit drafts).
  * With `savedBefore`, only drafts saved before that time (and unreadable
@@ -89,39 +105,33 @@ export function pruneDrafts(
   storage: DraftStorage | null,
   prefix: string,
   keep: string,
-  { savedBefore }: { savedBefore?: number } = {}
+  { savedBefore = Infinity }: { savedBefore?: number } = {}
 ): void {
-  if (!storage || typeof storage.key !== "function") return
-  try {
-    const stale: string[] = []
-    const length = storage.length ?? 0
-    for (let i = 0; i < length; i++) {
-      const key = storage.key(i)
-      if (!key || !key.startsWith(prefix) || key === keep) continue
-      if (savedBefore !== undefined) {
-        const draft = readDraft(storage, key)
-        if (draft && draft.savedAt >= savedBefore) continue
-      }
-      stale.push(key)
-    }
-    stale.forEach((key) => removeDraft(storage, key))
-  } catch {
-    // Enumeration can throw when storage is blocked mid-session.
+  for (const key of keysWith(storage, prefix, keep)) {
+    if ((readDraft(storage, key)?.savedAt ?? -Infinity) < savedBefore) removeDraft(storage, key)
   }
 }
 
+/** The newer of two drafts, the first one when they are of the same time. */
+const newer = <T>(a: StoredDraft<T> | null, b: StoredDraft<T> | null): StoredDraft<T> | null =>
+  a && b ? (b.savedAt > a.savedAt ? b : a) : (a ?? b)
+
 /**
  * What a form offers to restore on mount: the draft stored under its key, or
- * a seed handed over in memory (edits carried across "Reload latest"),
- * whichever is newer.
+ * what was typed into an older version of the record, whichever is newer. That
+ * is a draft with `olderPrefix`, or a seed handed over in memory (edits
+ * carried across "Reload latest").
  */
 export function draftToOffer<T>(
-  stored: StoredDraft<T> | null,
-  seed: StoredDraft<T> | null | undefined
+  storage: DraftStorage | null,
+  key: string,
+  { olderPrefix, seed = null }: { olderPrefix?: string; seed?: StoredDraft<T> | null } = {}
 ): StoredDraft<T> | null {
-  if (!seed) return stored
-  if (!stored) return seed
-  return seed.savedAt > stored.savedAt ? seed : stored
+  const stored = readDraft<T>(storage, key)
+  const others = olderPrefix ? keysWith(storage, olderPrefix, key).map((other) => readDraft<T>(storage, other)) : []
+  const older = others.reduce(newer, seed)
+  const offer = newer(stored, older)
+  return offer && offer !== stored ? { ...offer, outdated: true } : offer
 }
 
 /** 32 hex digits. crypto.randomUUID is not there on a plain http address. */
@@ -132,8 +142,12 @@ function randomKey(): string {
 export type DraftWriter<T> = {
   /** writeDraft under this form's key; a successful write makes the draft this form's. */
   write(values: T, savedAt: number): boolean
-  /** The stored draft was restored into this form: it is this form's now. */
-  adopt(draft: StoredDraft<T>): void
+  /**
+   * The stored draft was restored into this form: it is this form's now. With
+   * `untilChanged`, the form only started with the same values: what it was
+   * sent as goes for those, and once they are changed it is another record.
+   */
+  adopt(draft: StoredDraft<T>, options?: { untilChanged?: boolean }): void
   /**
    * The key to send `values` with. It stays the same, also across a reload,
    * until the record is saved: the server may have done so without the answer
@@ -155,19 +169,24 @@ export function createDraftWriter<T>(
 ): DraftWriter<T> {
   let owns = false
   let sentAs: string | undefined
+  // The values that `sentAs` goes for, when it does not go for whatever this form has.
+  let sentValues: T | undefined
+  const keyOf = (values: T) => (sentValues === undefined || !draftDiffers(values, sentValues) ? sentAs : undefined)
   const write = (values: T, savedAt: number) => {
-    const ok = writeDraft(getStorage(), key, values, savedAt, sentAs)
+    const ok = writeDraft(getStorage(), key, values, savedAt, { sentAs: keyOf(values) })
     if (ok) owns = true
     return ok
   }
   return {
     write,
-    adopt(draft) {
+    adopt(draft, { untilChanged = false } = {}) {
       owns = true
       sentAs = draft.sentAs
+      sentValues = untilChanged ? draft.values : undefined
     },
     send(values, savedAt) {
-      sentAs ??= randomKey()
+      sentAs = keyOf(values) ?? randomKey()
+      sentValues = undefined
       // A draft that was merely offered stays.
       if (owns || !readDraft(getStorage(), key)) write(values, savedAt)
       return sentAs
@@ -181,33 +200,30 @@ export function createDraftWriter<T>(
   }
 }
 
-function normalize(value: unknown): unknown {
-  if (value === null || value === undefined) return ""
-  if (typeof value === "number") return Number.isFinite(value) ? String(value) : ""
+const plain = (value: unknown) => {
   if (typeof value === "string") return value.trim()
-  if (typeof value === "boolean") return value
-  if (Array.isArray(value)) return value.map(normalize)
-  if (typeof value === "object") {
-    const out: Record<string, unknown> = {}
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-      const child = normalize((value as Record<string, unknown>)[key])
-      if (child !== "") out[key] = child
-    }
-    return out
-  }
-  return ""
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : ""
+  return value ?? ""
 }
 
 /**
- * Comparable form snapshot: key order, number-vs-string inputs ("1" and 1),
- * surrounding whitespace and empty-vs-missing fields don't count as changes.
+ * Whether two form snapshots say something else. Surrounding whitespace,
+ * empty-vs-missing fields and how a number is typed ("1,250.50" for 1250.5)
+ * don't count.
  */
-export function draftFingerprint(values: unknown): string {
-  return JSON.stringify(normalize(values))
-}
-
 export function draftDiffers(a: unknown, b: unknown): boolean {
-  return draftFingerprint(a) !== draftFingerprint(b)
+  if (typeof a === "object" && typeof b === "object" && a !== null && b !== null) {
+    if (Array.isArray(a) && Array.isArray(b) && a.length !== b.length) return true
+    const [x, y] = [a, b] as Record<string, unknown>[]
+    return Object.keys({ ...x, ...y }).some((key) => draftDiffers(x[key], y[key]))
+  }
+  const [x, y] = [plain(a), plain(b)]
+  // Fields hold text once they are typed into, and numbers as they were saved.
+  if ((typeof a === "number" || typeof b === "number") && x !== "" && y !== "") {
+    const [m, n] = [x, y].map((value) => Number(String(value).replace(/,/g, "")))
+    return m !== n
+  }
+  return x !== y
 }
 
 export type DraftStatus = "idle" | "pending" | "saved" | "error"
@@ -254,14 +270,14 @@ export type UseFormDraftOptions<T> = {
   /** What the form started from: a stored draft equal to it is not offered for restore. */
   initialValues: T
   debounceMs?: number
-  /** Drafts with this prefix other than `key` are deleted on mount (older versions of the same record). */
-  prunePrefix?: string
-  /** Only prune drafts under `prunePrefix` older than this (other records' drafts). */
-  pruneMaxAgeMs?: number
   /**
-   * A draft to offer as if it were stored under `key` (see draftToOffer). It
-   * is written there on mount, so it survives a reload. Must be stable.
+   * Drafts with this prefix other than `key` are of older versions of the same
+   * record: the newest is offered as this one's, and none of them is kept.
    */
+  prunePrefix?: string
+  /** They are other records' drafts instead: only those older than this are deleted. */
+  pruneMaxAgeMs?: number
+  /** Typed into an older version as well, and handed over in memory. Must be stable. */
   seed?: StoredDraft<T> | null
 }
 
@@ -303,13 +319,14 @@ export function useFormDraft<T>({
   // Read once after hydration, before any autosave can overwrite it; the
   // server render and the hydration pass both see "no draft".
   const mounted = useMounted()
+  const olderPrefix = pruneMaxAgeMs === undefined ? prunePrefix : undefined
   const found = useMemo(
-    () => (mounted ? draftToOffer(readDraft<T>(getDraftStorage(), key), seed) : null),
-    [mounted, key, seed]
+    () => (mounted ? draftToOffer<T>(getDraftStorage(), key, { olderPrefix, seed }) : null),
+    [mounted, key, olderPrefix, seed]
   )
-  const [initialFingerprint] = useState(() => draftFingerprint(initialValues))
-  const restorable =
-    !decided && found && draftFingerprint(found.values) !== initialFingerprint ? found : null
+  const [initial] = useState(() => initialValues)
+  const differs = useMemo(() => found !== null && draftDiffers(found.values, initial), [found, initial])
+  const restorable = !decided && differs ? found : null
 
   const flush = useCallback(() => {
     const pending = pendingRef.current
@@ -322,21 +339,24 @@ export function useFormDraft<T>({
 
   const schedule = useDebouncedCallback(flush, debounceMs)
 
-  // Sent just as the form starts, and then the page was loaded again: that is this record.
+  // Sent just as the form starts. If the page was loaded again, that is this
+  // record; if the same was started anew (a second copy of a quote), it is not.
   useEffect(() => {
-    if (found?.sentAs && draftFingerprint(found.values) === initialFingerprint) writer.adopt(found)
-  }, [found, initialFingerprint, writer])
+    if (found?.sentAs && !differs) writer.adopt(found, { untilChanged: true })
+  }, [found, differs, writer])
 
-  // A seed lives only in memory until it is stored as this form's draft.
+  // What was typed into an older version becomes this one's before that one's
+  // is deleted, and so survives a reload.
   useEffect(() => {
-    if (seed && found === seed) writeDraft(getDraftStorage(), key, seed.values, seed.savedAt)
-  }, [seed, found, key])
-
-  useEffect(() => {
+    if (!mounted) return
+    const storage = getDraftStorage()
+    if (restorable?.outdated && (readDraft(storage, key)?.savedAt ?? -Infinity) < restorable.savedAt) {
+      if (!writeDraft(storage, key, restorable.values, restorable.savedAt, restorable)) return
+    }
     if (!prunePrefix) return
     const savedBefore = pruneMaxAgeMs === undefined ? undefined : Date.now() - pruneMaxAgeMs
-    pruneDrafts(getDraftStorage(), prunePrefix, key, { savedBefore })
-  }, [prunePrefix, pruneMaxAgeMs, key])
+    pruneDrafts(storage, prunePrefix, key, { savedBefore })
+  }, [mounted, restorable, prunePrefix, pruneMaxAgeMs, key])
 
   useEffect(() => {
     const unsubscribe = subscribe((values) => {

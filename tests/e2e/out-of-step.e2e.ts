@@ -156,6 +156,49 @@ test.describe("saving a quote", () => {
     expect((await quotesOf(page, company)).map(([, title]) => title)).toEqual(["Fourth", "Third", "Second"]);
   });
 
+  test("whose answer gets lost, for a copy: loaded again it is that one, changed it is another", async ({ page }, testInfo) => {
+    const company = `E2E lost copy ${testInfo.project.name} ${Date.now()}`;
+    const original = await createQuote(page, company);
+    await nextSave(page, "lost");
+    await page.goto(`/en/quotes/new?from=${original}`);
+    await save(page);
+    await expect(toast(page, common.unreachable)).toBeVisible();
+    await page.reload();
+    await save(page);
+    await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
+    expect(await quotesOf(page, company)).toHaveLength(2);
+
+    await page.unrouteAll();
+    await nextSave(page, "lost");
+    await page.goto(`/en/quotes/new?from=${original}`);
+    await save(page);
+    await expect(toast(page, common.unreachable)).toBeVisible();
+    // The same quote is copied once more, for something else.
+    await page.goto("/en/quotes");
+    await page.goto(`/en/quotes/new?from=${original}`);
+    await page.locator('[name="title"]').fill("Another one");
+    await save(page);
+    await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
+    expect((await quotesOf(page, company)).map(([, title]) => title)).toEqual(["Another one", "", "", ""]);
+  });
+
+  test("whose answer gets lost, and then the quote is opened again: there is nothing to restore", async ({ page }, testInfo) => {
+    const id = await createQuote(page, `E2E lost edit ${testInfo.project.name} ${Date.now()}`);
+    await nextSave(page, "lost");
+    await page.goto(`/en/quotes/${id}/edit`);
+    await page.locator('[name="title"]').fill("  Second edition ");
+    const line = page.locator('[name="items.0.unitPrice"], button[aria-label^="Edit item 1"]').filter({ visible: true });
+    if ((await line.first().getAttribute("name")) === null) await line.first().click();
+    await page.locator('[name="items.0.unitPrice"]').fill("1,250.50");
+    await page.locator('[name="items.0.quantity"]').fill("2.0");
+    await save(page);
+    await expect(toast(page, common.unreachable)).toBeVisible();
+    await page.goto(`/en/quotes/${id}/edit`);
+    await expect(page.locator('[name="title"]')).toHaveValue("Second edition");
+    await expect(page.locator('[name="items.0.unitPrice"]')).toHaveValue("1250.5");
+    await expect(page.getByRole("button", { name: form.banners.restore })).toHaveCount(0);
+  });
+
   test("after the app was upgraded: the page is loaded again and has what was typed", async ({ page }, testInfo) => {
     const company = `E2E upgraded ${testInfo.project.name} ${Date.now()}`;
     await nextSave(page, "unknown action");
@@ -182,6 +225,44 @@ test.describe("saving a quote", () => {
     await page.waitForURL(/\/en\/quotes\/new$/, { timeout: 20_000 });
     await expectDraft(page, company);
   });
+});
+
+test("what was typed into a quote is offered again when its status has changed since", async ({ page }, testInfo) => {
+  page.on("dialog", (dialog) => void dialog.accept());
+  const company = `E2E typed before ${testInfo.project.name} ${Date.now()}`;
+  const id = await createQuote(page, company);
+  const title = page.locator('[name="title"]');
+  const banner = page.getByRole("region", { name: form.banners.draftTitle });
+  const setStatus = async (status: string) => {
+    await page.goto(`/en/quotes?q=${encodeURIComponent(company)}`);
+    const row = page.locator(`[data-quote-id="${id}"]`).filter({ visible: true }).first();
+    await row.getByRole("button", { name: /^Actions for quote / }).click();
+    await page.getByRole("menuitemradio", { name: status }).click();
+    await expect(row.getByText(status, { exact: true })).toBeVisible();
+  };
+
+  await page.goto(`/en/quotes/${id}/edit`);
+  await title.fill("Typed on the train");
+  await setStatus("Sent");
+  await page.goto(`/en/quotes/${id}/edit`);
+  await expect(title).toHaveValue("");
+  await expect(banner).toContainText("The quote was updated after that");
+  // It stays when the page is left, or loaded again, without an answer.
+  await page.reload();
+  await expect(banner).toContainText("The quote was updated after that");
+
+  await setStatus("Accepted");
+  await page.goto(`/en/quotes/${id}/edit`);
+  await page.getByRole("button", { name: form.locked.reopen }).click();
+  await banner.getByRole("button", { name: form.banners.restore }).click();
+  await expect(title).toHaveValue("Typed on the train");
+  await save(page);
+  await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
+  await expect(page.getByText("Typed on the train").filter({ visible: true }).first()).toBeVisible();
+
+  await page.goto(`/en/quotes/${id}/edit`);
+  await expect(title).toHaveValue("Typed on the train");
+  await expect(banner).toHaveCount(0);
 });
 
 // nginx, for one, takes no more than 1 MB unless it is told to.

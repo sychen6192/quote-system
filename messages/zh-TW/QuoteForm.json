@@ -13,6 +13,7 @@
   "banners": {
     "draftTitle": "要還原尚未儲存的草稿嗎？",
     "draftBody": "{when} 的修改尚未儲存。",
+    "draftOutdated": "{when} 的修改尚未儲存。之後這張報價單有更新，還原後請核對內容。",
     "restore": "還原草稿",
     "discard": "捨棄",
     "restored": "已還原草稿",

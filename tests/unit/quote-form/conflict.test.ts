@@ -1,10 +1,8 @@
 import { createDraftCarrier, expectedVersionArg } from "@/components/quote-form/conflict";
-import { quoteDraftKey, quoteVersion } from "@/components/quote-form/form-model";
+import { quoteDraftKey, quoteDraftPrefix, quoteVersion } from "@/components/quote-form/form-model";
 import {
   DRAFT_VERSION,
   draftToOffer,
-  pruneDrafts,
-  readDraft,
   writeDraft,
   type DraftStorage,
   type StoredDraft,
@@ -98,43 +96,45 @@ describe("createDraftCarrier", () => {
 });
 
 describe("draftToOffer", () => {
-  it("offers the stored draft, else the seed, else nothing", () => {
-    const stored = draft(10, "stored");
-    const seed = draft(20, "seed");
-    expect(draftToOffer(null, null)).toBeNull();
-    expect(draftToOffer(stored, null)).toBe(stored);
-    expect(draftToOffer(null, seed)).toBe(seed);
-  });
-
-  it("prefers whichever is newer", () => {
-    expect(draftToOffer(draft(10, "stored"), draft(20, "seed"))?.values.title).toBe("seed");
-    expect(draftToOffer(draft(30, "stored"), draft(20, "seed"))?.values.title).toBe("stored");
-  });
-});
-
-describe("Reload latest keeps the user's edits", () => {
-  it("survives the old version's draft being pruned by the new editor", () => {
+  const key = quoteDraftKey({ id: 7, updatedAt: 200 });
+  const olderPrefix = quoteDraftPrefix(7);
+  type Drafts = Record<string, [savedAt: number, title: string]>;
+  const offer = (drafts: Drafts, options?: Parameters<typeof draftToOffer<{ title: string }>>[2]) => {
     const storage = new MemoryStorage();
-    const carrier = createDraftCarrier<{ title: string }>();
-    const oldKey = quoteDraftKey({ id: 7, updatedAt: 100 });
-    const newKey = quoteDraftKey({ id: 7, updatedAt: 200 });
+    for (const [name, [savedAt, title]] of Object.entries(drafts)) writeDraft(storage, name, { title }, savedAt);
+    const offered = draftToOffer<{ title: string }>(storage, key, options);
+    return offered && [offered.values.title, offered.outdated ?? false];
+  };
 
-    // The editor at version 100 autosaved, hit CONFLICT, and the user chose Reload latest.
-    writeDraft(storage, oldKey, { title: "mine" }, 5);
-    carrier.hold({ quoteId: 7, fromVersion: 100, draft: draft(6, "mine") });
+  it("offers the stored draft, else the one handed over, else nothing", () => {
+    expect(offer({})).toBeNull();
+    expect(offer({ [key]: [10, "stored"] })).toEqual(["stored", false]);
+    expect(offer({}, { seed: draft(20, "seed") })).toEqual(["seed", true]);
+  });
 
-    // The editor for version 200 mounts: prunes old versions' drafts…
-    pruneDrafts(storage, "qs:draft:edit:7:", newKey);
-    expect(readDraft(storage, oldKey)).toBeNull();
-    // …offers the carried edits and stores them under its own key (what the hook does).
-    const seed = carrier.peek(7, 200);
-    const offered = draftToOffer(readDraft<{ title: string }>(storage, newKey), seed);
-    expect(offered?.values).toEqual({ title: "mine" });
-    writeDraft(storage, newKey, offered!.values, offered!.savedAt);
-    carrier.release(seed!);
+  it("offers what was typed into an older version of the quote", () => {
+    const older: Drafts = { "qs:draft:edit:7:100": [10, "first"], "qs:draft:edit:7:150": [20, "second"] };
+    expect(offer(older, { olderPrefix })).toEqual(["second", true]);
+    // Only of this quote, and only when its versions are asked for.
+    expect(offer({ "qs:draft:edit:70:100": [10, "another"], "qs:draft:new": [10, "new"] }, { olderPrefix })).toBeNull();
+    expect(offer(older)).toBeNull();
+  });
 
-    // A reload of the page still finds them.
-    expect(readDraft(storage, newKey)?.values).toEqual({ title: "mine" });
-    expect(carrier.peek(7, 200)).toBeNull();
+  it("prefers whichever is newest", () => {
+    const seed = draft(20, "seed");
+    expect(offer({ [key]: [10, "stored"] }, { seed })).toEqual(["seed", true]);
+    expect(offer({ [key]: [30, "stored"], "qs:draft:edit:7:100": [25, "older"] }, { seed, olderPrefix })).toEqual(["stored", false]);
+    expect(offer({ [key]: [10, "stored"], "qs:draft:edit:7:100": [25, "older"] }, { seed, olderPrefix })).toEqual(["older", true]);
+  });
+
+  it("still knows after a reload that it was typed into an older version", () => {
+    const storage = new MemoryStorage();
+    writeDraft(storage, "qs:draft:edit:7:100", { title: "mine" }, 5);
+    const offered = draftToOffer<{ title: string }>(storage, key, { olderPrefix })!;
+    writeDraft(storage, key, offered.values, offered.savedAt, offered);
+    expect(draftToOffer(storage, key, { olderPrefix })).toEqual({ ...draft(5, "mine"), outdated: true });
+    // What is written there from here on is not.
+    writeDraft(storage, key, { title: "mine, checked" }, 6);
+    expect(draftToOffer(storage, key, { olderPrefix })).toEqual(draft(6, "mine, checked"));
   });
 });

@@ -43,10 +43,13 @@ function Banner({
 
 export function DraftRestoreBanner({
   savedAt,
+  outdated = false,
   onRestore,
   onDiscard,
 }: {
   savedAt: number;
+  /** The quote has been changed since. */
+  outdated?: boolean;
   onRestore: () => void;
   onDiscard: () => void;
 }) {
@@ -72,7 +75,7 @@ export function DraftRestoreBanner({
           </>
         }
       >
-        {t("draftBody", { when })}
+        {t(outdated ? "draftOutdated" : "draftBody", { when })}
       </Banner>
     </section>
   );

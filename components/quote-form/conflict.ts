@@ -37,8 +37,8 @@ export type DraftCarrier<T> = {
 /**
  * Hands unsaved edits from the editor that hit a conflict to the one that
  * replaces it after the refresh. That one stores them under its own draft key
- * and offers "Restore draft", so reloading never loses what was typed (the
- * old version's draft key is pruned when the new version mounts).
+ * and offers "Restore draft", so reloading never loses what was typed, also
+ * where there is no storage to find the old version's draft in.
  */
 export function createDraftCarrier<T>(): DraftCarrier<T> {
   let held: HeldDraft<T> | null = null;

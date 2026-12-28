@@ -703,6 +703,7 @@ export function QuoteForm({
               {draft.restorable && (
                 <DraftRestoreBanner
                   savedAt={draft.restorable.savedAt}
+                  outdated={draft.restorable.outdated}
                   onRestore={restoreDraft}
                   onDiscard={() => {
                     draft.discard();

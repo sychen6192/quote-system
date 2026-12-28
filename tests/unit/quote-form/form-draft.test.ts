@@ -2,7 +2,6 @@ import {
   createDraftStatusStore,
   createDraftWriter,
   draftDiffers,
-  draftFingerprint,
   pruneDrafts,
   readDraft,
   removeDraft,
@@ -176,6 +175,33 @@ describe("createDraftWriter: send()", () => {
     expect(reloaded.send({ a: 2 }, 2)).toBe(key);
   });
 
+  // A copy of a quote was saved as it is, but the answer got lost. The same copy again may be the page loaded
+  // again, and with something changed it is one for another customer.
+  it("goes on with the key of a draft that the form starts like, until something is changed", () => {
+    const storage = new MemoryStorage();
+    const writer = () => createDraftWriter<{ a: number }>("k", () => storage);
+    const key = writer().send({ a: 1 }, 1);
+    const adopting = () => {
+      const adopted = writer();
+      adopted.adopt(readDraft<{ a: number }>(storage, "k")!, { untilChanged: true });
+      return adopted;
+    };
+    expect(adopting().send({ a: 1 }, 2)).toBe(key);
+
+    const changed = adopting();
+    changed.write({ a: 2 }, 3);
+    expect(readDraft(storage, "k")?.sentAs).toBeUndefined();
+    changed.write({ a: 1 }, 4);
+    expect(readDraft(storage, "k")?.sentAs).toBe(key);
+    const second = changed.send({ a: 2 }, 5);
+    expect(second).toMatch(KEY);
+    expect(second).not.toBe(key);
+    // From here on it was sent by this form.
+    expect(changed.send({ a: 3 }, 6)).toBe(second);
+    changed.clear();
+    expect(readDraft(storage, "k")).toBeNull();
+  });
+
   it("takes a new key for another record, also after a draft that was never sent was restored", () => {
     const storage = new MemoryStorage();
     const writer = createDraftWriter<{ a: number }>("k", () => storage);
@@ -207,18 +233,30 @@ describe("createDraftWriter: send()", () => {
   });
 });
 
-describe("draftFingerprint", () => {
+describe("draftDiffers", () => {
   it("ignores key order, number-vs-string inputs, whitespace and empty fields", () => {
     const a = { b: 1, a: " x ", items: [{ quantity: 2, description: "" }], notes: undefined };
     const b = { a: "x", items: [{ quantity: "2" }], b: "1", notes: "" };
-    expect(draftFingerprint(a)).toBe(draftFingerprint(b));
     expect(draftDiffers(a, b)).toBe(false);
+    expect(draftDiffers(b, a)).toBe(false);
+  });
+
+  it("takes a number for the same however it was typed", () => {
+    for (const typed of ["1250.50", "1,250.5", " 1250.5 "]) expect(draftDiffers({ price: typed }, { price: 1250.5 })).toBe(false);
+    expect(draftDiffers({ price: "1250.55" }, { price: 1250.5 })).toBe(true);
+    expect(draftDiffers({ price: "abc" }, { price: 1250.5 })).toBe(true);
+    // Cleared is not 0, and a phone number is no number.
+    expect(draftDiffers({ price: "" }, { price: 0 })).toBe(true);
+    expect(draftDiffers({ phone: "0912" }, { phone: "912" })).toBe(true);
+    expect(draftDiffers({ title: "2.0" }, { title: "2" })).toBe(true);
   });
 
   it("notices real changes", () => {
     expect(draftDiffers({ items: [{ q: 1 }] }, { items: [{ q: 1 }, { q: 1 }] })).toBe(true);
     expect(draftDiffers({ isTaxable: true }, { isTaxable: false })).toBe(true);
     expect(draftDiffers({ a: "x" }, { a: "y" })).toBe(true);
+    expect(draftDiffers({ a: "x", items: [] }, { a: "x", items: [{ q: 1 }] })).toBe(true);
+    expect(draftDiffers({ a: { b: 1 } }, { a: undefined })).toBe(true);
   });
 });
 
