@@ -121,6 +121,35 @@ describe("createQuote", () => {
     });
   });
 
+  describe("saving again after the answer got lost", () => {
+    const KEY = "0123456789abcdef0123456789abcdef";
+    const taken = () => uniqueViolation("quotations_create_key_unique");
+    const saved = (rows: unknown[]) => (db as unknown as Record<string, unknown>).select = createTxMock({ select: [rows] }).tx.select;
+
+    it("answers with the quote that is there", async () => {
+      mockTransaction.mockRejectedValueOnce(taken());
+      saved([{ id: 7 }]);
+      await expect(createQuote(validInput(), KEY)).resolves.toEqual({ success: true, id: 7 });
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
+    });
+
+    it("fails like any other save when that cannot be read", async () => {
+      mockTransaction.mockRejectedValueOnce(taken());
+      saved([]);
+      await expect(createQuote(validInput(), KEY)).resolves.toMatchObject({ code: "INTERNAL" });
+    });
+
+    it.each([undefined, null, 5, "", "short", `${KEY}0`, KEY.toUpperCase().replace("0", "g")])("ignores the key %p", async (key) => {
+      await expect(createQuote(validInput(), key)).resolves.toEqual({ success: true, id: 5 });
+      expect(txMock.argsOf("insert", "values")[1]).toMatchObject({ createKey: null });
+    });
+
+    it("stores a good one", async () => {
+      await createQuote(validInput(), KEY);
+      expect(txMock.argsOf("insert", "values")[1]).toMatchObject({ createKey: KEY });
+    });
+  });
+
   describe("success", () => {
     it("writes snapshot, number, totals, items with position and a created event", async () => {
       const res = await createQuote(validInput());

@@ -121,13 +121,9 @@ test.describe("quote editor", () => {
     await page.goto("/en/quotes/new");
     const issued = page.locator('[name="issuedDate"]');
     const validUntil = page.locator('[name="validUntil"]');
-    // The default 30 days follow the quote date. A change typed before the
-    // page has hydrated is not picked up, so the first one is retried.
-    await expect(async () => {
-      await issued.fill("2026-03-11");
-      await issued.fill("2026-03-10");
-      await expect(validUntil).toHaveValue("2026-04-09", { timeout: 500 });
-    }).toPass();
+    // The default 30 days follow the quote date, also when it is typed before the page has hydrated.
+    await issued.fill("2026-03-10");
+    await expect(validUntil).toHaveValue("2026-04-09");
     await validUntil.fill("2026-03-24");
     await issued.fill("2026-03-15");
     await expect(validUntil).toHaveValue("2026-03-29");
@@ -180,6 +176,30 @@ test.describe("quote editor", () => {
     await page.keyboard.type("Widget");
     await expect(name).toHaveValue("Widget");
     await expect(name).toBeFocused();
+  });
+
+  test("what was typed before the page has loaded is what gets saved", async ({ page }) => {
+    const id = await createQuote(page, `E2E early ${Date.now()}`);
+    let load = () => {};
+    const slow = new Promise<void>((resolve) => (load = resolve));
+    await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+      await slow;
+      await route.continue();
+    });
+    await page.goto(`/en/quotes/${id}/edit`, { waitUntil: "commit" });
+    await page.locator('[name="title"]').fill("Typed early");
+    // Its 30 days go with it.
+    await page.locator('[name="issuedDate"]').fill("2031-04-06");
+    await page.locator('[name="notes"]').fill("First line\nSecond line");
+    load();
+    await page.waitForLoadState("load");
+    await expect(page.getByText(/^Draft saved/).filter({ visible: true }).first()).toBeVisible();
+    await page.locator('[name="phone"]').fill("02-1234-5678");
+    await page.keyboard.press("Control+s");
+    await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
+    for (const text of ["Typed early", "May 6, 2031", "Second line", "02-1234-5678"]) {
+      await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
+    }
   });
 
   test("Save drops a blank row added with Enter", async ({ page }) => {
@@ -242,6 +262,27 @@ test.describe("quotes list", () => {
 });
 
 test.describe("settings", () => {
+  test("shows no unsaved changes on arrival, and keeps what was typed before it had loaded", async ({ page }) => {
+    await page.goto("/en/settings");
+    const save = page.getByRole("button", { name: /^Save/ }).filter({ visible: true }).first();
+    const website = page.locator('[name="website"]');
+    await expect(website).toBeVisible();
+    await page.waitForTimeout(1_000);
+    await expect(save).toBeDisabled();
+
+    let load = () => {};
+    const slow = new Promise<void>((resolve) => (load = resolve));
+    await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+      await slow;
+      await route.continue();
+    });
+    await page.goto("/en/settings", { waitUntil: "commit" });
+    await website.fill("https://early.example");
+    load();
+    await expect(save).toBeEnabled();
+    await expect(website).toHaveValue("https://early.example");
+  });
+
   async function openRegional(page: Page) {
     await page.goto("/en/settings#regional");
     const trigger = page.getByRole("combobox", { name: "Currency", exact: true }).filter({ visible: true }).first();

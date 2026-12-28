@@ -52,7 +52,7 @@ export function QuoteRowActions({
   // The list re-renders with the new status once the action revalidates it.
   const changeStatus = (next: QuoteStatus, previous: QuoteStatus, undoable = true) => {
     startStatusTransition(async () => {
-      await saveStatus(id, next, { undo: undoable ? () => changeStatus(previous, next, false) : undefined });
+      await saveStatus(id, previous, next, { undo: undoable ? () => changeStatus(previous, next, false) : undefined });
     });
   };
 

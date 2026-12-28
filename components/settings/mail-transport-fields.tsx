@@ -190,7 +190,7 @@ function SecretField({ name, label, state }: { name: SecretName; label: string; 
   const t = useTranslations("Settings.email.secret");
   const router = useRouter();
   const { control } = useFormContext<EmailForm>();
-  const { data, sessionExpired } = useSettingsPage();
+  const { data, sessionExpired, actionThrew } = useSettingsPage();
   const [removing, setRemoving] = useState(false);
 
   const forget = async () => {
@@ -201,8 +201,7 @@ function SecretField({ name, label, state }: { name: SecretName; label: string; 
       else if (result.code === "UNAUTHORIZED") sessionExpired();
       router.refresh();
     } catch (error) {
-      console.error(error);
-      sessionExpired();
+      await actionThrew(error);
     } finally {
       setRemoving(false);
     }

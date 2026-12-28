@@ -27,7 +27,7 @@ export function LockedQuote({
   const reopen = async () => {
     setPending(true);
     // Once it is a draft, this page is the editor.
-    if (!(await saveStatus(quoteId, "draft", { voidSignature: true }))) setPending(false);
+    if (!(await saveStatus(quoteId, "accepted", "draft", { voidSignature: true }))) setPending(false);
   };
 
   return (

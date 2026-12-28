@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { saveProduct } from "@/actions/products";
 import { CurrencyPicker } from "@/components/app-shell/currency-picker";
 import { FormDialog } from "@/components/app-shell/form-dialog";
+import { useSession } from "@/components/app-shell/session";
 import { useAppConfig } from "@/components/providers/app-config-provider";
 import { AdornedInput, RequiredMark, decimalInputProps, fieldClass } from "@/components/quote-form/field-bits";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -38,18 +39,17 @@ export function ProductDialog({
   product,
   onSaved,
   onClose,
-  onSessionExpired,
   returnFocusRef,
 }: {
   product: ProductDraft;
   onSaved: () => void;
   onClose: () => void;
-  onSessionExpired: () => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const t = useTranslations("Products");
   const tForm = useTranslations("QuoteForm");
   const { currency: configured, currencyLocale } = useAppConfig();
+  const { sessionExpired, actionThrew } = useSession();
   const taxableId = useId();
   const unitsId = useId();
   const form = useForm<Values>({
@@ -72,7 +72,7 @@ export function ProductDialog({
       onSaved();
       onClose();
     } else if (result.code === "UNAUTHORIZED") {
-      onSessionExpired();
+      sessionExpired();
     } else if (result.code === "NOT_FOUND") {
       // Somebody else removed it.
       toast.error(t("gone"));
@@ -90,7 +90,7 @@ export function ProductDialog({
       submitLabel={t(product.id ? "save" : "add")}
       onSubmit={submit}
       onClose={onClose}
-      onSessionExpired={onSessionExpired}
+      actionThrew={actionThrew}
       returnFocusRef={returnFocusRef}
     >
       <FormField

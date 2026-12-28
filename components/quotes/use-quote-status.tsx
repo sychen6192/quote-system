@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { setQuoteStatus } from "@/actions/quote-status";
-import { reloadForSignIn } from "@/components/app-shell/session";
+import { useSession } from "@/components/app-shell/session";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,6 +30,7 @@ type SaveOptions = {
 /**
  * Saves a status change (quote page and quotes list) and reports it: a toast
  * with Undo when `undo` is given, or the error. Resolves to whether it saved.
+ * `from` is the status on screen: nothing changes if it is no longer that.
  * Render `signedDialog`: it asks first when the customer accepted online, and
  * gives the focus back to `returnFocusRef` (the menu it comes from is gone).
  */
@@ -37,26 +38,30 @@ export function useSaveQuoteStatus(
   onNotFound: () => void,
   returnFocusRef?: RefObject<HTMLElement | null>
 ): {
-  saveStatus: (id: number, next: QuoteStatus, options?: SaveOptions) => Promise<boolean>;
+  saveStatus: (id: number, from: QuoteStatus, next: QuoteStatus, options?: SaveOptions) => Promise<boolean>;
   signedDialog: ReactNode;
 } {
   const t = useTranslations("QuoteActions");
   const tStatus = useTranslations("Status");
   const tCommon = useTranslations("Common");
+  const { sessionExpired, actionThrew } = useSession();
   const router = useRouter();
   const [signed, setSigned] = useState<{ id: number; next: QuoteStatus; signer: string } | null>(null);
   const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
   const saveStatus = useCallback(
-    async (id: number, next: QuoteStatus, { undo, voidSignature = false }: SaveOptions = {}): Promise<boolean> => {
+    async (
+      id: number,
+      from: QuoteStatus,
+      next: QuoteStatus,
+      { undo, voidSignature = false }: SaveOptions = {}
+    ): Promise<boolean> => {
       let result: Awaited<ReturnType<typeof setQuoteStatus>>;
       try {
-        result = await setQuoteStatus(id, next, { voidSignature });
+        result = await setQuoteStatus(id, next, { from, voidSignature });
       } catch (error) {
-        // The proxy answers an expired session with 401, which makes the action throw.
-        console.error(error);
-        reloadForSignIn(tCommon("sessionExpired"));
+        await actionThrew(error);
         return false;
       }
       if (result.success) {
@@ -68,25 +73,28 @@ export function useSaveQuoteStatus(
         return true;
       }
       if (result.code === "UNAUTHORIZED") {
-        reloadForSignIn(tCommon("sessionExpired"));
+        sessionExpired();
       } else if (result.code === "SIGNED") {
         setSigned({ id, next, signer: result.signer });
         setAsking(true);
       } else if (result.code === "NOT_FOUND") {
         toast.error(t("status.notFound"));
         onNotFound();
+      } else if (result.code === "CONFLICT") {
+        // The answer brought the page up to date.
+        toast.error(t("status.changedMeanwhile"));
       } else {
         toast.error(t("status.failed"));
       }
       return false;
     },
-    [onNotFound, t, tCommon, tStatus]
+    [actionThrew, onNotFound, sessionExpired, t, tStatus]
   );
 
   const confirm = async () => {
     if (!signed) return;
     setConfirming(true);
-    await saveStatus(signed.id, signed.next, { voidSignature: true });
+    await saveStatus(signed.id, "accepted", signed.next, { voidSignature: true });
     setConfirming(false);
     setAsking(false);
   };

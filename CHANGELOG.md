@@ -24,11 +24,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
-- **Accepted quotes are locked.** They can no longer be edited or deleted, so they keep saying what the customer agreed to. Edit offers two ways on: duplicate the quote, or put it back to "Draft" first. If the customer signed online, changing the status asks first, because it voids the signature. When a quote is accepted while you are still editing it, your changes can be saved as a new quote.
-- **Picking another item on a line** replaces the description, unit and price the previous pick filled in, and keeps what you typed yourself.
+- **Accepted quotes are locked.** They can no longer be edited or deleted, so they keep saying what the customer agreed to. Edit offers two ways on: duplicate the quote, or put it back to "Draft" first. If the customer signed online, changing the status asks first, because it voids the signature. When a quote is accepted or deleted while you are still editing it, your changes can be saved as a new quote.
+- **Picking another item on a line** replaces the description, unit and price of the item before, also in a copied or saved quote, and keeps what you typed yourself.
 - The default brand colour is slightly lighter in the dark theme, so links stay readable on the row under the pointer.
 - **Sharing a quote** from a browser that cannot share files opens the customer link instead of copying an address only you can open.
-- **Emailing a rejected quote puts it back to "Sent"**, since it is on offer again.
+- **Emailing a rejected quote, or giving out its customer link again, puts it back to "Sent"**, since it is on offer again.
 - **The dashboard leads with one figure.** What was accepted this month comes first, with last month's total beside it; open pipeline, acceptance rate, drafts and expired quotes share one strip under the chart instead of four equal cards. Expired quotes have their own figure, and each figure still opens the quotes it counts.
 - **The customers list is denser.** A row is two lines (the contact's name over phone and email) and "New quote" is a text button, so twice as many customers fit on a screen; phone cards are a third shorter. A row or card opens that customer's quotes.
 - **On a phone, the lines of a quote fold.** A line with a name shows as one row (name, quantity × price, amount); a tap opens it, and the ⋯ menu still moves, duplicates or removes a folded line. Adding a line folds the others. Lines with an error stay open.
@@ -42,6 +42,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- **A lost connection is no longer taken for an expired session.** The app went to the sign-in page, and saving once more could make a second quote. It now says that the server cannot be reached and keeps what you typed; saving again finds the quote that was already saved. A page that was open during an upgrade loads the new version by itself.
+- **What you type while the page is still loading is saved.** On a slow connection it stayed on screen, but the quote and the settings were saved without it.
+- **A page left open no longer overwrites a newer status.** If the customer or a colleague changed it meanwhile, the page shows that first.
+- Share always sends the current PDF, also if the quote was edited after the menu had been opened once.
+- `CURRENCY=NTD` and `CURRENCY=RMB` work like `TWD` and `CNY`. Rupiah, Colombian pesos and other currencies written without decimals look the same whatever the browser makes of them.
 - The PDF's font has no sign for Indian rupees, Philippine pesos, baht and shekels, nor the thin space between digits in the French number format: those amounts now carry the currency's code and an ordinary space.
 - Messages that report success, a warning or an error are easier to read in the light theme, and so is the "Rejected" badge: their text colours missed the 4.5:1 contrast that the rest of the app keeps.
 - Table headings no longer wrap: in Chinese a heading next to a wide column broke after every character ("報價單" took three lines in Customers).

@@ -48,8 +48,8 @@ export type AsyncComboboxProps<T> = Omit<
   /** Splits the results into groups with a caption, in this order; null: one plain list. */
   groupResults?: (results: T[]) => { title: string; options: T[] }[] | null;
   labels: AsyncComboboxLabels;
-  /** UNAUTHORIZED, or a thrown request while online (never after unmount). */
-  onSessionError: () => void;
+  /** The page has to be loaded again (never after unmount): see SearchRunnerOptions. */
+  onSessionError: (error?: unknown) => void;
   /** Cancels pending and in-flight searches when it fires (e.g. the form is being saved). */
   cancelOn?: { on(listener: () => void): () => void };
   debounceMs?: number;
@@ -117,9 +117,9 @@ export function AsyncCombobox<T>({
   const runnerOptions: SearchRunnerOptions<T> = {
     search,
     onUpdate: applyUpdate,
-    onSessionError: () => {
+    onSessionError: (error) => {
       setOpen(false);
-      onSessionError();
+      onSessionError(error);
     },
   };
   const [runner] = useState(() => createSearchRunner<T>(runnerOptions));

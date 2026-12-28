@@ -111,13 +111,24 @@ describeDb("customer links against Postgres", () => {
       expect((await eventsOf(id)).filter((type) => type === "link_created")).toHaveLength(1);
     });
 
-    it("leaves the status alone when asked to, and when the quote is past draft", async () => {
+    it("leaves the status alone when asked to, and when the customer accepted", async () => {
       const id = await create();
       await ensureQuoteLink(SHARED_VIEWER, id, { markSent: false, origin: null });
       expect((await getQuoteById(id))?.status).toBe("draft");
-      await setQuoteStatus(id, "rejected");
+      await answer(await share(id));
       await share(id);
-      expect((await getQuoteById(id))?.status).toBe("rejected");
+      expect((await getQuoteById(id))?.status).toBe("accepted");
+      expect((await getQuoteById(id))?.answers).toHaveLength(1);
+    });
+
+    it("puts a quote the customer declined back on offer when it is given out again", async () => {
+      const id = await create();
+      const token = await share(id);
+      await answer(token, { decision: "declined", name: null, signature: null, comment: "太貴" });
+      expect(await getQuoteById(id)).toMatchObject({ status: "rejected", decidedAt: expect.any(Date) });
+      expect(await share(id)).toBe(token);
+      expect(await getQuoteById(id)).toMatchObject({ status: "sent", decidedAt: null, answers: [] });
+      expect((await answer(token)).refusal).toBeNull();
     });
 
     it("needs a quote, and a token this install signed", async () => {

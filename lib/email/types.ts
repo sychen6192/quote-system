@@ -40,7 +40,8 @@ export const MAIL_FAILURE_REASONS = [
 export type MailFailureReason = (typeof MAIL_FAILURE_REASONS)[number];
 
 export type SendMailResult =
-  | { ok: true }
+  /** `refused`: addresses under CC that the server did not take */
+  | { ok: true; refused: string[] }
   | {
       ok: false;
       reason: MailFailureReason;

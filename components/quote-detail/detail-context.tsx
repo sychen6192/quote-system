@@ -17,7 +17,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { copyText } from "@/components/app-shell/copy-text";
 import { downloadFile } from "@/components/app-shell/download";
-import { reloadForSignIn } from "@/components/app-shell/session";
+import { useSession } from "@/components/app-shell/session";
 import { DeleteQuoteDialog } from "@/components/delete-quote-button";
 import { useOfferMarkSent, useSaveQuoteStatus } from "@/components/quotes/use-quote-status";
 import { ACTION_TOAST_DURATION_MS } from "@/components/ui/toast-layer";
@@ -126,6 +126,7 @@ function errorName(error: unknown): string {
 export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInfo; children: ReactNode }) {
   const t = useTranslations("QuoteActions");
   const tCommon = useTranslations("Common");
+  const { sessionExpired } = useSession();
   const router = useRouter();
   const statusReturnFocus = useRef<HTMLElement | null>(null);
   const { saveStatus, signedDialog } = useSaveQuoteStatus(
@@ -153,7 +154,7 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
       startStatusTransition(async () => {
         // Not shown before the user confirms that the signature goes.
         if (!quote.signed) setOptimisticStatus(next);
-        await saveStatus(quote.id, next, {
+        await saveStatus(quote.id, previous, next, {
           undo: undoable ? () => changeStatusRef.current(previous, false) : undefined,
         });
       });
@@ -196,7 +197,9 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
     return pdfFile.current;
   }, [pdfUrl, quote.pdfFilename]);
 
+  // Always a new one: the quote may have been edited since, also in another tab.
   const prepareShare = useCallback(() => {
+    pdfFile.current = null;
     if (canShareFiles()) loadPdfFile().catch(() => {});
   }, [loadPdfFile]);
 
@@ -225,7 +228,7 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
           file = await withSlowToast(loadPdfFile(), t("shareSheet.preparing"));
         } catch (error) {
           if (errorName(error) === SESSION_EXPIRED) {
-            reloadForSignIn(tCommon("sessionExpired"));
+            sessionExpired();
             return;
           }
           console.error(error);
@@ -257,7 +260,7 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
       }
       await shareLink();
     },
-    [shareLink, loadPdfFile, pdfSent, quote.companyName, quote.quotationNumber, t, tCommon]
+    [shareLink, loadPdfFile, pdfSent, quote.companyName, quote.quotationNumber, sessionExpired, t]
   );
 
   const value = useMemo<QuoteDetailContextValue>(

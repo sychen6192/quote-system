@@ -39,6 +39,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useTypedEarly } from "@/hooks/use-typed-early";
 import { cn } from "@/lib/utils";
 import {
   changedKeys,
@@ -118,7 +119,7 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
   const t = useTranslations("Settings");
   const router = useRouter();
   const page = useSettingsPage();
-  const { sessionExpired } = page;
+  const { sessionExpired, actionThrew } = page;
   const [saving, setSaving] = useState(false);
 
   const form = useForm<TForm, unknown, TOut>({
@@ -134,6 +135,7 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
 
   const keys = useMemo(() => Object.keys(initial), [initial]);
   const formRef = useRef<HTMLFormElement>(null);
+  useTypedEarly(form, formRef);
 
   // Native focus scrolling would leave the field under the sticky tab strip
   // or save bar; centre it instead (after React has rendered the errors).
@@ -203,10 +205,8 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
       try {
         result = await saveRef.current(output, changed);
       } catch (error) {
-        // An expired session makes the proxy answer 401, so the action throws.
-        console.error(error);
         setSaving(false);
-        sessionExpired();
+        await actionThrew(error);
         return false;
       }
       setSaving(false);
@@ -220,7 +220,7 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
       router.refresh();
       return true;
     },
-    [fail, form, keys, router, sessionExpired, t]
+    [actionThrew, fail, form, keys, router, t]
   );
 
   const submit = (event?: BaseSyntheticEvent) =>
@@ -232,8 +232,7 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
       try {
         result = await saveSettings(section, { [name]: null });
       } catch (error) {
-        console.error(error);
-        sessionExpired();
+        await actionThrew(error);
         return;
       }
       if (!result.success) {
@@ -246,7 +245,7 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
       toast.success(t("reset.done"), { duration: 2500 });
       router.refresh();
     },
-    [fail, form, router, sessionExpired, t]
+    [actionThrew, fail, form, router, t]
   );
 
   const { isDirty: formDirty } = useFormState({ control: form.control });

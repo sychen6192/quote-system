@@ -83,6 +83,8 @@ export const quotations = pgTable(
   {
     id: serial("id").primaryKey(),
     quotationNumber: text("quotation_number").notNull().unique(),
+    /** Random, from the form that saved it: saving again after a lost answer finds this quote, not a second one. */
+    createKey: text("create_key").unique(),
     customerId: integer("customer_id").references(() => customers.id),
     title: text("title"),
     salesperson: text("salesperson").notNull(),

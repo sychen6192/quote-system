@@ -28,7 +28,7 @@ const answer = (status: number, body: unknown) =>
 describe("sendViaResend", () => {
   it("posts the message with the key in the header only", async () => {
     answer(200, { id: "1" });
-    await expect(sendViaResend("re_secret", message)).resolves.toEqual({ ok: true });
+    await expect(sendViaResend("re_secret", message)).resolves.toEqual({ ok: true, refused: [] });
     const [url, init] = mockFetch.mock.calls[0];
     expect(url).toBe("https://api.resend.com/emails");
     expect(init.headers.Authorization).toBe("Bearer re_secret");

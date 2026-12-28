@@ -214,7 +214,6 @@
     "retry": "Try again",
     "notFound": "This quote no longer exists. It may have been deleted.",
     "rateLimited": "Too many requests. Wait a moment and try again.",
-    "sessionExpired": "Your session has expired. Reloading so you can sign in again…",
     "offline": "You're offline. Your draft is kept; save again once you're back."
   },
   "locked": {

@@ -80,12 +80,13 @@ export async function sendViaSmtp(config: SmtpConfig, message: MailMessage): Pro
     });
     // The server took the message for some recipients only. A copy reaching
     // a colleague is no success when the customer's address was refused.
-    const refused = info.rejected.map((address) => address.toLowerCase());
-    if (message.to.some((to) => refused.includes(to.toLowerCase()))) {
-      const why = info.rejectedErrors?.[0]?.message ?? `refused: ${refused.join(", ")}`;
+    const rejected = info.rejected.map((address) => address.toLowerCase());
+    const refused = (addresses: string[] = []) => addresses.filter((address) => rejected.includes(address.toLowerCase()));
+    if (refused(message.to).length > 0) {
+      const why = info.rejectedErrors?.[0]?.message ?? `refused: ${rejected.join(", ")}`;
       return { ok: false, reason: "recipient", detail: oneLine(why) };
     }
-    return { ok: true };
+    return { ok: true, refused: refused(message.cc) };
   } catch (error) {
     const e = (error ?? {}) as SmtpError;
     return {

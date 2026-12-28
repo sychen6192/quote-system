@@ -49,8 +49,8 @@ export type EditorContextValue = {
   /** YYYY-MM-DD in the business timezone (from the server) */
   today: string;
   reveal: RevealBus;
-  /** Session expired / server unreachable: toast and reload to the login page. */
-  onSessionExpired: () => void;
+  /** An action answered UNAUTHORIZED, or threw this error: useSession's handling, with the draft kept. */
+  onSessionError: (error?: unknown) => void;
   /**
    * Emitted when Save is pressed, before validation: drop trailing blank item
    * rows, cancel suggestion searches that would only race the save.

@@ -85,7 +85,7 @@ beforeEach(() => {
   });
   mockQuote.mockResolvedValue(quoteRow());
   (renderToBuffer as jest.Mock).mockResolvedValue(Buffer.from("%PDF-1.7"));
-  mockSend.mockResolvedValue({ ok: true });
+  mockSend.mockResolvedValue({ ok: true, refused: [] });
   useTx("draft");
   jest.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -144,7 +144,7 @@ describe("sendQuoteEmail", () => {
       quotationNumber: "FAKE",
       totalAmount: 1,
     });
-    expect(res).toEqual({ success: true });
+    expect(res).toEqual({ success: true, refused: [] });
     expect(mockQuote).toHaveBeenCalledWith(5);
     expect(sent().to).toEqual(["buyer@example.test"]);
     expect(sent().subject).toContain("QT-20261009-001");
@@ -193,10 +193,13 @@ describe("sendQuoteEmail", () => {
   });
 
   it("marks a draft as sent and records emailed + status_changed events", async () => {
-    await expect(sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true });
-    const set = txMock.argsOf("update", "set")[0] as Record<string, unknown>;
-    expect(set.status).toBe("sent");
-    expect(set.sentAt).toBeInstanceOf(Date);
+    await expect(sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true, refused: [] });
+    expect(txMock.argsOf("update", "set")).toContainEqual({
+      status: "sent",
+      sentAt: expect.any(Date),
+      decidedAt: null,
+      updatedAt: expect.any(Date),
+    });
     expect(txMock.argsOf("insert", "values")).toEqual([
       { quoteId: 5, type: "emailed", data: { to: "buyer@example.test", cc: [] }, userId: null, actorName: null },
       { quoteId: 5, type: "status_changed", data: { from: "draft", to: "sent" }, userId: null, actorName: null },
@@ -204,19 +207,26 @@ describe("sendQuoteEmail", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
   });
 
+  it("says which copies the mail server refused, and does not log those as sent", async () => {
+    mockSend.mockResolvedValue({ ok: true, refused: ["typo@acme.test"] });
+    await expect(sendQuoteEmail({ id: 5, cc: ["boss@acme.test", "typo@acme.test"] })).resolves.toEqual({
+      success: true,
+      refused: ["typo@acme.test"],
+    });
+    expect(txMock.argsOf("insert", "values")[0]).toMatchObject({ data: { cc: ["boss@acme.test"] } });
+  });
+
   it("does not downgrade an accepted quote when re-sending", async () => {
     useTx("accepted");
     await sendQuoteEmail({ id: 5 });
-    const set = txMock.argsOf("update", "set")[0] as Record<string, unknown>;
-    expect(set).not.toHaveProperty("status");
-    expect(set.sentAt).toBeInstanceOf(Date);
+    expect(txMock.argsOf("update", "set")).toEqual([{ sentAt: expect.any(Date), updatedAt: expect.any(Date) }]);
     expect(txMock.argsOf("insert", "values")).toHaveLength(1);
   });
 
   it("puts a declined quote back on offer: what the customer answered no longer stands", async () => {
     useTx("rejected");
-    await expect(sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true });
-    const [quote, answers] = txMock.argsOf("update", "set") as Record<string, unknown>[];
+    await expect(sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true, refused: [] });
+    const [, quote, answers] = txMock.argsOf("update", "set") as Record<string, unknown>[];
     expect(quote).toMatchObject({ status: "sent", decidedAt: null });
     expect(answers).toEqual({ withdrawnAt: expect.any(Date) });
     expect(txMock.argsOf("insert", "values")).toMatchObject([
@@ -243,7 +253,7 @@ describe("sendQuoteEmail", () => {
     });
 
     it("adds a button in the email's language", async () => {
-      await expect(sendQuoteEmail({ id: 5, link: true, locale: "zh-TW" })).resolves.toEqual({ success: true });
+      await expect(sendQuoteEmail({ id: 5, link: true, locale: "zh-TW" })).resolves.toEqual({ success: true, refused: [] });
       const url = `https://quote.example.com/zh-TW/q/${shareToken(key)}`;
       expect(sent().html).toContain(`href="${url}"`);
       expect(sent().text).toContain(url);
@@ -257,7 +267,7 @@ describe("sendQuoteEmail", () => {
       ["anybody can open the app", () => (authMode as jest.Mock).mockResolvedValue("off"), true],
     ])("leaves it out when %s", async (_name, arrange, link) => {
       arrange();
-      await expect(sendQuoteEmail({ id: 5, link })).resolves.toEqual({ success: true });
+      await expect(sendQuoteEmail({ id: 5, link })).resolves.toEqual({ success: true, refused: [] });
       expect(ensureQuoteLink).not.toHaveBeenCalled();
       expect(sent().html).not.toContain("/q/");
     });
@@ -278,13 +288,13 @@ describe("sendQuoteEmail", () => {
 
   it("still reports success when recording the send fails", async () => {
     mockTransaction.mockRejectedValue(new Error("db down"));
-    await expect(sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true });
+    await expect(sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true, refused: [] });
     expect(console.error).toHaveBeenCalled();
   });
 
   it("rate-limits to 20 sends per hour per IP", async () => {
     for (let i = 0; i < 20; i++) {
-      await expect(sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true });
+      await expect(sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true, refused: [] });
     }
     const res = await sendQuoteEmail({ id: 5 });
     expect(res).toMatchObject({ success: false, code: "RATE_LIMITED" });
@@ -293,7 +303,7 @@ describe("sendQuoteEmail", () => {
 
     // another client is unaffected
     mockHeaders.mockResolvedValue(new Headers({ "x-forwarded-for": "192.168.1.1" }));
-    await expect(sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true });
+    await expect(sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true, refused: [] });
   });
 });
 
@@ -308,7 +318,7 @@ describe("sendQuoteEmail: overall limit", () => {
     let n = 0;
     mockHeaders.mockImplementation(async () => new Headers({ "x-forwarded-for": `172.20.${++n % 250}.${n}` }));
     for (let i = 0; i < 50; i++) {
-      await expect(action.sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true });
+      await expect(action.sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true, refused: [] });
     }
     const res = await action.sendQuoteEmail({ id: 5 });
     expect(res).toMatchObject({ success: false, code: "RATE_LIMITED" });
@@ -329,7 +339,7 @@ describe("sendQuoteEmail: overall limit", () => {
     let n = 0;
     mockHeaders.mockImplementation(async () => new Headers({ "x-forwarded-for": `172.22.0.${++n}` }));
     for (let i = 0; i < 30; i++) {
-      await expect(action.sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true });
+      await expect(action.sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true, refused: [] });
     }
     await expect(action.sendQuoteEmail({ id: 5 })).resolves.toMatchObject({ code: "RATE_LIMITED" });
   });

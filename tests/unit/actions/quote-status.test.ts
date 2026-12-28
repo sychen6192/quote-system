@@ -105,12 +105,30 @@ describe("setQuoteStatus", () => {
     expect(txMock.argsOf("update", "set")[1]).toEqual({ withdrawnAt: expect.any(Date) });
   });
 
-  it("setting the current status again is a successful no-op", async () => {
+  it("setting the current status again changes nothing, but brings the page up to date", async () => {
     useTx("sent");
-    await expect(setQuoteStatus(5, "sent")).resolves.toEqual({ success: true, id: 5 });
+    await expect(setQuoteStatus(5, "sent", { from: "draft" })).resolves.toEqual({ success: true, id: 5 });
     expect(txMock.calls.filter((c) => c.op === "update")).toHaveLength(0);
     expect(txMock.calls.filter((c) => c.op === "insert")).toHaveLength(0);
-    expect(revalidatePath).not.toHaveBeenCalled();
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
+  });
+
+  it("does not override what the page did not know: the customer declined meanwhile", async () => {
+    useTx("rejected");
+    await expect(setQuoteStatus(5, "accepted", { from: "sent" })).resolves.toMatchObject({ success: false, code: "CONFLICT" });
+    expect(txMock.calls.filter((c) => c.op !== "select")).toHaveLength(0);
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
+
+    useTx("sent");
+    await expect(setQuoteStatus(5, "accepted", { from: "sent" })).resolves.toEqual({ success: true, id: 5 });
+    await expect(setQuoteStatus(5, "accepted", { from: "expired" as never })).resolves.toMatchObject({
+      fieldErrors: { from: ["invalidStatus"] },
+    });
+  });
+
+  it("names who signed also to a page that did not know", async () => {
+    useTx("accepted", "林佳蓉");
+    await expect(setQuoteStatus(5, "rejected", { from: "sent" })).resolves.toMatchObject({ code: "SIGNED", signer: "林佳蓉" });
   });
 
   it("returns a generic INTERNAL error", async () => {

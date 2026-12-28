@@ -33,10 +33,10 @@ import { fieldClass } from "./settings-form";
 
 type Failure = ActionFailure | { success: false; code: "SELF"; message: string };
 
-/** FormDialog for a Settings page, which has its own way out of an expired session. */
-function SettingsDialog<T extends FieldValues>(props: Omit<FormDialogProps<T>, "onSessionExpired">) {
-  const { sessionExpired } = useSettingsPage();
-  return <FormDialog {...props} onSessionExpired={sessionExpired} />;
+/** FormDialog on the Settings page. */
+function SettingsDialog<T extends FieldValues>(props: Omit<FormDialogProps<T>, "actionThrew">) {
+  const { actionThrew } = useSettingsPage();
+  return <FormDialog {...props} actionThrew={actionThrew} />;
 }
 
 function PersonFields<T extends { name: string; email: string }>({ form }: { form: UseFormReturn<T> }) {

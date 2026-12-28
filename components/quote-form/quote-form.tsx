@@ -28,6 +28,7 @@ import {
 import { createQuote } from "@/actions/create-quote";
 import type { ActionFailure, ActionResult } from "@/actions/types";
 import { updateQuote } from "@/actions/update-quote";
+import { useSession } from "@/components/app-shell/session";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -56,6 +57,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DRAFT_VERSION, useFormDraft, draftDiffers, type DraftStatusStore } from "@/hooks/use-form-draft";
 import { useHotkey } from "@/hooks/use-hotkey";
 import { useIsDesktop, usePrefersReducedMotion } from "@/hooks/use-media-query";
+import { useTypedEarly } from "@/hooks/use-typed-early";
 import { isIsoDate } from "@/lib/dates";
 import {
   quoteFormSchema,
@@ -92,10 +94,11 @@ import {
   previewFieldToFormPath,
   sectionDomId,
   sectionForPath,
+  shiftValidUntil,
   type SectionId,
 } from "./form-model";
 import { ItemsSection } from "./items-section";
-import { lastSalespersonCookie } from "./last-salesperson";
+import { rememberSalesperson } from "./last-salesperson";
 import type { QuotePreviewProps } from "./quote-preview";
 import { SectionCard } from "./section-card";
 import { SectionIndex } from "./section-index";
@@ -184,6 +187,11 @@ function isOffline(): boolean {
   return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
+/** 32 hex digits. crypto.randomUUID is not there on a plain http address. */
+function randomKey(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function usePreviewHidden(): boolean {
   return useSyncExternalStore(subscribePreviewHidden, readPreviewHidden, () => false);
 }
@@ -226,6 +234,19 @@ export function QuoteForm({
   });
 
   const formRef = useRef<HTMLFormElement>(null);
+  useTypedEarly(
+    form,
+    formRef,
+    useCallback(
+      (name: FieldPath<QuoteFormValues>, value: string) => {
+        if (name !== "issuedDate") return;
+        // Valid-until moves along, as when the date is changed later (DetailsSection).
+        const validUntil = shiftValidUntil(defaults.issuedDate, value, defaults.validUntil);
+        if (validUntil) form.setValue("validUntil", validUntil, { shouldDirty: true });
+      },
+      [defaults, form]
+    )
+  );
   const bannersRef = useRef<HTMLDivElement>(null);
   const cancelReturnFocus = useRef<HTMLElement | null>(null);
   const allowLeave = useRef(false);
@@ -233,6 +254,9 @@ export function QuoteForm({
   // The save went through: a failure reported after this (an aborted
   // request as the page navigates away) is not an expired session.
   const savedRef = useRef(false);
+  // What createQuote was last asked to save. The same again, because the
+  // answer got lost, must not make a second quote.
+  const creating = useRef({ data: "", key: "" });
   const sheetFocus = useRef<string | null>(null);
   const [reveal] = useState(createRevealBus);
   const [submitting] = useState(createSignal);
@@ -301,17 +325,24 @@ export function QuoteForm({
   }, [isDirty]);
 
   const flushDraft = draft.flush;
-  const onSessionExpired = useCallback(() => {
-    if (savedRef.current) return;
-    flushDraft();
-    allowLeave.current = true;
-    toast.error(t("messages.sessionExpired"), { id: "quote-form-session" });
-    window.setTimeout(() => window.location.reload(), 1200);
-  }, [flushDraft, t]);
+  const { sessionExpired, actionThrew } = useSession(
+    useCallback(() => {
+      flushDraft();
+      allowLeave.current = true;
+    }, [flushDraft])
+  );
+  const onSessionError = useCallback(
+    (error?: unknown) => {
+      if (savedRef.current) return;
+      if (error === undefined) sessionExpired();
+      else void actionThrew(error);
+    },
+    [actionThrew, sessionExpired]
+  );
 
   const editor = useMemo<EditorContextValue>(
-    () => ({ today, reveal, onSessionExpired, submitting }),
-    [today, reveal, onSessionExpired, submitting]
+    () => ({ today, reveal, onSessionError, submitting }),
+    [today, reveal, onSessionError, submitting]
   );
 
   const scrollBehavior: ScrollBehavior = reducedMotion ? "auto" : "smooth";
@@ -415,6 +446,12 @@ export function QuoteForm({
     toast.error(t("messages.offline"), { id: "quote-form-offline" });
   };
 
+  const createKeyFor = (data: QuoteFormData) => {
+    const json = JSON.stringify(data);
+    if (creating.current.data !== json) creating.current = { data: json, key: randomKey() };
+    return creating.current.key;
+  };
+
   const onValid = async (data: QuoteFormData) => {
     const overwrite = overwriteRef.current;
     const editing = mode === "edit" && quoteId !== null && !asNewRef.current;
@@ -430,18 +467,17 @@ export function QuoteForm({
         ? expected === undefined
           ? await updateQuote(quoteId, data)
           : await updateQuote(quoteId, data, expected)
-        : await createQuote(data);
-    } catch {
+        : await createQuote(data, createKeyFor(data));
+    } catch (error) {
       savingRef.current = false;
-      if (isOffline()) onOffline();
-      else onSessionExpired();
+      draft.flush();
+      onSessionError(error);
       return;
     }
     if (result.success) {
       savedRef.current = true;
       draft.clear();
-      // New quotes on this device start with it (unless Settings sets a default).
-      document.cookie = lastSalespersonCookie(data.salesperson);
+      rememberSalesperson(data.salesperson);
       allowLeave.current = true;
       setSaved(true);
       toast.success(editing ? t("messages.updated") : t("messages.created"));
@@ -456,10 +492,15 @@ export function QuoteForm({
         applyServerErrors(result);
         return;
       case "UNAUTHORIZED":
-        onSessionExpired();
+        onSessionError();
         return;
       case "NOT_FOUND":
-        toast.error(t("messages.notFound"));
+        // Deleted meanwhile. What was typed can still become a new quote.
+        draft.flush();
+        toast.error(t("messages.notFound"), {
+          action: { label: t("lockedDialog.saveAsNew"), onClick: saveAsNew },
+          duration: ACTION_TOAST_DURATION_MS,
+        });
         return;
       case "CONFLICT":
         // Whatever happens next, what was typed is on this device.

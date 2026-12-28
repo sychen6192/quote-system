@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { changePassword, signOutOtherDevices, updateProfile } from "@/actions/account";
 import type { ActionResult } from "@/actions/types";
-import { reloadForSignIn } from "@/components/app-shell/session";
+import { useSession } from "@/components/app-shell/session";
 import { NewPasswordInput, PasswordInput } from "@/components/auth/password-input";
 import { SettingsCard } from "@/components/settings/settings-form";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ const FIELD = "h-11 md:h-9";
 /** Runs an action on the own account; false (and a message) unless it worked. */
 function useAccountAction() {
   const t = useTranslations("Account.toast");
-  const tCommon = useTranslations("Common");
+  const { sessionExpired, actionThrew } = useSession();
   return async <T extends FieldValues>(
     work: () => Promise<ActionResult>,
     done: "saved" | "passwordChanged" | "othersSignedOut",
@@ -35,16 +35,14 @@ function useAccountAction() {
     try {
       result = await work();
     } catch (error) {
-      // The proxy answers 401 once the session is gone, so the action throws.
-      console.error(error);
-      reloadForSignIn(tCommon("sessionExpired"));
+      await actionThrew(error);
       return false;
     }
     if (result.success) {
       toast.success(t(done));
       return true;
     }
-    if (result.code === "UNAUTHORIZED") reloadForSignIn(tCommon("sessionExpired"));
+    if (result.code === "UNAUTHORIZED") sessionExpired();
     else if (result.code === "RATE_LIMITED") {
       toast.error(t("rateLimited", { minutes: Math.max(1, Math.ceil(result.retryAfterMs / 60_000)) }));
     } else if (result.code !== "VALIDATION" || !form || !applyFieldErrors(form, result.fieldErrors)) {

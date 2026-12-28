@@ -9,7 +9,7 @@ import type { Viewer } from "@/lib/auth/accounts";
 import { formValuesFromRecord, type QuoteRecord } from "@/lib/quote-view";
 import type { QuoteAnswer } from "@/lib/schemas/quote-answer";
 import { newShareKey, shareKeyOf } from "@/lib/server/share-token";
-import { displayStatus, normalizeStatus } from "@/lib/status";
+import { displayStatus, normalizeStatus, type QuoteStatus } from "@/lib/status";
 import { recordQuoteEvent, type DbExecutor } from "@/services/events";
 
 /** Relational `with` clause: the customer's answer that stands, if there is one. */
@@ -23,8 +23,8 @@ const CUSTOMER: Viewer = { user: null, isAdmin: false };
 
 /**
  * The key of the quote's link, which is made if there is none; null without
- * such a quote. With `markSent` a draft becomes sent: once the customer has
- * the address, the quote is with them.
+ * such a quote. `markSent`: the customer gets the address now, so the quote is
+ * with them (see offerQuote).
  *
  * @param origin where the viewer uses the app, kept for the email about the answer
  */
@@ -49,15 +49,7 @@ export async function ensureQuoteLink(
       await tx.insert(quoteLinks).values({ quoteId, key, createdBy: viewer.user?.id ?? null, origin });
       await recordQuoteEvent(tx, viewer, quoteId, "link_created");
     }
-    const from = normalizeStatus(quote.status);
-    if (markSent && from === "draft") {
-      const now = new Date();
-      await tx
-        .update(quotations)
-        .set({ status: "sent", sentAt: now, updatedAt: now })
-        .where(eq(quotations.id, quoteId));
-      await recordQuoteEvent(tx, viewer, quoteId, "status_changed", { from, to: "sent" });
-    }
+    if (markSent) await offerQuote(tx, viewer, quoteId, normalizeStatus(quote.status));
     return key;
   });
 }
@@ -211,6 +203,21 @@ export async function signerOf(tx: DbExecutor, quoteId: number): Promise<string 
     )
     .limit(1);
   return answer ? (answer.name ?? "") : null;
+}
+
+/**
+ * The quote goes out to the customer: a draft becomes sent, and so does one
+ * they declined, which they can answer again. Call it with the row locked.
+ */
+export async function offerQuote(tx: DbExecutor, viewer: Viewer, quoteId: number, from: QuoteStatus): Promise<void> {
+  if (from !== "draft" && from !== "rejected") return;
+  const now = new Date();
+  await tx
+    .update(quotations)
+    .set({ status: "sent", sentAt: now, decidedAt: null, updatedAt: now })
+    .where(eq(quotations.id, quoteId));
+  await recordQuoteEvent(tx, viewer, quoteId, "status_changed", { from, to: "sent" });
+  await withdrawAnswer(tx, quoteId);
 }
 
 /** The customer's answer no longer stands, e.g. because the quote was reopened. */

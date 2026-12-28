@@ -691,6 +691,64 @@ describeDb("quotes against Postgres", () => {
   });
 
   // Two open editors must not silently overwrite each other.
+  describe("saving again after the answer got lost", () => {
+    const full = {
+      title: "Website",
+      phone: "02-1234-5678",
+      shippingDate: "2026-10-20",
+      paymentMethod: "月結30天",
+      shippingMethod: "自取",
+      taxRate: 5.25,
+      discountType: "percent",
+      discountValue: 7.5,
+      otherFees: 10.55,
+      notes: "Line 1\nLine 2",
+      terms: "Net 30",
+      currency: "USD",
+      items: [
+        { productName: "Widget", description: "Blue", unit: "m²", quantity: 2.125, unitPrice: 19.99, isTaxable: true },
+        { productName: "Widget", quantity: 1, unitPrice: 0, isTaxable: false },
+      ],
+    };
+
+    it("makes one quote, also when both tries arrive at once", async () => {
+      const key = "0123456789abcdef0123456789abcdef";
+      const results = await Promise.all(Array.from({ length: 6 }, () => createQuote(input(full), key)));
+      const [first] = results;
+      expect(first).toEqual({ success: true, id: expect.any(Number) });
+      expect(new Set(results.map((result) => JSON.stringify(result))).size).toBe(1);
+      await expect(createQuote(input(full), key)).resolves.toEqual(first);
+      await expect(createQuote(input(full), key.replace("0", "f"))).resolves.not.toEqual(first);
+      expect(await query(sql`select count(*)::int as n from quotations`)).toEqual([{ n: 2 }]);
+      expect(await query(sql`select count(*)::int as n from customers`)).toEqual([{ n: 2 }]);
+    });
+
+    const versionOf = async (id: number) => (await getQuoteById(id))!.updatedAt?.getTime() ?? null;
+
+    it("is no conflict with oneself, and writes nothing twice", async () => {
+      const id = await create();
+      const loaded = await versionOf(id);
+      await expect(updateQuote(id, input(full), loaded)).resolves.toEqual({ success: true, id });
+      const saved = await getQuoteById(id);
+      await expect(updateQuote(id, input(full), loaded)).resolves.toEqual({ success: true, id });
+      expect(await getQuoteById(id)).toEqual(saved);
+      expect(saved?.events.map((event) => event.type)).toEqual(["updated", "created"]);
+    });
+
+    it.each([
+      ["a field", { title: "Web site" }],
+      ["the customer", { phone: "" }],
+      ["the last line", { items: [full.items[0], { ...full.items[1], description: "Free" }] }],
+      ["a line less", { items: [full.items[0]] }],
+    ])("is a conflict as soon as %s differs", async (_, change) => {
+      const id = await create();
+      const loaded = await versionOf(id);
+      await expect(updateQuote(id, input(full), loaded)).resolves.toEqual({ success: true, id });
+      await expect(updateQuote(id, input({ ...full, ...change }), loaded)).resolves.toMatchObject({ code: "CONFLICT" });
+      await expect(updateQuote(id, input({ ...full, ...change }), await versionOf(id))).resolves.toEqual({ success: true, id });
+    });
+  });
+
   describe("updateQuote version check", () => {
     it("saves with the loaded version and refuses a stale one", async () => {
       const id = await create();

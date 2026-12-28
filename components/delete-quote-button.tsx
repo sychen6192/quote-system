@@ -16,7 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { reloadForSignIn } from "@/components/app-shell/session";
+import { useSession } from "@/components/app-shell/session";
 
 export type DeleteQuoteDialogProps = {
   id: number;
@@ -91,6 +91,7 @@ export function DeleteQuoteDialog({
   const t = useTranslations("QuotesList.delete");
   const tCommon = useTranslations("Common");
   const tUi = useTranslations("UI");
+  const { sessionExpired, actionThrew } = useSession();
   const router = useRouter();
   const pathname = usePathname();
   const [openState, setOpenState] = useState(false);
@@ -124,10 +125,8 @@ export function DeleteQuoteDialog({
     try {
       result = await deleteQuote(id);
     } catch (error) {
-      // The proxy answers an expired session with 401, which makes the action throw.
-      console.error(error);
       setPending(false);
-      reloadForSignIn(tCommon("sessionExpired"));
+      await actionThrew(error);
       return;
     }
     setPending(false);
@@ -135,7 +134,7 @@ export function DeleteQuoteDialog({
     if (result.success) {
       toast.success(t("deleted", { number: quotationNumber }));
     } else if (result.code === "UNAUTHORIZED") {
-      reloadForSignIn(tCommon("sessionExpired"));
+      sessionExpired();
       return;
     } else if (result.code === "NOT_FOUND") {
       toast.info(t("notFound"));

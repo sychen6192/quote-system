@@ -80,7 +80,7 @@ function UserList() {
   const tSettings = useTranslations("Settings");
   const locale = useLocale();
   const router = useRouter();
-  const { data, sessionExpired } = useSettingsPage();
+  const { data, sessionExpired, actionThrew } = useSettingsPage();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
 
@@ -99,9 +99,7 @@ function UserList() {
     try {
       await work();
     } catch (error) {
-      // The proxy answers 401 once the session is gone, so the action throws.
-      console.error(error);
-      sessionExpired();
+      await actionThrew(error);
     } finally {
       setBusy(null);
     }

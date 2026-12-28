@@ -18,6 +18,7 @@ const USD = { currency: "USD", currencyLocale: "en-US", fractionDigits: 2 };
 function quote(overrides: Partial<QuoteListItem> = {}): QuoteListItem {
   return {
     id: 1,
+    createKey: null,
     quotationNumber: "QT-20261009-001",
     customerId: 1,
     title: "Website, phase 2",

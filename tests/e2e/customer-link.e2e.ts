@@ -139,6 +139,56 @@ test.describe("customer link", () => {
     await expect(customer.getByRole("heading", { name: customerPage.gone.title })).toBeVisible();
     await customer.context().close();
   });
+
+  test("a link opens for the customer once it is handed over, and says when it is no use", async ({ page, browser, context }, testInfo) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const id = await createQuote(page, `E2E hands over ${testInfo.project.name} ${Date.now()}`);
+    const url = await createLink(page, testInfo);
+    const status = (name: string) => page.getByText(name, { exact: true }).filter({ visible: true }).first();
+    const customer = await customerDevice(browser, testInfo);
+    const answerable = button(customer, customerPage.accept.open);
+
+    // Back to draft, or declined: the same link works again as soon as it is copied.
+    for (const [name, notice] of [
+      ["Draft", link.closed.draft],
+      ["Rejected", link.closed.rejected],
+    ]) {
+      if (testInfo.project.name === "mobile") {
+        await page.getByRole("button", { name: actions.more, exact: true }).last().click();
+        await page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
+      } else {
+        await page.getByRole("button", { name: new RegExp(`^${actions.status.change}`) }).click();
+        await page.getByRole("menuitemradio", { name }).click();
+      }
+      await expect(status(name)).toBeVisible();
+      await customer.goto(url);
+      await expect(customer.getByRole("heading").first()).toBeVisible();
+      await expect(answerable).toHaveCount(0);
+
+      const dialog = await openLinkDialog(page, testInfo);
+      await expect(dialog.getByText(notice)).toBeVisible();
+      await dialog.getByRole("button", { name: link.copy, exact: true }).click();
+      await expect(dialog.getByText(notice)).toHaveCount(0);
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(status("Sent")).toBeVisible();
+      await customer.reload();
+      await expect(answerable).toBeVisible();
+    }
+
+    // Too late to accept: staff hear it before the customer does.
+    await page.goto(`/en/quotes/${id}/edit`);
+    await page.locator('[name="issuedDate"]').fill("2024-01-01");
+    await page.locator('[name="validUntil"]').fill("2024-01-31");
+    await page.getByRole("button", { name: /^Save( changes| quote)?$/ }).filter({ visible: true }).first().click();
+    await page.waitForURL(new RegExp(`/en/quotes/${id}$`));
+    const dialog = await openLinkDialog(page, testInfo);
+    await expect(dialog.getByText(link.expired)).toBeVisible();
+    await dialog.getByRole("link", { name: link.extend }).click();
+    await page.waitForURL(new RegExp(`/en/quotes/${id}/edit$`));
+    await customer.context().close();
+  });
 });
 
 test("without a sign-in there are no customer links, and the dialog says why", async ({ page }, testInfo) => {

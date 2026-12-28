@@ -21,7 +21,7 @@ export function TestEmailCard({ unsaved }: { unsaved: boolean }) {
   const tv = useTranslations("Validation");
   const tSettings = useTranslations("Settings");
   const locale = useLocale();
-  const { data, sessionExpired } = useSettingsPage();
+  const { data, sessionExpired, actionThrew } = useSettingsPage();
   const id = useId();
   const [to, setTo] = useState(data.testRecipient);
   const [error, setError] = useState<string | null>(null);
@@ -65,8 +65,7 @@ export function TestEmailCard({ unsaved }: { unsaved: boolean }) {
       const result = await sendTestEmail({ to: recipient, locale });
       setOutcome(result.success ? { ok: true, text: t("sent", { email: recipient }) } : describe(result));
     } catch (cause) {
-      console.error(cause);
-      sessionExpired();
+      await actionThrew(cause);
     } finally {
       setPending(false);
     }

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import form from "../../messages/en/QuoteForm.json";
 import products from "../../messages/en/Products.json";
-import { collectProblems, expectNoHorizontalOverflow, expectNoProblems, settle } from "./helpers";
+import { collectProblems, createQuote, expectNoHorizontalOverflow, expectNoProblems, settle } from "./helpers";
 
 const { import: importing, fields } = products;
 
@@ -103,6 +103,23 @@ test("a price list from a spreadsheet is checked, imported and quoted from", asy
   await expect(page.locator('[name="items.0.unit"]')).toHaveValue("hour");
   await expect(price).toHaveValue("");
   await expect(page.locator('[name="items.0.description"]')).toHaveCount(0);
+
+  // Also on a copy of a quote: the price there belongs to what it was a copy of.
+  const copied = await createQuote(page, `E2E prices ${stamp}`);
+  await page.goto(`/en/quotes/new?from=${copied}`);
+  const folded = page.getByRole("button", { name: "Edit item 1: Leak probe" });
+  if (testInfo.project.name === "mobile") {
+    // A tap before the page has hydrated does nothing: retry it.
+    await expect(async () => {
+      await folded.click({ timeout: 1_000 });
+      await expect(name).toBeVisible({ timeout: 500 });
+    }).toPass();
+  }
+  await expect(price).toHaveValue("100");
+  await name.fill(training);
+  await listed.getByRole("option").filter({ hasText: training }).click();
+  await expect(name).toHaveValue(training);
+  await expect(price).toHaveValue("");
 
   // A price that was agreed on goes back to the list.
   await price.fill("900");

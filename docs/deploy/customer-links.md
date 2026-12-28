@@ -6,11 +6,11 @@ Every quote can have a page of its own where the customer reads it, downloads th
 
 ## Sending one
 
-On a quote, press **Customer link** (on phones it is in the ⋯ menu), then **Create link** and pass the address on by chat or text message. A draft becomes "Sent".
+On a quote, press **Customer link** (on phones it is in the ⋯ menu), then **Create link** and pass the address on by chat or text message. A draft becomes "Sent". So does a quote that you took back to "Draft" or that the customer declined, as soon as you copy or share its link again.
 
 When you email a quote, the message gets a **Review and sign online** button. Clear the checkbox in the send window to leave it out.
 
-The link always shows the current version of the quote. If you edit it while the customer has the page open, they are asked to look at the new version before they can answer. While a quote is back in "Draft", its page only says that it is being updated.
+The link always shows the current version of the quote. If you edit it while the customer has the page open, they are asked to look at the new version before they can answer. While a quote is back in "Draft", its page only says that it is being updated. If the quote has expired, the window tells you before you send the link.
 
 ## What the customer does
 

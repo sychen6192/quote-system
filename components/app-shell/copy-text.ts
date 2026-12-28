@@ -37,7 +37,10 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export async function copyWithToast(text: string, success: string, failure: string) {
-  if (await copyText(text)) toast.success(success);
+/** Resolves to whether it was copied. */
+export async function copyWithToast(text: string, success: string, failure: string): Promise<boolean> {
+  const copied = await copyText(text);
+  if (copied) toast.success(success);
   else toast.error(failure);
+  return copied;
 }

@@ -31,7 +31,7 @@ async function send(script: SmtpScript = {}, config: Partial<SmtpConfig> = {}, o
 
 describe("sendViaSmtp", () => {
   it("signs in and delivers the message with its attachment", async () => {
-    await expect(send()).resolves.toEqual({ ok: true });
+    await expect(send()).resolves.toEqual({ ok: true, refused: [] });
     const { commands, messages } = server!;
     const auth = commands.find((line) => line.startsWith("AUTH PLAIN "))!;
     expect(Buffer.from(auth.slice(11), "base64").toString()).toBe("\0sales@acme.test\0p@ss word");
@@ -54,7 +54,7 @@ describe("sendViaSmtp", () => {
   });
 
   it("does not sign in when no user is set (a relay on the local network)", async () => {
-    await expect(send({}, { user: "", password: "" })).resolves.toEqual({ ok: true });
+    await expect(send({}, { user: "", password: "" })).resolves.toEqual({ ok: true, refused: [] });
     expect(server!.commands.some((line) => line.startsWith("AUTH"))).toBe(false);
   });
 
@@ -82,10 +82,14 @@ describe("sendViaSmtp", () => {
     expect(result).toMatchObject({ ok: false, reason: "recipient", detail: expect.stringContaining("No such user") });
   });
 
-  it("is a success when only a colleague's copy was refused", async () => {
+  it("is a success when only a colleague's copy was refused, and says which", async () => {
     await expect(
-      send({ rcptTo: (to) => (to === "boss@acme.test" ? "550 5.1.1 No such user" : "250 OK") })
-    ).resolves.toEqual({ ok: true });
+      send(
+        { rcptTo: (to) => (/^boss@/i.test(to) ? "550 5.1.1 No such user" : "250 OK") },
+        {},
+        { cc: ["Boss@acme.test", "office@acme.test"] }
+      )
+    ).resolves.toEqual({ ok: true, refused: ["Boss@acme.test"] });
   });
 
   it("reports a host that does not answer", async () => {

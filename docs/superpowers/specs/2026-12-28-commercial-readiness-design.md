@@ -17,7 +17,7 @@ Version 1.0 was a good tool for one person. A business that pays for a quotation
 
 Rules that every part follows:
 
-- **Nothing changes for an existing install until somebody turns it on.** `APP_PASSWORD`, `RESEND_API_KEY` and installs without sign-in work as before. Migrations 0003 to 0008 only add tables and nullable columns, so the previous image still runs on the new database.
+- **Nothing changes for an existing install until somebody turns it on.** `APP_PASSWORD`, `RESEND_API_KEY` and installs without sign-in work as before. Migrations 0003 to 0009 only add tables and nullable columns, so the previous image still runs on the new database.
 - **Set up in the app, not in `.env`.** Precedence stays: Settings > environment > default, per field.
 - **No service of ours in between.** Everything runs on the customer's server, also mail and signing.
 - **AUTH_SECRET is the one secret.** Each use derives its own key with HKDF or a labelled hash, so no value signed for one purpose is valid for another. Without it: no accounts, no stored credentials, no customer links; the app says so instead of falling back to something weaker.
@@ -34,6 +34,7 @@ Rules that every part follows:
 | `/api/auth/setup` | public (form POST) | Uses up a one-time link |
 | `/[locale]/forgot-password`, `/api/auth/forgot` | public, only with accounts and email set up | Asks for a link to choose a new password |
 | `/api/export/products` | signed in | CSV of the price list; `?example=1` for a sample |
+| `/api/session` | signed in | 204, or the proxy's 401: what a page asks when an action threw (§9) |
 
 Public paths are listed in `lib/auth/proxy-rules.ts`; everything else needs a session.
 
@@ -66,7 +67,8 @@ Public paths are listed in `lib/auth/proxy-rules.ts`; everything else needs a se
 - The page is the same document as the PDF and shows the **current** version. An answer carries the content version it saw (`quoteContentVersion`, a hash of the form values) and is refused if the quote was edited in between; the page then reloads with the new version. Row lock on the quote, so an edit and an answer never cross.
 - Refusals: `gone`, `draft` (being revised), `answered`, `expired`, `changed`; each has its own text.
 - **Answer**: decision, name (required to accept), reason, signature as strokes (at most 200 strokes and 6,000 points, drawn as SVG in page and PDF, never an uploaded image), time, IP address (only a valid one, and only worth something behind a proxy: whoever reaches the port directly can make it up), user agent, and whether it was given on a signed-in device ("signed in person"). Both dialogs tell the customer what is recorded before they answer.
-- An answer **stands** until the status is changed by hand or the quote is emailed again; then `withdrawn_at` is set, nothing is deleted.
+- Creating, copying, sharing or emailing the link of a draft or a declined quote **offers** it (`offerQuote`: status `sent`). The dialog says so first, and warns when the quote has expired.
+- An answer **stands** until the status is changed by hand or the quote is offered again; then `withdrawn_at` is set, nothing is deleted.
 - Whoever made the link gets an email with the signed PDF; with a shared password it goes to the reply-to or company address.
 - "Opened by the customer" is reported by a script on the page, once per tab, not taken from the request: mail scanners and link previews in chat apps fetch addresses too. Signed-in staff do not count.
 - Origin: Settings → Quotes → Public address, else `APP_URL`, else the address in use. The app warns when it is a private one.
@@ -75,7 +77,7 @@ It records who accepted what, when and from where. It is not a certified signatu
 
 ## 5. Locked quotes
 
-`accepted` ⇒ update and delete answer `LOCKED`. Edit offers "Duplicate as new quote" and "Put back to draft". Leaving `accepted` while the customer's signature stands answers `SIGNED` with the signer's name; the UI asks and repeats the call with `voidSignature: true`. If a quote is accepted while somebody edits it, their save fails with an offer to save it as a new quote.
+`accepted` ⇒ update and delete answer `LOCKED`. Edit offers "Duplicate as new quote" and "Put back to draft". Leaving `accepted` while the customer's signature stands answers `SIGNED` with the signer's name; the UI asks and repeats the call with `voidSignature: true`. If a quote is accepted or deleted while somebody edits it, their save fails with an offer to save it as a new quote.
 
 ## 6. Currency per quote (`services/quote-currency.ts`, `lib/currencies.ts`)
 
@@ -88,7 +90,7 @@ It records who accepted what, when and from where. It is not a certified signatu
 ## 7. Price list (`services/price-list.ts`, `lib/spreadsheet.ts`, `lib/product-import.ts`)
 
 - A product is known by **name + description + currency** (unique index, case and outer spaces ignored). The same screw in two sizes is two products. `unit_price` null = no fixed price. No product code: small price lists seldom have one, and nothing else in the app needs it.
-- In the quote form the item field shows the price list first, then items quoted before that are not on it. Picking fills in description, unit, price and tax; picking another replaces only what the previous pick filled in. A line's menu saves it to the list.
+- In the quote form the item field shows the price list first, then items quoted before that are not on it. Picking fills in description, unit, price and tax; picking another replaces only what belonged to the item before. A line's menu saves it to the list.
 - **Import** in three steps: bring the table (paste, `.xlsx`, `.csv`, `.tsv`), check the columns, see what will happen, then write.
   - The file is read in the browser: a small ZIP and XML reader (no dependency; `DecompressionStream`), at most 10 MB (64 MB unpacked) and 2,000 rows. Text is UTF-8 or UTF-16, else Big5 for Chinese users and windows-1252 for others.
   - The header row is found within the first rows (titles over two rows and tables side by side included), and columns by the titles price lists use in both languages, traditional or simplified. Old prices, costs, totals and dates are never chosen as the price by themselves.
@@ -109,10 +111,18 @@ It records who accepted what, when and from where. It is not a certified signatu
 | `0006_quote_currency` | `quotations.currency` |
 | `0007_products` | `products` with `products_identity_unique` |
 | `0008_app_origin` | `users.app_origin` |
+| `0009_quote_create_key` | `quotations.create_key` (unique) |
 
 Deleting a quote deletes its link and answers. Deleting a user keeps quotes, events and links; only the reference goes.
 
-## 9. Limits
+## 9. Pages that are out of step (`components/app-shell/session.ts`)
+
+- **An action that throws** got no answer, or one that is not its own. `/api/session` tells which: 401 ⇒ the session has expired, sign in; any other answer although the action was refused ⇒ the app was upgraded, reload; else the server is out of reach, and the page stays as it is. Drafts are written to the device first.
+- **Saving again after an answer got lost** changes nothing twice: a new quote carries a random key (`create_key`), and the same key answers with the quote that is there. An edit based on an older version is a `CONFLICT` only if the quote does not already say just that.
+- **A status change names the status on screen** (`from`). If it is no longer that one, the answer is `CONFLICT` and the page shows the current one.
+- **Typed before the scripts were there** (`hooks/use-typed-early.ts`): React keeps it on screen without telling the form, so the form takes it over when it starts.
+
+## 10. Limits
 
 In memory, per process (one container per install). `TRUST_PROXY_HOPS` decides which `X-Forwarded-For` entry counts.
 
@@ -128,11 +138,11 @@ In memory, per process (one container per install). `TRUST_PROXY_HOPS` decides w
 | Emailing quotes | 20 per address and 50 in total in an hour |
 | Test emails | 15 in 15 min |
 
-## 10. Not in this version
+## 11. Not in this version
 
 Customer records that can be edited on their own (they are still a snapshot per quote), quote → invoice, bank or tax-office interfaces, product codes and stock, several companies in one install, offline editing.
 
-## 11. For the owner to decide
+## 12. For the owner to decide
 
 - **Licence.** The code is MIT: whoever gets it may use, change and resell it. Selling installation, hosting or support works with that; selling licences does not, unless the licence of future versions changes. Third-party notices stay as they are either way.
 - **Releases.** Images and the installer are published only by a `v*` tag. Until the first one exists, the install command in the README has nothing to download.

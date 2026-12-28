@@ -1,0 +1,134 @@
+import { expect, test, type Page } from "@playwright/test";
+import auth from "../../messages/en/Auth.json";
+import common from "../../messages/en/Common.json";
+import form from "../../messages/en/QuoteForm.json";
+import actions from "../../messages/en/QuoteActions.json";
+import { createQuote, settle } from "./helpers";
+
+/**
+ * What a page does when the server has moved on without it: an answer that got
+ * lost, a session or an app version that has gone, a status that has changed.
+ */
+
+type Answer = "lost" | "unknown action";
+
+/** The next save on this page goes wrong in this way; everything else is left alone. */
+async function nextSave(page: Page, answer: Answer): Promise<void> {
+  let done = false;
+  await page.route(/\/en\/quotes\/(new|\d+\/edit)(\?|$)/, async (route) => {
+    const request = route.request();
+    // Suggestion searches go to the same address.
+    if (done || request.method() !== "POST" || !request.postData()?.includes('"salesperson"')) return route.fallback();
+    done = true;
+    if (answer === "unknown action") {
+      return route.continue({ headers: { ...request.headers(), "next-action": "40" + "0".repeat(40) } });
+    }
+    // The server does as it is told, and the connection breaks before it can say so.
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+}
+
+const save = (page: Page) =>
+  page.getByRole("button", { name: /^Save( changes| quote)?$/ }).filter({ visible: true }).first().click();
+const toast = (page: Page, text: string) => page.locator("[data-sonner-toast]").filter({ hasText: text });
+
+async function fillQuote(page: Page, company: string) {
+  await page.goto("/en/quotes/new");
+  await page.locator('[name="companyName"]').fill(company);
+  const salesperson = page.locator('[name="salesperson"]');
+  if ((await salesperson.inputValue()) === "") await salesperson.fill("E2E Sales");
+  await page.locator('[name="items.0.productName"]').fill("Leak probe");
+  await page.locator('[name="items.0.unitPrice"]').fill("100");
+}
+
+async function expectDraft(page: Page, company: string) {
+  await page.getByRole("button", { name: form.banners.restore }).click();
+  await expect(page.locator('[name="companyName"]')).toHaveValue(company);
+}
+
+test.describe("saving a quote", () => {
+  test.beforeEach(({ page }) => {
+    page.on("dialog", (dialog) => void dialog.accept());
+  });
+
+  test("whose answer gets lost: saving again makes no second one, and is no conflict", async ({ page }, testInfo) => {
+    const company = `E2E lost ${testInfo.project.name} ${Date.now()}`;
+    await nextSave(page, "lost");
+    await fillQuote(page, company);
+    await save(page);
+    await expect(toast(page, common.unreachable)).toBeVisible();
+    await expect(page.locator('[name="companyName"]')).toHaveValue(company);
+    await save(page);
+    await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
+    const id = Number(new URL(page.url()).pathname.split("/").pop());
+
+    await page.goto(`/en/quotes?q=${encodeURIComponent(company)}`);
+    await expect(page.locator("[data-quote-id]").filter({ visible: true })).toHaveCount(1);
+
+    await page.unrouteAll();
+    await nextSave(page, "lost");
+    await page.goto(`/en/quotes/${id}/edit`);
+    await page.locator('[name="title"]').fill("Second edition");
+    await save(page);
+    await expect(toast(page, common.unreachable)).toBeVisible();
+    await save(page);
+    await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
+    await expect(page.getByText("Second edition").filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("after the app was upgraded: the page is loaded again and has what was typed", async ({ page }, testInfo) => {
+    const company = `E2E upgraded ${testInfo.project.name} ${Date.now()}`;
+    await nextSave(page, "unknown action");
+    await fillQuote(page, company);
+    const reloaded = page.waitForEvent("domcontentloaded");
+    await save(page);
+    await expect(toast(page, common.updated)).toBeVisible();
+    await reloaded;
+    await expectDraft(page, company);
+    await save(page);
+    await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
+  });
+
+  test("after the session has expired: sign in, and what was typed is there", async ({ page, context }, testInfo) => {
+    test.skip(!process.env.E2E_APP_PASSWORD, "the server has no APP_PASSWORD (set E2E_APP_PASSWORD to run)");
+    const company = `E2E signed out ${testInfo.project.name} ${Date.now()}`;
+    await fillQuote(page, company);
+    await context.clearCookies();
+    await save(page);
+    await expect(toast(page, common.sessionExpired)).toBeVisible();
+    await expect(page).toHaveURL(/\/en\/login\?/, { timeout: 10_000 });
+    await page.getByLabel(auth.passwordLabel, { exact: true }).fill(process.env.E2E_APP_PASSWORD!);
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/en\/quotes\/new$/, { timeout: 20_000 });
+    await expectDraft(page, company);
+  });
+});
+
+test("a page that is behind does not override what the customer decided meanwhile", async ({ page, context }, testInfo) => {
+  const company = `E2E behind ${testInfo.project.name} ${Date.now()}`;
+  const id = await createQuote(page, company);
+  const setStatus = async (list: Page, name: string) => {
+    const row = list.locator(`[data-quote-id="${id}"]`).filter({ visible: true }).first();
+    await row.getByRole("button", { name: /^Actions for quote / }).click();
+    await list.getByRole("menuitemradio", { name, exact: true }).click();
+    return row;
+  };
+  const list = `/en/quotes?q=${encodeURIComponent(company)}`;
+  await page.goto(list);
+  await expect((await setStatus(page, "Sent")).getByText("Sent", { exact: true })).toBeVisible();
+
+  const behind = await context.newPage();
+  await behind.goto(`/en/quotes/${id}`);
+  const accept = behind.getByRole("button", { name: /^Mark (as )?accepted$/ }).filter({ visible: true });
+  await expect(accept).toBeVisible();
+  await settle(behind, 300);
+  await expect((await setStatus(page, "Rejected")).getByText("Rejected", { exact: true })).toBeVisible();
+
+  await accept.click();
+  await expect(toast(behind, actions.status.changedMeanwhile)).toBeVisible();
+  await expect(accept).toHaveCount(0);
+  await expect(behind.getByText("Rejected", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await page.reload();
+  await expect(page.locator(`[data-quote-id="${id}"]`).filter({ visible: true }).first().getByText("Rejected", { exact: true })).toBeVisible();
+});

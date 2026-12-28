@@ -43,7 +43,7 @@ export async function sendViaResend(apiKey: string, message: MailMessage): Promi
   } catch (error) {
     return { ok: false, reason: "connection", detail: error instanceof Error ? error.message : String(error) };
   }
-  if (response.ok) return { ok: true };
+  if (response.ok) return { ok: true, refused: [] };
 
   const body = (await response.json().catch(() => null)) as { name?: unknown; message?: unknown } | null;
   const name = typeof body?.name === "string" ? body.name : "";

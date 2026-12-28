@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { customers, quotationItems, quotations } from "@/db/schema";
 import {
@@ -30,7 +31,22 @@ function isNumberCollision(error: unknown): boolean {
   return !constraint || constraint.includes("quotation_number");
 }
 
-export async function createQuote(data: unknown): Promise<ActionResult> {
+/** The quote that an earlier try with this key saved. */
+async function savedBefore(createKey: string): Promise<number | null> {
+  const [quote] = await db
+    .select({ id: quotations.id })
+    .from(quotations)
+    .where(eq(quotations.createKey, createKey))
+    .limit(1);
+  return quote?.id ?? null;
+}
+
+/**
+ * `key` (32 hex digits, random) stands for one quote: when the answer to a
+ * save got lost, saving again with the same key answers with the quote that
+ * is there instead of making a second one.
+ */
+export async function createQuote(data: unknown, key?: unknown): Promise<ActionResult> {
   const { viewer, denied } = await authorize();
   if (denied) return denied;
 
@@ -51,6 +67,7 @@ export async function createQuote(data: unknown): Promise<ActionResult> {
   }
 
   const values = quoteRecordValues(parsed.data, { currency });
+  const createKey = typeof key === "string" && /^[0-9a-f]{32}$/.test(key) ? key : null;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
@@ -70,6 +87,7 @@ export async function createQuote(data: unknown): Promise<ActionResult> {
           .values({
             ...values.quote,
             quotationNumber,
+            createKey,
             customerId: customer.id,
             status: "draft",
           })
@@ -87,6 +105,10 @@ export async function createQuote(data: unknown): Promise<ActionResult> {
       return { success: true, id };
     } catch (error) {
       if (isNumberCollision(error) && attempt < MAX_ATTEMPTS) continue;
+      if (createKey && pgConstraintName(error)?.includes("create_key")) {
+        const id = await savedBefore(createKey).catch(() => null);
+        if (id !== null) return { success: true, id };
+      }
       console.error("createQuote transaction failed:", error);
       return internalError("Failed to create quote");
     }

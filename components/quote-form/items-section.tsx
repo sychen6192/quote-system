@@ -63,7 +63,6 @@ import { AsyncCombobox, Highlight } from "./async-combobox";
 import { useEditor, useMoney, useRevealListener, useSubmittingListener } from "./editor-context";
 import { AdornedInput, RequiredMark, WrappingMoney, decimalInputProps, fieldClass } from "./field-bits";
 import { emptyItem, lenientNumber, trailingBlankItemIndexes } from "./form-model";
-import { browserIsOffline } from "./search-runner";
 
 type RowActions = {
   moveUp(index: number): void;
@@ -97,7 +96,7 @@ function useSaveToPriceList(): (index: number) => Promise<void> {
   const t = useTranslations("QuoteForm");
   const form = useFormContext<QuoteFormValues>();
   const money = useMoney();
-  const { onSessionExpired } = useEditor();
+  const { onSessionError } = useEditor();
   return async (index) => {
     const { productName, description, unit, unitPrice, isTaxable } = form.getValues(`items.${index}`);
     const name = String(productName ?? "").trim();
@@ -116,7 +115,7 @@ function useSaveToPriceList(): (index: number) => Promise<void> {
         },
       ]);
       if (!result.success) {
-        if (result.code === "UNAUTHORIZED") onSessionExpired();
+        if (result.code === "UNAUTHORIZED") onSessionError();
         else toast.error(t(result.code === "VALIDATION" ? "priceList.invalid" : "priceList.failed"));
         return;
       }
@@ -129,10 +128,7 @@ function useSaveToPriceList(): (index: number) => Promise<void> {
           : { description: t("priceList.price", { from: money.formatPrice(oldPrice), to: money.formatPrice(price) }) }
       );
     } catch (error) {
-      // The proxy answers 401 once the session is gone, so the action throws.
-      console.error(error);
-      if (browserIsOffline()) toast.error(t("priceList.failed"));
-      else onSessionExpired();
+      onSessionError(error);
     }
   };
 }
@@ -330,7 +326,7 @@ function ItemRow({
   const t = useTranslations("QuoteForm");
   const form = useFormContext<QuoteFormValues>();
   const money = useMoney();
-  const { onSessionExpired, submitting } = useEditor();
+  const { onSessionError, submitting } = useEditor();
   const groupProducts = useProductGroups();
   const n = index + 1;
   const suffix = <span className="sr-only">{t("items.labelSuffix", { n })}</span>;
@@ -370,25 +366,23 @@ function ItemRow({
       shouldValidate: true,
     });
 
-  // What the product chosen here before had filled in; the next one replaces it.
-  const picked = useRef<ProductOption | null>(null);
-  const pickProduct = (option: ProductOption) => {
+  // What belongs to the product on this line: as it was loaded, then what the
+  // last pick filled in. The next pick replaces it and keeps what was typed since.
+  const [loaded] = useState(() => ({ ...form.getValues(`items.${index}`) }));
+  const picked = useRef<{ description?: unknown; unit?: unknown; unitPrice?: unknown }>(loaded);
+  const pickProduct = ({ productName, description, unit, unitPrice, isTaxable }: ProductOption) => {
     const before = picked.current;
-    picked.current = option;
-    set("productName", option.productName);
-    const fill = (key: "description" | "unit" | "unitPrice", valueOf: (option: ProductOption) => string | number | null) => {
-      const value = valueOf(option);
-      const left = before && valueOf(before);
-      if (value) set(key, value);
-      else if (value === 0) set(key, 0);
-      else if (left !== null && String(form.getValues(`items.${index}.${key}`) ?? "") === String(left)) {
+    const after = { description, unit, unitPrice: unitPrice === null ? null : fromCents(unitPrice) };
+    picked.current = after;
+    set("productName", productName);
+    for (const key of ["description", "unit", "unitPrice"] as const) {
+      const value = after[key];
+      if (value !== null && value !== "") set(key, value);
+      else if (String(form.getValues(`items.${index}.${key}`) ?? "") === String(before[key] ?? "")) {
         form.setValue(`items.${index}.${key}`, "", { shouldDirty: true });
       }
-    };
-    fill("description", (from) => from.description);
-    fill("unit", (from) => from.unit);
-    fill("unitPrice", (from) => (from.unitPrice === null ? null : fromCents(from.unitPrice)));
-    set("isTaxable", option.isTaxable);
+    }
+    set("isTaxable", isTaxable);
     setShowDescription(String(form.getValues(`items.${index}.description`) ?? "").trim() !== "");
     requestAnimationFrame(() =>
       form.setFocus(`items.${index}.quantity`, { shouldSelect: true })
@@ -463,7 +457,7 @@ function ItemRow({
                 minChars={0}
                 getKey={(option) => JSON.stringify([option.source, option.productName, option.description])}
                 groupResults={groupProducts}
-                onSessionError={onSessionExpired}
+                onSessionError={onSessionError}
                 cancelOn={submitting}
                 aria-required="true"
                 className={fieldClass}

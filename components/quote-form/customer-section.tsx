@@ -32,7 +32,7 @@ const TERMS_FIELDS: readonly TermsField[] = ["paymentMethod", "shippingMethod", 
 export function CustomerSection() {
   const t = useTranslations("QuoteForm");
   const form = useFormContext<QuoteFormValues>();
-  const { onSessionExpired, submitting } = useEditor();
+  const { onSessionError, submitting } = useEditor();
   const { twVatLookup, currency: configured } = useAppConfig();
   const [lookingUp, setLookingUp] = useState(false);
   const [announcement, setAnnouncement] = useState("");
@@ -100,7 +100,7 @@ export function CustomerSection() {
       }
       switch (result.code) {
         case "UNAUTHORIZED":
-          onSessionExpired();
+          onSessionError();
           return;
         case "INVALID":
           toast.error(t("vatLookup.invalid"));
@@ -117,9 +117,8 @@ export function CustomerSection() {
         default:
           toast.error(t("vatLookup.error"));
       }
-    } catch {
-      if (navigator.onLine === false) toast.error(t("messages.offline"));
-      else onSessionExpired();
+    } catch (error) {
+      onSessionError(error);
     } finally {
       setLookingUp(false);
     }
@@ -147,7 +146,7 @@ export function CustomerSection() {
                 search={searchCustomers}
                 minChars={0}
                 getKey={(option) => option.companyName.toLowerCase()}
-                onSessionError={onSessionExpired}
+                onSessionError={onSessionError}
                 cancelOn={submitting}
                 aria-required="true"
                 className={fieldClass}

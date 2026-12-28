@@ -12,6 +12,7 @@
   "status": {
     "change": "變更狀態",
     "changed": "已標記為「{status}」",
+    "changedMeanwhile": "這張報價單剛剛有更新，請確認後再試一次。",
     "undo": "復原",
     "sentPrompt": "{number} 已傳給客戶了嗎？",
     "markSent": "標記為已發送",
@@ -54,6 +55,7 @@
     "cancel": "取消",
     "success": "已將報價單寄送至 {email}",
     "successDraft": "狀態已更新為「已發送」。",
+    "ccRefused": "郵件伺服器拒收給 {emails} 的副本。",
     "retry": "重試",
     "errors": {
       "rateLimited": "短時間內寄出太多封信，請於 {minutes} 分鐘後再試。",
@@ -87,6 +89,12 @@
     "viewed": "{count, plural, other {客戶已開啟 # 次，最近一次是 {time}。}}",
     "privateAddress": "這個網址只有內部網路能開啟，客戶可能打不開。",
     "setPublicUrl": "設定對外網址",
+    "closed": {
+      "draft": "草稿的內容客戶看不到。複製或分享連結後，狀態會改為「已發送」。",
+      "rejected": "這張報價單已被拒絕。複製或分享連結後，狀態會改回「已發送」。"
+    },
+    "expired": "報價已過期，客戶無法接受。",
+    "extend": "修改有效期限",
     "remove": "停用連結",
     "removeWarning": "停用後，客戶手上的連結就打不開了。之後再建立的會是新的網址。",
     "removed": "已停用連結",

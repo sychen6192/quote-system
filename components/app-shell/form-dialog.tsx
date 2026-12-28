@@ -22,7 +22,8 @@ export type FormDialogProps<T extends FieldValues> = {
   submitLabel: string;
   onSubmit: (values: T) => Promise<void>;
   onClose: () => void;
-  onSessionExpired: () => void;
+  /** useSession's: onSubmit threw. */
+  actionThrew: (error: unknown) => Promise<void>;
   /** Where focus goes afterwards, when what opened the dialog is gone (a menu item). */
   returnFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
@@ -36,7 +37,7 @@ export function FormDialog<T extends FieldValues>({
   submitLabel,
   onSubmit,
   onClose,
-  onSessionExpired,
+  actionThrew,
   returnFocusRef,
   children,
 }: FormDialogProps<T>) {
@@ -46,9 +47,7 @@ export function FormDialog<T extends FieldValues>({
     try {
       await onSubmit(values);
     } catch (error) {
-      // The proxy answers 401 once the session is gone, so the action throws.
-      console.error(error);
-      onSessionExpired();
+      await actionThrew(error);
     }
   });
   return (

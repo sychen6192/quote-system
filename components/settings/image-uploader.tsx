@@ -57,7 +57,7 @@ export function ImageUploader({
   const t = useTranslations("Settings.branding");
   const tValidation = useTranslations("Validation");
   const router = useRouter();
-  const { sessionExpired } = useSettingsPage();
+  const { sessionExpired, actionThrew } = useSettingsPage();
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<Status>("idle");
@@ -128,9 +128,8 @@ export function ImageUploader({
     try {
       result = await uploadBrandingAsset(body);
     } catch (thrown) {
-      console.error(thrown);
       setStatus("idle");
-      sessionExpired();
+      await actionThrew(thrown);
       return;
     }
     setStatus("idle");
@@ -151,9 +150,8 @@ export function ImageUploader({
     try {
       result = await deleteBrandingAsset(kind);
     } catch (thrown) {
-      console.error(thrown);
       setStatus("idle");
-      sessionExpired();
+      await actionThrew(thrown);
       return;
     }
     setStatus("idle");

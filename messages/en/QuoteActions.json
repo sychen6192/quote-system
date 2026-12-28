@@ -12,6 +12,7 @@
   "status": {
     "change": "Change status",
     "changed": "Marked as {status}",
+    "changedMeanwhile": "This quote has just changed. Check it, then try again.",
     "undo": "Undo",
     "sentPrompt": "Sent {number} to the customer?",
     "markSent": "Mark as sent",
@@ -54,6 +55,7 @@
     "cancel": "Cancel",
     "success": "Quotation sent to {email}",
     "successDraft": "Its status is now Sent.",
+    "ccRefused": "The mail server refused the copy to {emails}.",
     "retry": "Retry",
     "errors": {
       "rateLimited": "Too many emails in a short time. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
@@ -87,6 +89,12 @@
     "viewed": "{count, plural, one {Opened once by your customer, on {time}.} other {Opened # times by your customer, last on {time}.}}",
     "privateAddress": "Only devices on your own network can open this address, so your customer may not be able to.",
     "setPublicUrl": "Set the public address",
+    "closed": {
+      "draft": "Your customer cannot see a draft. Copying or sharing the link marks it as sent.",
+      "rejected": "This quote was declined. Copying or sharing the link puts it back to “Sent”."
+    },
+    "expired": "This quote has expired, so your customer cannot accept it.",
+    "extend": "Extend it",
     "remove": "Turn off link",
     "removeWarning": "The link your customer has will stop working. If you create one again, it gets a new address.",
     "removed": "Link turned off",

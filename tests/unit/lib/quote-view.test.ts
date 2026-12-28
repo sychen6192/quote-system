@@ -45,6 +45,7 @@ function recordFrom(values: QuoteFormValues, extra: Partial<QuoteRecord> = {}): 
   const rec = quoteRecordValues(parsed, { currency: "USD" });
   return {
     id: 7,
+    createKey: null,
     quotationNumber: "QT-20261001-007",
     customerId: 3,
     status: "sent",

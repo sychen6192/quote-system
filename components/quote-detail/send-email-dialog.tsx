@@ -5,7 +5,7 @@ import { Loader2, MailWarning } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { sendQuoteEmail, type SendEmailResult } from "@/actions/send-email";
-import { reloadForSignIn } from "@/components/app-shell/session";
+import { useSession } from "@/components/app-shell/session";
 import { DownloadLink } from "@/components/app-shell/download-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/navigation";
 import { useViewer } from "@/components/providers/viewer-provider";
 import { useQuoteDetail } from "./detail-context";
+import { ExpiredNotice } from "./link-dialog";
 import { MAX_CC, looksLikeEmail, splitEmailList } from "./model";
 
 const MAX_MESSAGE = 2000;
@@ -56,7 +57,7 @@ export function SendEmailDialog({
   const t = useTranslations("QuoteActions.email");
   const tActions = useTranslations("QuoteActions");
   const tv = useTranslations("Validation");
-  const tCommon = useTranslations("Common");
+  const { sessionExpired, actionThrew } = useSession();
   const tMail = useTranslations("Errors.mail");
   const router = useRouter();
   const { isAdmin } = useViewer();
@@ -106,9 +107,14 @@ export function SendEmailDialog({
     // Long enough to reach the Retry button (sonner's default is 4 s).
     const actionable = { action: retry, duration: 10_000 };
     if (result.success) {
-      toast.success(t("success", { email: recipient }), {
-        description: status === "draft" || status === "rejected" ? t("successDraft") : undefined,
-      });
+      const sent = t("success", { email: recipient });
+      if (result.refused.length > 0) {
+        toast.warning(sent, { description: t("ccRefused", { emails: result.refused.join(", ") }), duration: 10_000 });
+      } else {
+        toast.success(sent, {
+          description: status === "draft" || status === "rejected" ? t("successDraft") : undefined,
+        });
+      }
       setMessage("");
       setCc("");
       onOpenChange(false);
@@ -146,7 +152,7 @@ export function SendEmailDialog({
         router.push("/quotes");
         return;
       case "UNAUTHORIZED":
-        reloadForSignIn(tCommon("sessionExpired"));
+        sessionExpired();
         return;
       default:
         toast.error(t("errors.sendFailed"));
@@ -174,9 +180,8 @@ export function SendEmailDialog({
         link: withLink,
       });
     } catch (error) {
-      console.error(error);
       setPending(false);
-      reloadForSignIn(tCommon("sessionExpired"));
+      await actionThrew(error);
       return;
     }
     setPending(false);
@@ -243,6 +248,7 @@ export function SendEmailDialog({
 
             {disabled ? null : (
               <fieldset disabled={pending} className="space-y-5">
+                <ExpiredNotice />
                 <div className="space-y-2">
                   <Label htmlFor={id("to")}>{t("to")}</Label>
                   <Input

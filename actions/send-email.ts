@@ -23,7 +23,7 @@ import { customerLink, sharingOrigin } from "@/lib/server/customer-link";
 import { checkAll, createRateLimiter, getClientIp } from "@/lib/server/rate-limit";
 import { normalizeStatus } from "@/lib/status";
 import { recordQuoteEvent } from "@/services/events";
-import { ensureQuoteLink, withdrawAnswer } from "@/services/quote-links";
+import { ensureQuoteLink, offerQuote } from "@/services/quote-links";
 import { getQuoteById } from "@/services/quotes";
 import { getDocumentBranding, getSettings } from "@/services/settings";
 import {
@@ -35,7 +35,8 @@ import {
 } from "./types";
 
 export type SendEmailResult =
-  | { success: true }
+  /** `refused`: copies the mail server did not take */
+  | { success: true; refused: string[] }
   | ActionFailure
   | { success: false; code: "MAIL_DISABLED" | "NO_RECIPIENT"; message: string }
   /** `reason` is null when the message could not even be built. */
@@ -134,6 +135,8 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
       return { success: false, code: "SEND_FAILED", reason: sent.reason, message: "The email could not be sent" };
     }
 
+    const { refused } = sent;
+    if (refused.length > 0) console.error(`sendQuoteEmail: copies not taken: ${refused.join(", ")}`);
     try {
       await db.transaction(async (tx) => {
         const [row] = await tx
@@ -142,30 +145,20 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
           .where(eq(quotations.id, id))
           .for("update");
         if (!row) return;
-        const from = normalizeStatus(row.status);
-        // A quote the customer declined is on offer again.
-        const reopened = from === "rejected";
         const now = new Date();
-        await tx
-          .update(quotations)
-          .set({
-            ...(from === "draft" || reopened ? { status: "sent" as const, decidedAt: null } : {}),
-            sentAt: now,
-            updatedAt: now,
-          })
-          .where(eq(quotations.id, id));
-        await recordQuoteEvent(tx, viewer, id, "emailed", { to: recipient, cc: ccList });
-        if (from === "draft" || reopened) {
-          await recordQuoteEvent(tx, viewer, id, "status_changed", { from, to: "sent" });
-        }
-        if (reopened) await withdrawAnswer(tx, id);
+        await tx.update(quotations).set({ sentAt: now, updatedAt: now }).where(eq(quotations.id, id));
+        await recordQuoteEvent(tx, viewer, id, "emailed", {
+          to: recipient,
+          cc: ccList.filter((address) => !refused.includes(address)),
+        });
+        await offerQuote(tx, viewer, id, normalizeStatus(row.status));
       });
       revalidatePath("/[locale]", "layout");
     } catch (error) {
       // The email is already out; report success but keep the failure visible in logs.
       console.error("sendQuoteEmail: sent, but recording it failed:", error);
     }
-    return { success: true };
+    return { success: true, refused };
   } catch (error) {
     console.error("sendQuoteEmail failed:", error);
     return { success: false, code: "SEND_FAILED", reason: null, message: "The email could not be sent" };

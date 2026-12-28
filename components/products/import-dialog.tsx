@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { importProductRows, previewProductRows } from "@/actions/products";
 import { CurrencyItems } from "@/components/app-shell/currency-picker";
 import { DownloadLink } from "@/components/app-shell/download-link";
+import { useSession } from "@/components/app-shell/session";
 import { useAppConfig } from "@/components/providers/app-config-provider";
 import { fieldClass } from "@/components/quote-form/field-bits";
 import { Button } from "@/components/ui/button";
@@ -54,7 +55,7 @@ const MAX_REQUEST_BYTES = 1_800_000;
 /** Lines listed before importing; the counts cover all of them. */
 const MAX_LISTED = 200;
 
-type Callbacks = { onImported: () => void; onClose: () => void; onSessionExpired: () => void };
+type Callbacks = { onImported: () => void; onClose: () => void };
 
 /** Imports a table from a spreadsheet: choose or paste it, check what was read, save. */
 export function ImportDialog(callbacks: Callbacks) {
@@ -248,7 +249,6 @@ function Review({
   onSavingChange,
   onImported,
   onClose,
-  onSessionExpired,
 }: {
   sheets: Sheet[];
   current: number;
@@ -259,6 +259,7 @@ function Review({
 } & Callbacks) {
   const t = useTranslations("Products.import");
   const tProducts = useTranslations("Products");
+  const session = useSession();
   const taxId = useId();
   const { currency: configured, defaultTaxRate } = useAppConfig();
   const [layout] = useState(() => readLayout(sheets[current].rows, configured));
@@ -282,25 +283,21 @@ function Review({
 
   // What the price list has already is for the server to say.
   const [check, setCheck] = useState<Check | null>(null);
-  const latest = useRef(onSessionExpired);
-  useEffect(() => {
-    latest.current = onSessionExpired;
-  }, [onSessionExpired]);
+  const sessionExpired = useEffectEvent(session.sessionExpired);
+  const actionThrew = useEffectEvent(session.actionThrew);
   useEffect(() => {
     if (rows.length === 0 || tooMany) return;
     let stale = false;
     previewProductRows(rows).then(
       (result) => {
         if (stale) return;
-        if (!result.success && result.code === "UNAUTHORIZED") latest.current();
+        if (!result.success && result.code === "UNAUTHORIZED") sessionExpired();
         else setCheck({ rows, lines: result.success ? result.lines : null });
       },
       (error) => {
-        // The proxy answers 401 once the session is gone, so the action throws.
-        console.error(error);
         if (stale) return;
         setCheck({ rows, lines: null });
-        latest.current();
+        void actionThrew(error);
       }
     );
     return () => {
@@ -344,13 +341,12 @@ function Review({
         onImported();
         onClose();
       } else if (result.code === "UNAUTHORIZED") {
-        onSessionExpired();
+        session.sessionExpired();
       } else {
         toast.error(tProducts(result.code === "FORBIDDEN" ? "adminsOnly" : "failed"));
       }
     } catch (error) {
-      console.error(error);
-      onSessionExpired();
+      await session.actionThrew(error);
     } finally {
       onSavingChange(false);
     }

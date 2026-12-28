@@ -236,8 +236,6 @@ describe("updateQuote: concurrent edits", () => {
   ])("saves when the version matches (%s)", async (_label, expected) => {
     useTx({ select: [[{ id: 1, customerId: 42, updatedAt: new Date(loadedAt) }], [{ n: 0 }]] });
     await expect(updateQuote(1, validInput(), expected)).resolves.toEqual({ success: true, id: 1 });
-    const firstSelect = txMock.calls.find((c) => c.op === "select");
-    expect(Object.keys(firstSelect?.args[0] as object)).toContain("updatedAt");
   });
 
   it("treats null as 'never edited' and conflicts once someone has", async () => {

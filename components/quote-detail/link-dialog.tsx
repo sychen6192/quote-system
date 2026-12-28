@@ -1,12 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { AlertTriangle, Copy, ExternalLink, Loader2, Share2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { createQuoteLink, deleteQuoteLink } from "@/actions/quote-link";
 import { copyWithToast } from "@/components/app-shell/copy-text";
-import { reloadForSignIn } from "@/components/app-shell/session";
+import { useSession } from "@/components/app-shell/session";
 import { useViewer } from "@/components/providers/viewer-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isExpired } from "@/lib/dates";
 import { Link } from "@/navigation";
 import { useQuoteDetail } from "./detail-context";
 
@@ -56,28 +57,48 @@ export function LinkDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   );
 }
 
+/** What keeps the customer from using the link, and the page where that changes. */
+function Notice({ children, link }: { children: ReactNode; link?: { href: string; label: string } | null }) {
+  return (
+    <div className="flex gap-3 rounded-lg border border-warning/30 bg-warning/10 p-3.5 text-sm">
+      <AlertTriangle aria-hidden="true" className="mt-px size-5 shrink-0 text-warning" />
+      <div>
+        <p>{children}</p>
+        {link ? (
+          <Link
+            href={link.href}
+            className="-mb-2.5 inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline sm:-mb-1 sm:min-h-8"
+          >
+            {link.label}
+          </Link>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function Blocked({ reason }: { reason: "signInOff" | "noSecret" }) {
   const t = useTranslations("QuoteActions.link");
   const { isAdmin } = useViewer();
   return (
-    <div className="space-y-1 rounded-lg border border-warning/30 bg-warning/10 p-3.5 text-sm">
-      <p>{t(`blocked.${reason}`)}</p>
-      {reason === "signInOff" && isAdmin ? (
-        <Link
-          href="/settings#users"
-          className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline sm:min-h-8"
-        >
-          {t("blocked.users")}
-        </Link>
-      ) : null}
-    </div>
+    <Notice link={reason === "signInOff" && isAdmin ? { href: "/settings#users", label: t("blocked.users") } : null}>
+      {t(`blocked.${reason}`)}
+    </Notice>
   );
+}
+
+/** Shown before a quote goes out that the customer can only read. */
+export function ExpiredNotice() {
+  const t = useTranslations("QuoteActions.link");
+  const { quote, status } = useQuoteDetail();
+  if (status === "accepted" || !isExpired(quote.validUntil, "sent", quote.today)) return null;
+  return <Notice link={{ href: `/quotes/${quote.id}/edit`, label: t("extend") }}>{t("expired")}</Notice>;
 }
 
 /** Runs one of the link actions; the page behind the dialog refreshes with its result. */
 function useLinkAction() {
   const t = useTranslations("QuoteActions.link");
-  const tCommon = useTranslations("Common");
+  const { sessionExpired, actionThrew } = useSession();
   const [pending, setPending] = useState(false);
   const run = async (action: () => Promise<{ success: true } | { success: false; code: string }>) => {
     if (pending) return false;
@@ -85,12 +106,11 @@ function useLinkAction() {
     try {
       const result = await action();
       if (result.success) return true;
-      if (result.code === "UNAUTHORIZED") reloadForSignIn(tCommon("sessionExpired"));
+      if (result.code === "UNAUTHORIZED") sessionExpired();
       else toast.error(t(result.code === "NOT_FOUND" ? "notFound" : "failed"));
       return false;
     } catch (error) {
-      console.error(error);
-      toast.error(t("failed"));
+      await actionThrew(error);
       return false;
     } finally {
       setPending(false);
@@ -104,31 +124,45 @@ function Create() {
   const { quote, status } = useQuoteDetail();
   const { pending, run } = useLinkAction();
   return (
-    <DialogFooter className="items-center gap-3 sm:justify-between">
-      <p className="text-sm text-muted-foreground">{status === "draft" ? t("marksSent") : null}</p>
-      <Button
-        onClick={() => void run(() => createQuoteLink(quote.id, quote.locale))}
-        disabled={pending}
-        className="h-11 w-full sm:h-10 sm:w-auto"
-      >
-        {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
-        {t("create")}
-      </Button>
-    </DialogFooter>
+    <>
+      <ExpiredNotice />
+      <DialogFooter className="items-center gap-3 sm:justify-between">
+        <p className="text-sm text-muted-foreground">
+          {status === "draft" || status === "rejected" ? t("marksSent") : null}
+        </p>
+        <Button
+          onClick={() => void run(() => createQuoteLink(quote.id, quote.locale))}
+          disabled={pending}
+          className="h-11 w-full sm:h-10 sm:w-auto"
+        >
+          {pending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
+          {t("create")}
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 
 function Address({ url, onRemove }: { url: string; onRemove: () => void }) {
   const t = useTranslations("QuoteActions.link");
   const tCommon = useTranslations("Common");
-  const { quote } = useQuoteDetail();
+  const { quote, status } = useQuoteDetail();
   const { isAdmin } = useViewer();
+  const { run } = useLinkAction();
   const id = useId();
   const { views, lastViewed, privateAddress } = quote.sharing;
   // Rendered in the browser only: the dialog opens on a click.
   const canShare = typeof navigator.share === "function";
 
-  const copy = () => copyWithToast(url, t("copied"), tCommon("copyFailed"));
+  // The customer cannot answer it like this; once they get the address, they can.
+  const closed = status === "draft" || status === "rejected" ? status : null;
+  const givenOut = async () => {
+    if (closed) await run(() => createQuoteLink(quote.id, quote.locale));
+  };
+
+  const copy = async () => {
+    if (await copyWithToast(url, t("copied"), tCommon("copyFailed"))) await givenOut();
+  };
   const share = async () => {
     try {
       await navigator.share({
@@ -138,7 +172,9 @@ function Address({ url, onRemove }: { url: string; onRemove: () => void }) {
       });
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) await copy();
+      return;
     }
+    await givenOut();
   };
 
   return (
@@ -167,21 +203,12 @@ function Address({ url, onRemove }: { url: string; onRemove: () => void }) {
         </p>
       </div>
 
+      {closed ? <Notice>{t(`closed.${closed}`)}</Notice> : null}
+      <ExpiredNotice />
       {privateAddress ? (
-        <div className="flex gap-3 rounded-lg border border-warning/30 bg-warning/10 p-3.5 text-sm">
-          <AlertTriangle aria-hidden="true" className="mt-px size-5 shrink-0 text-warning" />
-          <div>
-            <p>{t("privateAddress")}</p>
-            {isAdmin ? (
-              <Link
-                href="/settings#quotes"
-                className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline sm:min-h-8"
-              >
-                {t("setPublicUrl")}
-              </Link>
-            ) : null}
-          </div>
-        </div>
+        <Notice link={isAdmin ? { href: "/settings#quotes", label: t("setPublicUrl") } : null}>
+          {t("privateAddress")}
+        </Notice>
       ) : null}
 
       <DialogFooter className="gap-2 sm:justify-between">

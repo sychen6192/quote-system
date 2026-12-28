@@ -11,11 +11,10 @@ import { DownloadLink } from "@/components/app-shell/download-link";
 import { EmptyState } from "@/components/app-shell/empty-state";
 import { ListQueryProvider, ListResults, ListSearchInput } from "@/components/app-shell/list-query";
 import { PageHeader } from "@/components/app-shell/page-header";
-import { reloadForSignIn } from "@/components/app-shell/session";
+import { useSession } from "@/components/app-shell/session";
 import { PaginationControls } from "@/components/pagination-controls";
 import { useAppConfig } from "@/components/providers/app-config-provider";
 import { useViewer } from "@/components/providers/viewer-provider";
-import { browserIsOffline } from "@/components/quote-form/search-runner";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -216,7 +215,6 @@ function ProductRows({ rows, actions }: { rows: Product[]; actions: RowActions |
 /** The price list page: everyone reads it, administrators keep it. */
 export function PriceList({ data, metadata, q }: PriceListPage & { q: string }) {
   const t = useTranslations("Products");
-  const tCommon = useTranslations("Common");
   const locale = useLocale();
   const router = useRouter();
   const { isAdmin } = useViewer();
@@ -228,11 +226,7 @@ export function PriceList({ data, metadata, q }: PriceListPage & { q: string }) 
   const exportHref = `/api/export/products?lang=${encodeURIComponent(locale)}`;
 
   const refresh = () => router.refresh();
-  // An action that throws means the proxy's 401, unless there is no network at all.
-  const sessionExpired = () => {
-    if (browserIsOffline()) toast.error(t("failed"));
-    else reloadForSignIn(tCommon("sessionExpired"));
-  };
+  const { sessionExpired, actionThrew } = useSession();
 
   /** Runs an action and says so when it failed. */
   const attempt = async (action: () => Promise<ActionResult>): Promise<boolean> => {
@@ -242,8 +236,7 @@ export function PriceList({ data, metadata, q }: PriceListPage & { q: string }) 
       if (result.code === "UNAUTHORIZED") sessionExpired();
       else toast.error(t(result.code === "FORBIDDEN" ? "adminsOnly" : "failed"));
     } catch (error) {
-      console.error(error);
-      sessionExpired();
+      await actionThrew(error);
     }
     return false;
   };
@@ -398,11 +391,10 @@ export function PriceList({ data, metadata, q }: PriceListPage & { q: string }) 
           returnFocusRef={form.returnFocusRef}
           onSaved={refresh}
           onClose={() => setForm(null)}
-          onSessionExpired={sessionExpired}
         />
       ) : null}
       {importing ? (
-        <ImportDialog onImported={refresh} onClose={() => setImporting(false)} onSessionExpired={sessionExpired} />
+        <ImportDialog onImported={refresh} onClose={() => setImporting(false)} />
       ) : null}
       <ClearListDialog
         open={clearing}
