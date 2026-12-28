@@ -131,7 +131,7 @@ Set values on the Settings page where you can; environment variables in `.env` p
 | `TRUST_PROXY_HOPS` | `1` | Reverse proxies in front of the app that each append to `X-Forwarded-For`. Only tells clients apart for the sign-in, email and VAT-number lookup rate limits; set `2` for e.g. Cloudflare in front of a NAS reverse proxy |
 | `APP_NAME` | company name, then "Quote System" | Name of the installed app |
 | `APP_TIMEZONE` | `TZ`, then `Asia/Taipei` | IANA time zone that decides "today" for dates, numbering and expiry |
-| `SMTP_PASSWORD` | empty | Password for `SMTP_USER`. Never sent to a browser. A password saved on the Settings page wins; that one is stored encrypted with `AUTH_SECRET` |
+| `SMTP_PASSWORD` | empty | Password for `SMTP_USER`, only used with the server in `SMTP_HOST`. Never sent to a browser. A password saved on the Settings page wins; that one is stored encrypted with `AUTH_SECRET` |
 | `RESEND_API_KEY` | empty | [Resend](https://resend.com) API key, handled the same way |
 | `DB_POOL_MAX` | `10` | Database connections per app instance (1-100) |
 | `SKIP_DB_MIGRATIONS` | `false` | `true` skips the automatic migrations on start (run `npm run db:migrate` yourself) |

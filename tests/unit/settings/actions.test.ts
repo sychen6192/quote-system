@@ -184,11 +184,23 @@ describe("saveSecrets", () => {
   });
 
   it("stores the credential encrypted, never as typed", async () => {
-    await expect(saveSecrets({ smtpPassword: " p@ss word\n" })).resolves.toEqual({ success: true });
+    await expect(saveSecrets({ smtpPassword: " p@ss word\n" }, " smtp.acme.test ")).resolves.toEqual({ success: true });
     const values = argOf(chains[0], "values") as { name: "smtpPassword"; value: string };
     expect(values.name).toBe("smtpPassword");
     expect(JSON.stringify(values)).not.toContain("p@ss");
-    expect(openSecret(values.name, values.value)).toBe("p@ss word");
+    expect(JSON.parse(openSecret(values.name, values.value) ?? "")).toEqual({
+      host: "smtp.acme.test",
+      password: "p@ss word",
+    });
+  });
+
+  it.each([[undefined], [""], ["not a host"]])("wants to know the server a password is for (%p)", async (host) => {
+    await expect(saveSecrets({ smtpPassword: "x" }, host)).resolves.toEqual({
+      success: false,
+      code: "VALIDATION",
+      fieldErrors: { smtpHost: ["required"] },
+    });
+    expect(mockInsert).not.toHaveBeenCalled();
   });
 
   it.each<[string, null | ""]>([["null", null], ["a blank", ""]])("forgets it on %s", async (_label, value) => {

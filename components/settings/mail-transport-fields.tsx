@@ -25,9 +25,9 @@ import {
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { MAIL_TRANSPORTS, SMTP_SECURITIES, type SmtpSecurity } from "@/lib/settings/schema";
-import type { SecretName } from "@/lib/settings/secrets";
+import type { SecretName, SecretState } from "@/lib/settings/secrets";
 import { cn } from "@/lib/utils";
-import type { EmailForm } from "./email-form";
+import { passwordState, type EmailForm } from "./email-form";
 import { useSettingsPage } from "./settings-context";
 import { fieldClass, SettingsCard, settingsFieldFor } from "./settings-form";
 
@@ -41,6 +41,7 @@ const DEFAULT_PORT: Record<SmtpSecurity, string> = { starttls: "587", tls: "465"
 export function MailTransportCard() {
   const t = useTranslations("Settings.email");
   const { control, setValue } = useFormContext<EmailForm>();
+  const { data } = useSettingsPage();
   const transport = useWatch({ control, name: "transport" });
   const host = useWatch({ control, name: "smtpHost" });
 
@@ -127,7 +128,11 @@ export function MailTransportCard() {
                 />
               )}
             </Field>
-            <SecretField name="smtpPassword" label={t("smtpPassword")} />
+            <SecretField
+              name="smtpPassword"
+              label={t("smtpPassword")}
+              state={passwordState(data.secrets.smtpPassword, String(data.values.mail.smtpHost), host)}
+            />
             {host.trim().toLowerCase() === GMAIL_HOST ? (
               <p className="-mt-2 text-sm text-muted-foreground sm:col-span-2">
                 {t("gmailHint")}{" "}
@@ -144,7 +149,9 @@ export function MailTransportCard() {
           </div>
         ) : null}
 
-        {transport === "resend" ? <SecretField name="resendApiKey" label={t("resendApiKey")} /> : null}
+        {transport === "resend" ? (
+          <SecretField name="resendApiKey" label={t("resendApiKey")} state={data.secrets.resendApiKey} />
+        ) : null}
       </div>
     </SettingsCard>
   );
@@ -179,13 +186,12 @@ const SecuritySelect = forwardRef<
  * A credential: never filled in from the server, which only says whether one
  * is stored. Left blank it stays as it is.
  */
-function SecretField({ name, label }: { name: SecretName; label: string }) {
+function SecretField({ name, label, state }: { name: SecretName; label: string; state: SecretState }) {
   const t = useTranslations("Settings.email.secret");
   const router = useRouter();
   const { control } = useFormContext<EmailForm>();
   const { data, sessionExpired } = useSettingsPage();
   const [removing, setRemoving] = useState(false);
-  const state = data.secrets[name];
 
   const forget = async () => {
     setRemoving(true);

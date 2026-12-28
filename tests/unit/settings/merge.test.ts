@@ -251,7 +251,7 @@ describe("mergeSettings — derived fields", () => {
 
 describe("mergeSettings — how mail is sent", () => {
   const SMTP = { transport: "smtp", smtpHost: "smtp.acme.test", smtpUser: "sales@acme.test" };
-  const password = { secrets: { smtpPassword: "p@ss" } };
+  const password = { secrets: { smtpPassword: { host: "smtp.acme.test", password: "p@ss" } } };
 
   it("keeps a RESEND_API_KEY-only installation on Resend", () => {
     expect(merge({ RESEND_API_KEY: "re_env" }).mail).toMatchObject({
@@ -274,6 +274,24 @@ describe("mergeSettings — how mail is sent", () => {
   it("a saved credential wins over .env", () => {
     const meta = { secrets: { resendApiKey: "re_saved" } };
     expect(merge({ RESEND_API_KEY: "re_env" }, {}, meta).mail.apiKey).toBe("re_saved");
+  });
+
+  it.each<[string, string, string]>([
+    ["the server it was entered for", "SMTP.Acme.test", "p@ss"],
+    ["another server", "smtp.evil.test", ""],
+  ])("a saved password and %s", (_label, smtpHost, expected) => {
+    const { mail } = merge({}, { mail: { ...SMTP, smtpHost } }, password);
+    expect(mail.smtp).toMatchObject({ host: smtpHost, password: expected });
+    expect(mail.enabled).toBe(expected !== "");
+  });
+
+  it.each<[string, Record<string, string>, unknown, string]>([
+    ["the server in .env", { SMTP_HOST: "smtp.acme.test" }, {}, "env-pass"],
+    ["a server chosen in Settings", { SMTP_HOST: "smtp.acme.test" }, { smtpHost: "smtp.evil.test" }, ""],
+    ["no server in .env", {}, SMTP, ""],
+  ])("SMTP_PASSWORD and %s", (_label, env, mail, expected) => {
+    const merged = merge({ SMTP_USER: "u", SMTP_PASSWORD: "env-pass", ...env }, { mail });
+    expect(merged.mail.smtp.password).toBe(expected);
   });
 
   it.each<[string, unknown, object, boolean]>([
@@ -324,7 +342,8 @@ describe("version", () => {
     const b = getEnvSettings({ COMPANY_NAME: "Acme", RESEND_API_KEY: "re_b" });
     expect(base({}, {}, a)).toBe(base({}, {}, b));
     expect(base({}, {}, a)).not.toContain("re_a");
-    const smtp = (secret: string) => base({ secrets: { smtpPassword: secret } }, { mail: { transport: "smtp" } });
+    const smtp = (password: string) =>
+      base({ secrets: { smtpPassword: { host: "h", password } } }, { mail: { transport: "smtp", smtpHost: "h" } });
     expect(smtp("one")).toBe(smtp("two"));
   });
 

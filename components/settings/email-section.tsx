@@ -33,7 +33,7 @@ export function EmailSection() {
   const { data } = useSettingsPage();
   const m = data.values.mail;
   const senderIsDefault = data.meta.mail.senderEmail?.source === "default";
-  const senderFallback = String(data.meta.mail.senderEmail?.fallback ?? "");
+  const resendSender = String(data.meta.mail.senderEmail?.fallback ?? "");
 
   const initial = useMemo<EmailForm>(
     () => ({
@@ -63,7 +63,7 @@ export function EmailSection() {
     setCcKey((key) => key + 1);
   }, []);
 
-  const schema = useMemo(() => emailFormSchema(data.secrets), [data.secrets]);
+  const schema = useMemo(() => emailFormSchema(data.secrets, String(m.smtpHost)), [data.secrets, m.smtpHost]);
   const { form, formRef, submit, saving, isDirty, discard, api } = useSettingsForm<EmailForm, EmailOutput>({
     tab: "email",
     schema,
@@ -72,7 +72,7 @@ export function EmailSection() {
     save: async (output, changed) => {
       const { secrets, fields } = splitSecrets(changed, output);
       if (Object.keys(secrets).length > 0) {
-        const result = await saveSecrets(secrets);
+        const result = await saveSecrets(secrets, output.smtpHost);
         if (!result.success) return result;
       }
       return saveSections([["mail", buildSectionPatch("mail", fields, output)]]);
@@ -82,6 +82,7 @@ export function EmailSection() {
   });
   const transport = useWatch({ control: form.control, name: "transport" });
   const smtpUser = useWatch({ control: form.control, name: "smtpUser" });
+  const senderPlaceholder = { none: "sales@example.com", smtp: smtpUser, resend: resendSender }[transport];
 
   return (
     <section aria-labelledby={headingId} className="space-y-5">
@@ -130,7 +131,7 @@ export function EmailSection() {
                       type="email"
                       inputMode="email"
                       autoComplete="email"
-                      placeholder={transport === "smtp" ? smtpUser : senderFallback}
+                      placeholder={senderPlaceholder}
                       className={fieldClass}
                     />
                   )}

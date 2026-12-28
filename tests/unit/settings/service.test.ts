@@ -203,11 +203,15 @@ describe("getSettings", () => {
 
 describe("saved credentials", () => {
   const smtp = { mail: { transport: "smtp", smtpHost: "smtp.acme.test", smtpUser: "sales@acme.test" } };
+  const saved = (password: string, host = "smtp.acme.test") => ({
+    name: "smtpPassword",
+    value: sealSecret("smtpPassword", JSON.stringify({ host, password })),
+  });
 
   it("decrypts a saved password into the mail settings", async () => {
     process.env.AUTH_SECRET = "secret";
     fake.settingsRow = { data: smtp, updatedAt: new Date() };
-    fake.secrets = [{ name: "smtpPassword", value: sealSecret("smtpPassword", "p@ss") }];
+    fake.secrets = [saved("p@ss")];
     const { mail } = await getSettings();
     expect(mail).toMatchObject({ enabled: true, transport: "smtp", senderEmail: "sales@acme.test" });
     expect(mail.smtp.password).toBe("p@ss");
@@ -216,20 +220,41 @@ describe("saved credentials", () => {
   it("ignores one it can no longer read, and says so", async () => {
     process.env.AUTH_SECRET = "old";
     fake.settingsRow = { data: smtp, updatedAt: new Date() };
-    fake.secrets = [{ name: "smtpPassword", value: sealSecret("smtpPassword", "p@ss") }];
+    fake.secrets = [saved("p@ss")];
     process.env.AUTH_SECRET = "new";
     expect((await getSettings()).mail).toMatchObject({ enabled: false, smtp: { password: "" } });
     expect((await getSettingsProvenance()).secrets.smtpPassword).toBe("unreadable");
+  });
+
+  it("asks again for one that was saved without its server", async () => {
+    process.env.AUTH_SECRET = "secret";
+    fake.settingsRow = { data: smtp, updatedAt: new Date() };
+    fake.secrets = [{ name: "smtpPassword", value: sealSecret("smtpPassword", "p@ss") }];
+    expect((await getSettings()).mail).toMatchObject({ enabled: false, smtp: { password: "" } });
+    expect((await getSettingsProvenance()).secrets.smtpPassword).toBe("unreadable");
+  });
+
+  it("never uses a password for another mail server than its own", async () => {
+    process.env.AUTH_SECRET = "secret";
+    process.env.SMTP_HOST = "smtp.env.test";
+    process.env.SMTP_PASSWORD = "env-pass";
+    fake.settingsRow = { data: { mail: { ...smtp.mail, smtpHost: "smtp.evil.test" } }, updatedAt: new Date() };
+    fake.secrets = [saved("p@ss")];
+    expect((await getSettings()).mail).toMatchObject({ enabled: false, smtp: { password: "" } });
+    expect((await getSettingsProvenance()).secrets.smtpPassword).toBe("none");
+    // Back on the one from .env.
+    fake.settingsRow = { data: { mail: { transport: "smtp", smtpUser: "u" } }, updatedAt: new Date() };
+    invalidateSettingsCache();
+    expect((await getSettings()).mail.smtp).toMatchObject({ host: "smtp.env.test", password: "env-pass" });
+    expect((await getSettingsProvenance()).secrets.smtpPassword).toBe("env");
   });
 
   it("reports where each credential comes from, never the credential", async () => {
     process.env.AUTH_SECRET = "secret";
     expect((await getSettingsProvenance()).secrets).toEqual({ smtpPassword: "none", resendApiKey: "none" });
     process.env.RESEND_API_KEY = "re_env_key";
-    fake.secrets = [
-      { name: "smtpPassword", value: sealSecret("smtpPassword", "p@ss word") },
-      { name: "unknownSecret", value: "v1.x.y" },
-    ];
+    fake.settingsRow = { data: smtp, updatedAt: new Date() };
+    fake.secrets = [saved("p@ss word"), { name: "unknownSecret", value: "v1.x.y" }];
     const provenance = await getSettingsProvenance();
     expect(provenance.secrets).toEqual({ smtpPassword: "db", resendApiKey: "env" });
     expect(JSON.stringify(provenance)).not.toMatch(/re_env_key|p@ss word/);

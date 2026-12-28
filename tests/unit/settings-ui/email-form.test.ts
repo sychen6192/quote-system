@@ -1,4 +1,10 @@
-import { emailFormSchema, emailFormValues, splitSecrets, type EmailForm } from "@/components/settings/email-form";
+import {
+  emailFormSchema,
+  emailFormValues,
+  passwordState,
+  splitSecrets,
+  type EmailForm,
+} from "@/components/settings/email-form";
 import type { SecretName, SecretState } from "@/lib/settings/secrets";
 
 const values: EmailForm = {
@@ -21,7 +27,7 @@ const states = (overrides: Partial<Record<SecretName, SecretState>> = {}) => ({
 });
 
 function errors(overrides: Partial<EmailForm>, secrets = states()) {
-  const result = emailFormSchema(secrets).safeParse({ ...values, ...overrides });
+  const result = emailFormSchema(secrets, "h").safeParse({ ...values, ...overrides });
   return result.success ? {} : Object.fromEntries(result.error.issues.map((i) => [i.path.join("."), i.message]));
 }
 
@@ -33,12 +39,25 @@ describe("emailFormSchema", () => {
     ["a user needs a password", { transport: "smtp", smtpHost: "h", smtpUser: "u" }, {}, { smtpPassword: "required" }],
     ["unless one is saved", { transport: "smtp", smtpHost: "h", smtpUser: "u" }, { smtpPassword: "db" }, {}],
     ["or set in .env", { transport: "smtp", smtpHost: "h", smtpUser: "u" }, { smtpPassword: "env" }, {}],
+    ["but not for another server", { transport: "smtp", smtpHost: "h2", smtpUser: "u" }, { smtpPassword: "db" }, { smtpPassword: "required" }],
     ["one that cannot be read is asked for again", { transport: "smtp", smtpHost: "h", smtpUser: "u" }, { smtpPassword: "unreadable" }, { smtpPassword: "required" }],
     ["Resend needs a key", { transport: "resend" }, {}, { resendApiKey: "required" }],
     ["Resend with a typed key", { transport: "resend", resendApiKey: "re_1" }, {}, {}],
     ["a bad host and port", { transport: "smtp", smtpHost: "https://x", smtpPort: "0" }, {}, { smtpHost: "invalidHost", smtpPort: "invalidPort" }],
   ])("%s", (_label, overrides, secrets, expected) => {
     expect(errors(overrides, states(secrets))).toEqual(expected);
+  });
+});
+
+describe("passwordState", () => {
+  it.each<[string, string, SecretState]>([
+    ["smtp.acme.test", "smtp.acme.test", "db"],
+    ["smtp.acme.test", " SMTP.acme.test ", "db"],
+    ["smtp.acme.test", "smtp.evil.test", "none"],
+    ["smtp.acme.test", "", "none"],
+    ["", "", "none"],
+  ])("saved for %p, the form has %p: %s", (savedHost, host, expected) => {
+    expect(passwordState("db", savedHost, host)).toBe(expected);
   });
 });
 

@@ -9,7 +9,7 @@ import {
   type SettingsSection,
   type SettingsValues,
 } from "./schema";
-import type { SecretName } from "./secrets";
+import { passwordFor, type MailPassword, type SecretName } from "./secrets";
 import type { EffectiveSettings } from "./types";
 
 export type SettingsDefaults = {
@@ -70,6 +70,11 @@ export type EnvSettings = {
   secrets: Record<SecretName, string>;
 };
 
+/** SMTP_PASSWORD belongs to SMTP_HOST, not to a server chosen in Settings. */
+export function envMailPassword(env: EnvSettings): MailPassword {
+  return { host: env.layer.mail?.smtpHost ?? "", password: env.secrets.smtpPassword };
+}
+
 export type SettingsMeta = {
   /** app_settings.updated_at */
   updatedAt?: Date | string | null;
@@ -79,7 +84,7 @@ export type SettingsMeta = {
    */
   brandingStamps?: Record<string, string>;
   /** Credentials saved in the Settings page, decrypted; they win over env's. */
-  secrets?: Partial<Record<SecretName, string>>;
+  secrets?: { smtpPassword?: MailPassword; resendApiKey?: string };
 };
 
 /**
@@ -194,16 +199,16 @@ export function mergeSettings(
   };
   const payment = Object.values(paymentFields).some((v) => v !== "") ? paymentFields : null;
 
-  const secret = (name: SecretName) => meta.secrets?.[name] || env.secrets[name];
   const transport = pick("mail", "transport");
+  const smtpHost = pick("mail", "smtpHost");
   const smtp: EffectiveSettings["mail"]["smtp"] = {
-    host: pick("mail", "smtpHost"),
+    host: smtpHost,
     port: pick("mail", "smtpPort"),
     security: pick("mail", "smtpSecurity"),
     user: pick("mail", "smtpUser"),
-    password: secret("smtpPassword"),
+    password: passwordFor(smtpHost, meta.secrets?.smtpPassword) || passwordFor(smtpHost, envMailPassword(env)),
   };
-  const apiKey = secret("resendApiKey");
+  const apiKey = meta.secrets?.resendApiKey || env.secrets.resendApiKey;
   // The default sender is Resend's shared test address. Through a mail server
   // it is the account that signs in, which is what those servers accept.
   const senderEmail =

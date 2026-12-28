@@ -4,7 +4,7 @@
 
 報價單可以用自己的信箱或郵件伺服器（SMTP）寄出，也可以透過 [Resend](https://resend.com)。到「設定 → 電子郵件」填好並儲存，再按「寄出測試信」。寄不出去時，畫面會說明原因，並附上伺服器的回應。
 
-密碼（或 API 金鑰）會以 `.env` 裡的 `AUTH_SECRET` 加密後儲存，存好就不會再顯示。如果 `AUTH_SECRET` 是空的，請先設定（`openssl rand -hex 32`）並重新啟動：`docker compose up -d`。
+密碼（或 API 金鑰）會以 `.env` 裡的 `AUTH_SECRET` 加密後儲存，存好就不會再顯示。信箱密碼只會送給當初填寫的那台郵件伺服器；換了伺服器，就要重新輸入密碼。如果 `AUTH_SECRET` 是空的，請先設定（`openssl rand -hex 32`）並重新啟動：`docker compose up -d`。
 
 ## Gmail 與 Google Workspace
 

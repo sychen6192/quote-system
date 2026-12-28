@@ -10,9 +10,10 @@ import {
   isBrandingKind,
   isSettingsSection,
   parseSettingsPatch,
+  settingsSectionSchemas,
   type SettingsSection,
 } from "@/lib/settings/schema";
-import { MAX_SECRET_LENGTH, isSecretName, type SecretName } from "@/lib/settings/secrets";
+import { MAX_SECRET_LENGTH, isSecretName, type MailPassword, type SecretName } from "@/lib/settings/secrets";
 import type { BrandingKind } from "@/lib/settings/types";
 import { recordQuoteCurrencies } from "@/services/quote-currency";
 import { invalidateSettingsCache } from "@/services/settings";
@@ -86,9 +87,13 @@ export async function saveSettings(
  * Saves credentials (SMTP password, Resend key), encrypted. They only ever
  * travel this way: no action or page sends one back. null forgets a saved
  * one, so the env var applies again.
+ *
+ * @param smtpHost the mail server the password was entered for, which is the
+ *   only one it will be sent to
  */
 export async function saveSecrets(
-  data: Partial<Record<SecretName, string | null>>
+  data: Partial<Record<SecretName, string | null>>,
+  smtpHost?: string
 ): Promise<ActionResult> {
   const denied = await requireAdmin();
   if (denied) return denied;
@@ -106,7 +111,11 @@ export async function saveSecrets(
     else if (typeof value !== "string" || /[\u0000-\u001f\u007f]/.test(value)) fieldErrors[name] = ["invalidText"];
     else if (value.length > MAX_SECRET_LENGTH) fieldErrors[name] = ["tooLong"];
     else if (!canStoreSecrets()) fieldErrors[name] = ["needsAuthSecret"];
-    else changes.push([name, value]);
+    else if (name === "smtpPassword") {
+      const host = settingsSectionSchemas.mail.shape.smtpHost.safeParse(smtpHost);
+      if (!host.success || host.data === "") fieldErrors.smtpHost = ["required"];
+      else changes.push([name, JSON.stringify({ host: host.data, password: value } satisfies MailPassword)]);
+    } else changes.push([name, value]);
   }
   if (Object.keys(fieldErrors).length > 0) return validationError(fieldErrors);
   if (changes.length === 0) return { success: true };

@@ -1,7 +1,13 @@
 // The Email section's form model. Pure, so its rules are unit-tested.
 import { z } from "zod";
 import { settingsSectionSchemas, type MailTransport, type SmtpSecurity } from "@/lib/settings/schema";
-import { MAX_SECRET_LENGTH, SECRET_NAMES, type SecretName, type SecretState } from "@/lib/settings/secrets";
+import {
+  MAX_SECRET_LENGTH,
+  SECRET_NAMES,
+  isSameMailServer,
+  type SecretName,
+  type SecretState,
+} from "@/lib/settings/secrets";
 
 export type EmailForm = {
   transport: MailTransport;
@@ -23,15 +29,19 @@ const fields = settingsSectionSchemas.mail.extend({ smtpPassword: secret(), rese
 
 const usable = (state: SecretState) => state === "db" || state === "env";
 
+/** What is stored for the mail server in the form: the password belongs to the saved one only. */
+export function passwordState(state: SecretState, savedHost: string, host: string): SecretState {
+  return isSameMailServer(savedHost, host) ? state : "none";
+}
+
 /** What the chosen way of sending needs, given which credentials are already stored. */
-export function emailFormSchema(secrets: Record<SecretName, SecretState>) {
+export function emailFormSchema(secrets: Record<SecretName, SecretState>, savedHost: string) {
   return fields.superRefine((values, ctx) => {
     const require = (path: keyof EmailForm) => ctx.addIssue({ code: "custom", path: [path], message: "required" });
     if (values.transport === "smtp") {
       if (values.smtpHost === "") require("smtpHost");
-      if (values.smtpUser !== "" && values.smtpPassword === "" && !usable(secrets.smtpPassword)) {
-        require("smtpPassword");
-      }
+      const stored = passwordState(secrets.smtpPassword, savedHost, values.smtpHost);
+      if (values.smtpUser !== "" && values.smtpPassword === "" && !usable(stored)) require("smtpPassword");
     }
     if (values.transport === "resend" && values.resendApiKey === "" && !usable(secrets.resendApiKey)) {
       require("resendApiKey");

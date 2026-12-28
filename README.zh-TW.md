@@ -131,7 +131,7 @@ App 預設使用 3000 埠（`APP_PORT`），資料庫不會對外開放任何連
 | `TRUST_PROXY_HOPS` | `1` | App 前方會在 `X-Forwarded-For` 附加位址的反向代理數量，只用來區分登入、寄信與統編查詢頻率限制的來源；例如 Cloudflare 後面再接 NAS 反向代理時請設為 `2` |
 | `APP_NAME` | 公司名稱，其次為「Quote System」 | 安裝後 App 顯示的名稱 |
 | `APP_TIMEZONE` | `TZ`，其次為 `Asia/Taipei` | IANA 時區，決定報價日期、編號與到期判斷所用的「今天」 |
-| `SMTP_PASSWORD` | 空值 | `SMTP_USER` 的密碼，不會傳到瀏覽器。若在設定頁存了密碼則以設定頁為準；存在設定頁的密碼會用 `AUTH_SECRET` 加密 |
+| `SMTP_PASSWORD` | 空值 | `SMTP_USER` 的密碼，只用於 `SMTP_HOST` 那台伺服器，不會傳到瀏覽器。若在設定頁存了密碼則以設定頁為準；存在設定頁的密碼會用 `AUTH_SECRET` 加密 |
 | `RESEND_API_KEY` | 空值 | [Resend](https://resend.com) API 金鑰，處理方式同上 |
 | `DB_POOL_MAX` | `10` | 每個 App 實例的資料庫連線數（1–100） |
 | `SKIP_DB_MIGRATIONS` | `false` | 設為 `true` 則啟動時不自動升級資料庫（請自行執行 `npm run db:migrate`） |

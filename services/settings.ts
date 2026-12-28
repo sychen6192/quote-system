@@ -14,6 +14,7 @@ import { openSecret } from "@/lib/server/secret-box";
 import { sniffImageMime } from "@/lib/settings/branding";
 import {
   SETTINGS_DEFAULTS,
+  envMailPassword,
   hashString,
   mergeSettings,
   settingSource,
@@ -25,7 +26,7 @@ import {
   type SettingsLayer,
   type SettingsSection,
 } from "@/lib/settings/schema";
-import { SECRET_NAMES, isSecretName, type SecretName, type SecretState } from "@/lib/settings/secrets";
+import { passwordFor, type MailPassword, type SecretName, type SecretState } from "@/lib/settings/secrets";
 import type {
   BrandingAsset,
   BrandingKind,
@@ -102,16 +103,30 @@ type StoredSettings = {
   data: unknown;
   updatedAt: Date | null;
   stamps: Record<string, string>;
-  /** Saved credentials; null for one that can no longer be decrypted. */
-  secrets: Partial<Record<SecretName, string | null>>;
+  /** Saved credentials; null for one that can no longer be read. */
+  secrets: { smtpPassword?: MailPassword | null; resendApiKey?: string | null };
 };
 
 function openSecrets(rows: { name: string; value: string }[]): StoredSettings["secrets"] {
-  const secrets: StoredSettings["secrets"] = {};
-  for (const { name, value } of rows) {
-    if (isSecretName(name)) secrets[name] = openSecret(name, value);
+  const open = (name: SecretName) => {
+    const row = rows.find((candidate) => candidate.name === name);
+    return row ? openSecret(name, row.value) : undefined;
+  };
+  const smtpPassword = open("smtpPassword");
+  return {
+    smtpPassword: typeof smtpPassword === "string" ? readMailPassword(smtpPassword) : smtpPassword,
+    resendApiKey: open("resendApiKey"),
+  };
+}
+
+/** As saveSecrets() stores it. */
+function readMailPassword(text: string): MailPassword | null {
+  try {
+    const { host, password } = JSON.parse(text) as MailPassword;
+    return typeof host === "string" && typeof password === "string" ? { host, password } : null;
+  } catch {
+    return null;
   }
-  return secrets;
 }
 
 /** null when the database could not be read. */
@@ -172,13 +187,13 @@ async function loadSettings(previous: EffectiveSettings | null): Promise<Effecti
   // Keep serving the last good DB-backed settings through a DB blip rather
   // than flipping the branding back to env values.
   if (!stored && previous) return previous;
-  const secrets = Object.fromEntries(
-    Object.entries(stored?.secrets ?? {}).filter(([, value]) => value !== null)
-  ) as Partial<Record<SecretName, string>>;
   return mergeSettings(SETTINGS_DEFAULTS, getEnvSettings(), stored?.data ?? {}, {
     updatedAt: stored?.updatedAt ?? null,
     brandingStamps: { ...files, ...stored?.stamps },
-    secrets,
+    secrets: {
+      smtpPassword: stored?.secrets.smtpPassword ?? undefined,
+      resendApiKey: stored?.secrets.resendApiKey ?? undefined,
+    },
   });
 }
 
@@ -234,14 +249,18 @@ export async function getSettingsProvenance(): Promise<SettingsProvenance> {
     if (section === "quote") keys.push("showAmountInWords");
     sources[section] = Object.fromEntries(keys.map((key) => [key, settingSource(section, key, env, db)]));
   }
-  const secrets = Object.fromEntries(
-    SECRET_NAMES.map((name): [SecretName, SecretState] => {
-      const saved = stored?.secrets[name];
-      if (saved) return [name, "db"];
-      if (envSettings.secrets[name]) return [name, "env"];
-      return [name, saved === null ? "unreadable" : "none"];
-    })
-  ) as Record<SecretName, SecretState>;
+  const host = db.mail?.smtpHost || env.mail?.smtpHost || "";
+  const stateOf = (saved: unknown, inDb: boolean, inEnv: boolean): SecretState =>
+    inDb ? "db" : inEnv ? "env" : saved === null ? "unreadable" : "none";
+  const { smtpPassword, resendApiKey } = stored?.secrets ?? {};
+  const secrets: Record<SecretName, SecretState> = {
+    smtpPassword: stateOf(
+      smtpPassword,
+      passwordFor(host, smtpPassword) !== "",
+      passwordFor(host, envMailPassword(envSettings)) !== ""
+    ),
+    resendApiKey: stateOf(resendApiKey, Boolean(resendApiKey), envSettings.secrets.resendApiKey !== ""),
+  };
   return { env, stored: db, storeUnavailable: stored === null, sources, secrets };
 }
 

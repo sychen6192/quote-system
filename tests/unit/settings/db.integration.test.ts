@@ -46,13 +46,20 @@ describeDb("settings against Postgres", () => {
     await saveSettings("mail", { transport: "smtp", smtpHost: "smtp.acme.test", smtpUser: "sales@acme.test" });
     expect((await getSettings()).mail.enabled).toBe(false);
 
-    expect(await saveSecrets({ smtpPassword: "first" })).toEqual({ success: true });
-    expect(await saveSecrets({ smtpPassword: "second" })).toEqual({ success: true });
+    expect(await saveSecrets({ smtpPassword: "first" }, "smtp.acme.test")).toEqual({ success: true });
+    expect(await saveSecrets({ smtpPassword: "second" }, "smtp.acme.test")).toEqual({ success: true });
     const rows = (await db.execute(sql`SELECT * FROM app_secrets`)) as unknown as { value: string }[];
     expect(rows).toHaveLength(1);
     expect(rows[0].value).not.toContain("second");
     const { mail } = await getSettings();
     expect(mail).toMatchObject({ enabled: true, senderEmail: "sales@acme.test", smtp: { password: "second" } });
+
+    // Pointed at another server, the password stays behind.
+    await saveSettings("mail", { smtpHost: "smtp.evil.test" });
+    expect((await getSettings()).mail).toMatchObject({ enabled: false, smtp: { password: "" } });
+    expect((await getSettingsProvenance()).secrets.smtpPassword).toBe("none");
+    await saveSettings("mail", { smtpHost: "smtp.acme.test" });
+    expect((await getSettingsProvenance()).secrets.smtpPassword).toBe("db");
 
     expect(await saveSecrets({ smtpPassword: null })).toEqual({ success: true });
     expect((await getSettings()).mail.enabled).toBe(false);

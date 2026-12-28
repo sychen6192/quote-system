@@ -4,7 +4,7 @@
 
 Quotes can go out from your own mailbox or mail server (SMTP) or through [Resend](https://resend.com). Set it up under **Settings → Email**, save, then press **Send test email**. If it fails, the message names the reason and shows what the server answered.
 
-The password (or API key) is stored encrypted with `AUTH_SECRET` from `.env` and is never shown again. If `AUTH_SECRET` is empty, set it first (`openssl rand -hex 32`) and restart: `docker compose up -d`.
+The password (or API key) is stored encrypted with `AUTH_SECRET` from `.env` and is never shown again. A mail password is only ever sent to the server it was entered for: when you change the server, enter the password again. If `AUTH_SECRET` is empty, set it first (`openssl rand -hex 32`) and restart: `docker compose up -d`.
 
 ## Gmail and Google Workspace
 
