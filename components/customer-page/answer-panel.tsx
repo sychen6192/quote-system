@@ -198,7 +198,10 @@ function AcceptDialog({ quote, open, onClose }: DialogProps) {
             <SignaturePad strokes={strokes} onChange={setStrokes} labelId={`${id}-signature`} disabled={pending} />
           </div>
 
-          <p className="text-sm text-muted-foreground">{t("accept.agreement")}</p>
+          <div className="space-y-1 text-sm text-muted-foreground">
+            <p>{t("accept.agreement")}</p>
+            <p>{t("recorded")}</p>
+          </div>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={pending} className="h-11">
@@ -247,6 +250,7 @@ function DeclineDialog({ quote, open, onClose }: DialogProps) {
               disabled={pending}
             />
           </div>
+          <p className="text-sm text-muted-foreground">{t("recorded")}</p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={pending} className="h-11">
               {t("cancel")}

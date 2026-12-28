@@ -48,6 +48,12 @@ With Cloudflare Access, basic auth or a similar login in front of the app, custo
 
 They hold nothing without the secret part of a link: every address is random and signed, cannot be guessed, and stops working when you press **Turn off link**.
 
+## What is stored about the customer
+
+With an answer: the name and signature or the reason, the time, the IP address and which browser was used. The customer is told so before they answer. Of visits, only how many there were and when the last one was. Turning the link off keeps the answer; deleting the quote deletes all of it, except the signed PDF in your mailbox.
+
+You are the one who collects these data. If a privacy law applies to you (the GDPR, Taiwan's Personal Data Protection Act), mention them in your privacy notice.
+
 ## Is it binding?
 
 The app records who accepted which version of the quote, when, and from which IP address, and keeps the signed PDF in the notification email. Rely on the address only when customers reach the app through a reverse proxy, such as the bundled Caddy: whoever connects to the app's own port can make one up. It is not a certified digital signature. For contracts where that matters, ask a lawyer.

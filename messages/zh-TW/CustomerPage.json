@@ -10,6 +10,7 @@
   "cancel": "取消",
   "accepted": "已接受",
   "declined": "已婉拒",
+  "recorded": "系統會一併記錄您回覆的時間、IP 位址與瀏覽器資訊。",
   "expired": {
     "title": "此報價單已於 {date} 過期",
     "hint": "請與我們聯絡，取得新的報價。"

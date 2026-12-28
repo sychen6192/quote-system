@@ -10,6 +10,7 @@
   "cancel": "Cancel",
   "accepted": "Accepted",
   "declined": "Declined",
+  "recorded": "The time, your IP address and your browser are recorded with your answer.",
   "expired": {
     "title": "This quotation expired on {date}",
     "hint": "Please contact us for a new one."
