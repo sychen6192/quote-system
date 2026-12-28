@@ -5,10 +5,12 @@ import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { isCustomerPage } from "@/components/app-shell/nav-config";
 import { useAppConfig } from "@/components/providers/app-config-provider";
 import { getDraftStorage } from "@/hooks/use-form-draft";
 import { PWA_LOGOUT_EVENT, isLoginPath, themeColorFor } from "@/lib/pwa/platform";
 import { beginSignOut, settleSignOut } from "@/lib/pwa/sign-out";
+import { usePathname as useLocalePathname } from "@/navigation";
 import { OfflineBanner } from "./offline-banner";
 import { useInstallPrompt } from "./use-pwa";
 import { clearServiceWorkerCaches, useServiceWorker } from "./use-service-worker";
@@ -86,7 +88,9 @@ function useInstalledToast() {
  */
 export function PwaRoot() {
   const pathname = usePathname();
-  useServiceWorker();
+  const appPathname = useLocalePathname();
+  // A customer comes for one page: nothing to keep on their device.
+  useServiceWorker({ enabled: !isCustomerPage(appPathname) });
   useThemeColorSync(pathname);
   useSignOutCleanup(pathname);
   useInstalledToast();

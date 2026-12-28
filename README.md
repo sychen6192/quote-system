@@ -13,6 +13,7 @@
 - **Quotes that look professional.** Live A4 preview while you type (click any part to edit it), line items with descriptions, units and decimal quantities, taxable and tax-exempt lines, discount as amount or percentage, other fees, amount in words (新台幣壹萬貳仟元整).
 - **PDF in two languages.** Server-rendered A4 PDF with embedded Noto Sans TC, so Chinese prints correctly everywhere. Download, print, or share it from your phone.
 - **Email it.** Send the quote with its PDF attached from your own mailbox (any SMTP server, Gmail included) or through [Resend](https://resend.com), with editable recipient, CC and message. Set it up and send a test from the Settings page.
+- **Let customers accept online.** Send a link, by email or chat: your customer reads the quote on their phone, signs with a finger or declines, and the quote is marked accepted or rejected with their signature in the PDF. You see when they opened it.
 - **Know where you stand.** The dashboard leads with what was accepted this month over a 12-month trend, with open pipeline, acceptance rate, drafts and expired quotes beside it and the quotes expiring in the next 7 days; status lifecycle (draft, sent, accepted, rejected, expired) with an activity log. A sent quote's main button marks it accepted, the quote list changes any status, and a quote is marked sent in one tap after downloading or sharing its PDF.
 - **Fast entry.** Pick a recent customer or item from a list (or search all of them) to fill in their details, last payment terms and prices; the salesperson is remembered per device; duplicate a quote, payment-term and validity presets (valid-until follows when the quote date moves), draft autosave with restore, Ctrl/⌘+S to save. Optional Taiwan 統一編號 lookup.
 - **Customer directory** with quote counts, accepted totals and one-tap "new quote for this customer"; a customer opens their quotes, with what they add up to.
@@ -123,7 +124,7 @@ Set values on the Settings page where you can; environment variables in `.env` p
 | `DATABASE_URL` | set by `docker-compose.yml` | PostgreSQL connection string (required when running without the bundle) |
 | `POSTGRES_PASSWORD` | none, required | Database password for the bundled PostgreSQL (letters and digits). Only used when the database is first created |
 | `APP_PASSWORD` | empty (sign-in off) | Shared sign-in password. Changing it signs everyone out. Opens nothing once there are user accounts |
-| `AUTH_SECRET` | derived from `APP_PASSWORD`, with a warning | Random string of at least 32 characters that signs session cookies. Required for user accounts and for saving a mail password in the app |
+| `AUTH_SECRET` | derived from `APP_PASSWORD`, with a warning | Random string of at least 32 characters that signs session cookies. Required for user accounts, customer links and saving a mail password in the app |
 | `APP_HOSTS` | empty (any host name) | Only used with sign-in off. Empty, the app answers under any name and logs a warning, once per start, the first time it is reached under a name that is not local. Set it to the names you use, comma-separated (`quote.example.com`, `*.example.com`), and every other name gets "Unknown host" (HTTP 421), which protects against DNS rebinding. IP addresses, `localhost`, single-label names, names ending in `.local`, `.lan`, `.home`, `.home.arpa`, `.internal`, `.localdomain` or `.localhost`, and `SITE_ADDRESS` always work; `*` allows every name and silences the warning |
 | `TRUST_PROXY_HOPS` | `1` | Reverse proxies in front of the app that each append to `X-Forwarded-For`. Only tells clients apart for the sign-in, email and VAT-number lookup rate limits; set `2` for e.g. Cloudflare in front of a NAS reverse proxy |
 | `APP_NAME` | company name, then "Quote System" | Name of the installed app |
@@ -150,6 +151,7 @@ Set values on the Settings page where you can; environment variables in `.env` p
 | `DEFAULT_NOTES`, `DEFAULT_TERMS` | empty | Notes and terms for new quotes (`\n` for line breaks) |
 | `CURRENCY` | `TWD` | ISO 4217 currency code |
 | `CURRENCY_LOCALE` | `zh-TW` | Locale for formatting money, independent of the UI language |
+| `APP_URL` | the address you open the app at | Address your customers can open, used in the links you send them, e.g. `https://quote.example.com` |
 | `BRAND_COLOR` | `#1D4ED8` | Brand colour (`#RRGGBB`) for buttons, PDF accent and the installed app |
 | `MAIL_SENDER_NAME` | company name | Email sender name |
 | `SMTP_HOST` | empty | Mail server, e.g. `smtp.gmail.com`. Setting it turns on sending through SMTP |
@@ -191,7 +193,7 @@ With more than one or two people, switch to **user accounts** under Settings →
   - With user accounts, a known browser only counts as known for the account it signed in with, and all other browsers together get 10 wrong passwords per account in 15 minutes.
   - The client address is the `X-Forwarded-For` entry written by the nearest proxy (the bundled Caddy sets it). If several proxies in front of the app each add one, set `TRUST_PROXY_HOPS` to their number.
 - Session cookies are `HttpOnly` and `SameSite=Lax`, and `Secure` when the request came over HTTPS (Caddy tells the app).
-- `/api/health` and the app's icons and manifest stay public so health checks and installs work.
+- `/api/health` and the app's icons and manifest stay public so health checks and installs work, and so does the page behind each [customer link](docs/deploy/customer-links.md) you create.
 
 Without a sign-in, anyone who can reach the port can read and change your quotes, so keep the password the installer set. Never expose an instance without `APP_PASSWORD` or user accounts to the internet, and prefer HTTPS when you do. If you turn sign-in off on a trusted network and reach the app by a domain name (a NAS reverse proxy, Tailscale's `*.ts.net`, a tunnel), also list those names in `APP_HOSTS`: every other name is then refused with "Unknown host", so a web page cannot reach the app through DNS rebinding. Without `APP_HOSTS` the app answers under any name and logs a warning the first time it is reached under one that is not local (an IP address, `localhost`, a single-label or `.local`-style name, or `SITE_ADDRESS`). Docker publishes ports past host firewalls such as ufw, so use `APP_BIND=127.0.0.1` when only Caddy should be reachable.
 
@@ -340,7 +342,6 @@ tests/         Jest unit tests (tests/unit) and Playwright smoke tests (tests/e2
 
 ## Roadmap
 
-- Public share links where customers can view and accept a quote
 - Convert an accepted quote into an invoice
 - A different currency per quote
 - Creating and editing quotes while offline

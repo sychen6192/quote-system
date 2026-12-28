@@ -9,6 +9,11 @@ export const QUOTE_EVENT_TYPES = [
   "status_changed",
   "emailed",
   "duplicated",
+  "link_created",
+  "link_removed",
+  // the customer's own: opened their page, accepted or declined there
+  "viewed",
+  "answered",
 ] as const;
 
 export type QuoteEventType = (typeof QUOTE_EVENT_TYPES)[number];

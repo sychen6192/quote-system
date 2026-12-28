@@ -184,7 +184,10 @@
     "showAmountInWords": "顯示中文大寫金額",
     "showAmountInWordsHint": "例如：<b>{example}</b>",
     "footerText": "頁尾文字",
-    "footerTextPlaceholder": "例如：感謝您的支持與愛護！"
+    "footerTextPlaceholder": "例如：感謝您的支持與愛護！",
+    "linksTitle": "客戶連結",
+    "publicUrl": "對外網址",
+    "publicUrlHint": "客戶用來開啟連結的網址。留空則使用您開啟本系統的網址。"
   },
   "payment": {
     "title": "付款資訊",

@@ -19,6 +19,8 @@ export type QuoteRowView = {
   issuedLabel: string;
   validUntilLabel: string;
   status: DisplayStatus;
+  /** waits for an answer from a customer who has opened it */
+  viewed: boolean;
   /** the saved status; `status` reads "expired" instead for open quotes past valid-until */
   savedStatus: QuoteStatus;
   total: string;
@@ -39,6 +41,7 @@ type QuoteRowSource = {
   totalAmount: number;
   status: string | null;
   displayStatus: DisplayStatus;
+  viewedAt?: Date | null;
   customer?: { companyName?: string | null; contactPerson?: string | null } | null;
 };
 
@@ -67,6 +70,7 @@ export function toQuoteRowView(
     issuedLabel: formatIsoDate(toIsoDate(row.issuedDate ?? null), locale),
     validUntilLabel: formatIsoDate(validUntil, locale),
     status: row.displayStatus,
+    viewed: normalizeStatus(row.status) === "sent" && Boolean(row.viewedAt),
     savedStatus: normalizeStatus(row.status),
     total: formatMoney(row.totalAmount, money),
     daysLeft,

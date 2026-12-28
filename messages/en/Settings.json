@@ -184,7 +184,10 @@
     "showAmountInWords": "Show the total in words",
     "showAmountInWordsHint": "e.g. <b>{example}</b>",
     "footerText": "Footer",
-    "footerTextPlaceholder": "e.g. Thank you for your business!"
+    "footerTextPlaceholder": "e.g. Thank you for your business!",
+    "linksTitle": "Customer links",
+    "publicUrl": "Public address",
+    "publicUrlHint": "Where customers open their links. Leave empty to use the address you open the app at."
   },
   "payment": {
     "title": "Payment",

@@ -128,6 +128,8 @@ Quote System 用一般的 HTTP 就能正常使用，但瀏覽器只允許從安�
 
    這些檔案不含任何報價單或客戶資料（即使設定了 `APP_PASSWORD`，App 也會公開它們），而且路徑較明確的應用程式會優先於整個主機名稱的設定。在 App 前面加上的其他登入機制（反向代理的 Basic Auth、Authelia、Authentik）也需要同樣的例外設定。
 
+   如果要把報價單的連結傳給客戶，也請放行[客戶連結](customer-links.zh-TW.md#前面還有其他登入時)列出的路徑。
+
 ## 安裝 App
 
 開啟 HTTPS 網址並登入後：

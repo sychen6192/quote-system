@@ -6,6 +6,7 @@ import type { CSSProperties, HTMLAttributes, KeyboardEvent, MouseEvent, ReactNod
 import { pickCompanyName } from "@/lib/company-name";
 import type { QuoteView } from "@/lib/quote-view";
 import type { DocumentBranding } from "@/lib/settings/types";
+import { signaturePath, signatureViewBox, type Signature } from "@/lib/signature";
 import { cn } from "@/lib/utils";
 import { documentAccent } from "./accent";
 import {
@@ -13,14 +14,14 @@ import {
   documentMoney,
   formatAmount,
   formatUnitPrice,
-  formatDocumentDate,
+  formatDocumentTimestamp,
   formatQuantity,
-  formatRate,
   formatTotal,
   present,
   type DocumentMoney,
 } from "./format";
 import { fillLabel, type QuoteDocumentLabels } from "./label-keys";
+import { metaRows, paymentRows, totalRows } from "./rows";
 
 export type { QuoteDocumentLabels } from "./label-keys";
 
@@ -66,9 +67,8 @@ export function QuoteDocument({
     currencyLocale: branding.currencyLocale,
     fractionDigits: branding.fractionDigits,
   });
-  const { company, payment } = branding;
-  const { customer, totals } = view;
-  const date = (iso: string | null) => formatDocumentDate(iso, locale);
+  const { company } = branding;
+  const { customer, totals, acceptance } = view;
 
   const companyName = pickCompanyName(company.name, company.nameLocal, locale);
   const companyAltName = [company.name, company.nameLocal]
@@ -118,25 +118,8 @@ export function QuoteDocument({
     .map((parts) => parts.filter((part): part is string => Boolean(part)))
     .filter((parts) => parts.length > 0);
 
-  const meta: { field: string; label: string; value: string | null }[] = [
-    { field: "issuedDate", label: labels.issuedDate, value: date(view.issuedDate) || null },
-    { field: "validUntil", label: labels.validUntil, value: date(view.validUntil) || null },
-    { field: "salesperson", label: labels.salesperson, value: present(view.salesperson) },
-    { field: "paymentTerms", label: labels.paymentTerms, value: present(view.paymentTerms) },
-    { field: "deliveryMethod", label: labels.deliveryMethod, value: present(view.deliveryMethod) },
-    { field: "deliveryDate", label: labels.deliveryDate, value: date(view.deliveryDate) || null },
-    { field: "currency", label: labels.currency, value: money.currency },
-  ];
-
   const contactLine = [present(customer.email), present(customer.phone)].filter(Boolean);
-  const paymentRows = payment
-    ? [
-        { label: labels.bankName, value: present(payment.bankName) },
-        { label: labels.bankCode, value: present(payment.bankCode) },
-        { label: labels.accountName, value: present(payment.accountName) },
-        { label: labels.accountNumber, value: present(payment.accountNumber) },
-      ].filter((row): row is { label: string; value: string } => row.value !== null)
-    : [];
+  const payment = paymentRows(branding.payment, labels);
   const notes = present(view.notes);
   const terms = present(view.terms);
   const footer = present(branding.footerText);
@@ -246,17 +229,15 @@ export function QuoteDocument({
           </div>
 
           <dl className="grid h-fit grid-cols-2 gap-x-5 gap-y-2 rounded-md border border-slate-200 px-4 py-3">
-            {meta
-              .filter((row) => row.value !== null)
-              .map((row) => (
-                <div key={row.field} className="min-w-0">
-                  <dt className="text-[10.5px] leading-tight text-slate-500">{row.label}</dt>
-                  {/* The edit target sits inside the <dd>: a <dd> cannot be a button. */}
-                  <dd className="mt-0.5 break-words text-[12px] font-semibold tabular-nums text-slate-900">
-                    <span {...editable(row.field)}>{row.value}</span>
-                  </dd>
-                </div>
-              ))}
+            {metaRows(view, money, labels, locale).map((row) => (
+              <div key={row.field} className="min-w-0">
+                <dt className="text-[10.5px] leading-tight text-slate-500">{row.label}</dt>
+                {/* The edit target sits inside the <dd>: a <dd> cannot be a button. */}
+                <dd className="mt-0.5 break-words text-[12px] font-semibold tabular-nums text-slate-900">
+                  <span {...editable(row.field)}>{row.value}</span>
+                </dd>
+              </div>
+            ))}
           </dl>
         </section>
 
@@ -366,14 +347,14 @@ export function QuoteDocument({
         {/* Payment details beside the totals */}
         <div className="mt-4 grid break-inside-avoid grid-cols-[1fr_82mm] items-start gap-8">
           <div className="min-w-0">
-            {paymentRows.length ? (
+            {payment.length ? (
               <section className="rounded-md border border-slate-200 px-4 py-3">
                 <h3 className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: accent.text }}>
                   {labels.paymentDetails}
                 </h3>
                 <dl className="mt-2 space-y-1 text-[12px]">
-                  {paymentRows.map((row) => (
-                    <div key={row.label} className="flex gap-3">
+                  {payment.map((row) => (
+                    <div key={row.field} className="flex gap-3">
                       <dt className="w-[25mm] shrink-0 text-slate-500">{row.label}</dt>
                       <dd className="min-w-0 break-words font-semibold tabular-nums text-slate-900">{row.value}</dd>
                     </div>
@@ -384,30 +365,9 @@ export function QuoteDocument({
           </div>
           {/* Editable rows are buttons, which a <dl> may not contain: the preview drops the list semantics. */}
           <TotalsList list={!interactive} className="text-[12px]">
-            <TotalRow label={labels.subtotal} value={formatAmount(totals.subtotal, money)} {...editable("totals.subtotal")} />
-            {totals.discount > 0 ? (
-              <TotalRow
-                label={
-                  view.discount.type === "percent"
-                    ? fillLabel(labels.discountPercent, { percent: formatRate(view.discount.value, locale) })
-                    : labels.discount
-                }
-                value={`−${formatAmount(totals.discount, money)}`}
-                {...editable("totals.discount")}
-              />
-            ) : null}
-            <TotalRow
-              label={fillLabel(labels.tax, { rate: formatRate(view.taxRate, locale) })}
-              value={formatAmount(totals.tax, money)}
-              {...editable("totals.tax")}
-            />
-            {totals.otherFees > 0 ? (
-              <TotalRow
-                label={labels.otherFees}
-                value={formatAmount(totals.otherFees, money)}
-                {...editable("totals.otherFees")}
-              />
-            ) : null}
+            {totalRows(view, money, labels, locale).map((row) => (
+              <TotalRow key={row.field} label={row.label} value={row.value} {...editable(row.field)} />
+            ))}
             <div
               className="mt-2 flex items-baseline justify-between gap-4 rounded-md px-3 py-2.5"
               style={{ background: accent.soft, boxShadow: `inset 0 1.5px 0 ${accent.color}` }}
@@ -451,8 +411,32 @@ export function QuoteDocument({
             ) : null}
           </div>
           <div className="grid break-inside-avoid grid-cols-2 gap-5">
-            <SignatureBox title={labels.customerSignature} hint={labels.signatureDate} />
-            <SignatureBox title={labels.companySignature} hint={companyName}>
+            {acceptance ? (
+              <SignatureBox
+                title={labels.customerSignature}
+                hint={
+                  <>
+                    {acceptance.signature ? <p className="[overflow-wrap:anywhere]">{acceptance.name}</p> : null}
+                    <p className="tabular-nums">{formatDocumentTimestamp(acceptance.at, locale, branding.timezone)}</p>
+                  </>
+                }
+              >
+                {acceptance.signature ? (
+                  <SignatureDrawing
+                    signature={acceptance.signature}
+                    label={fillLabel(labels.signatureOf, { name: acceptance.name })}
+                    className="absolute inset-x-0 bottom-1 h-[calc(100%-6px)] w-full"
+                  />
+                ) : (
+                  <p className="absolute inset-x-0 bottom-1.5 text-[15px] font-semibold leading-tight text-slate-900 [overflow-wrap:anywhere]">
+                    {acceptance.name}
+                  </p>
+                )}
+              </SignatureBox>
+            ) : (
+              <SignatureBox title={labels.customerSignature} hint={<p>{labels.signatureDate}</p>} />
+            )}
+            <SignatureBox title={labels.companySignature} hint={<p className="truncate">{companyName}</p>}>
               {branding.stampSrc ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -523,12 +507,40 @@ function TextBlock({ title, accent, children }: { title: string; accent: string;
   );
 }
 
-function SignatureBox({ title, hint, children }: { title: string; hint: string; children?: ReactNode }) {
+/** The customer's own strokes, as large as the box allows. */
+export function SignatureDrawing({
+  signature,
+  label,
+  className,
+}: {
+  signature: Signature;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <svg
+      role="img"
+      aria-label={label}
+      viewBox={signatureViewBox(signature)}
+      preserveAspectRatio="xMidYMax meet"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={3}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d={signaturePath(signature)} />
+    </svg>
+  );
+}
+
+function SignatureBox({ title, hint, children }: { title: string; hint: ReactNode; children?: ReactNode }) {
   return (
     <div className="min-w-0">
       <p className="text-[11px] font-semibold text-slate-700">{title}</p>
       <div className="relative h-[21mm] border-b border-slate-400 print:h-[17mm]">{children}</div>
-      <p className="mt-1.5 truncate text-[10.5px] text-slate-500">{hint}</p>
+      <div className="mt-1.5 text-[10.5px] text-slate-500">{hint}</div>
     </div>
   );
 }

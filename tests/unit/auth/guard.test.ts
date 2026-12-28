@@ -8,6 +8,7 @@ import { forgetAccounts } from "@/lib/auth/accounts";
 import {
   assertAdmin,
   assertAuthenticated,
+  getSignedIn,
   isAuthenticated,
   isForbiddenError,
   isUnauthenticatedError,
@@ -56,6 +57,21 @@ describe("assertAuthenticated", () => {
     process.env.APP_PASSWORD = "s3cret";
     cookieStore.get.mockReturnValue({ value: await createSessionToken() });
     await expect(assertAuthenticated()).resolves.toEqual(SHARED_VIEWER);
+  });
+});
+
+describe("getSignedIn", () => {
+  it("is nobody while nobody has to sign in: that says nothing about who is asking", async () => {
+    await expect(getSignedIn()).resolves.toBeNull();
+    expect(cookieStore.get).not.toHaveBeenCalled();
+  });
+
+  it("is whoever has a session", async () => {
+    process.env.APP_PASSWORD = "s3cret";
+    cookieStore.get.mockReturnValue(undefined);
+    await expect(getSignedIn()).resolves.toBeNull();
+    cookieStore.get.mockReturnValue({ value: await createSessionToken() });
+    await expect(getSignedIn()).resolves.toEqual(SHARED_VIEWER);
   });
 });
 

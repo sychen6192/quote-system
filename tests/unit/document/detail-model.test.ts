@@ -73,6 +73,12 @@ describe("activityEntries", () => {
           { id: 5, type: "emailed", data: null, actor: null },
           { id: 6, type: "something_new", data: {}, actor: null },
           { id: 7, type: "status_changed", data: { from: "nope", to: "accepted" }, actor: null },
+          { id: 8, type: "link_created", data: null, actor: "Alice" },
+          { id: 9, type: "viewed", data: null, actor: null },
+          { id: 10, type: "answered", data: { decision: "accepted", name: "林佳蓉", inPerson: true }, actor: "Alice" },
+          { id: 11, type: "answered", data: { decision: "declined", name: null, comment: "too much" }, actor: null },
+          { id: 12, type: "answered", data: { decision: "accepted" }, actor: null },
+          { id: 13, type: "link_removed", data: null, actor: "Bob" },
         ].map((event) => ({ ...event, createdAt: at }))
       )
     ).toEqual([
@@ -83,6 +89,12 @@ describe("activityEntries", () => {
       { id: 5, at, actor: null, kind: "emailed", to: "", cc: [] },
       { id: 6, at, actor: null, kind: "unknown" },
       { id: 7, at, actor: null, kind: "status", from: null, to: "accepted" },
+      { id: 8, at, actor: "Alice", kind: "link_created" },
+      { id: 9, at, actor: null, kind: "viewed" },
+      { id: 10, at, actor: "Alice", kind: "accepted", name: "林佳蓉", inPerson: true },
+      { id: 11, at, actor: null, kind: "declined", comment: "too much" },
+      { id: 12, at, actor: null, kind: "accepted", name: "", inPerson: false },
+      { id: 13, at, actor: "Bob", kind: "link_removed" },
     ]);
   });
 });

@@ -36,5 +36,6 @@
   "needsAuthSecret": "Set AUTH_SECRET in .env before saving this here.",
   "passwordTooShort": "Use at least 10 characters.",
   "wrongPassword": "That is not your current password.",
-  "emailTaken": "There is already an account with this email address."
+  "emailTaken": "There is already an account with this email address.",
+  "invalidPublicUrl": "Enter the address of the site only, e.g. https://quote.example.com."
 }

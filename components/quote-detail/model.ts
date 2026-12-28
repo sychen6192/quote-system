@@ -77,11 +77,14 @@ export type QuoteEventRecord = {
 };
 
 export type ActivityEntry = { id: number; at: string; actor: string | null } & (
-  | { kind: "created" | "updated" | "duplicated" | "unknown" }
+  | { kind: "created" | "updated" | "duplicated" | "link_created" | "link_removed" | "viewed" | "unknown" }
   | { kind: "status"; from: QuoteStatus | null; to: QuoteStatus }
   | { kind: "emailed"; to: string; cc: string[] }
+  | { kind: "accepted"; name: string; inPerson: boolean }
+  | { kind: "declined"; comment: string }
 );
 
+const string = (value: unknown): string => (typeof value === "string" ? value : "");
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.trim() !== "") : [];
 
@@ -94,7 +97,14 @@ export function activityEntries(events: readonly QuoteEventRecord[]): ActivityEn
       case "created":
       case "updated":
       case "duplicated":
+      case "link_created":
+      case "link_removed":
+      case "viewed":
         return { ...base, kind: event.type };
+      case "answered":
+        return data.decision === "accepted"
+          ? { ...base, kind: "accepted", name: string(data.name), inPerson: data.inPerson === true }
+          : { ...base, kind: "declined", comment: string(data.comment) };
       case "status_changed":
         if (isQuoteStatus(data.to)) {
           return { ...base, kind: "status", from: isQuoteStatus(data.from) ? data.from : null, to: data.to };
@@ -104,7 +114,7 @@ export function activityEntries(events: readonly QuoteEventRecord[]): ActivityEn
         return {
           ...base,
           kind: "emailed",
-          to: typeof data.to === "string" ? data.to : "",
+          to: string(data.to),
           cc: strings(data.cc),
         };
       default:

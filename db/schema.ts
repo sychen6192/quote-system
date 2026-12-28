@@ -12,6 +12,7 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
+import type { Signature } from "@/lib/signature";
 
 /*
  * Money is stored as integer minor units ×100 ("cents") in bigint columns
@@ -149,7 +150,7 @@ export const quotationItems = pgTable(
   ]
 );
 
-// 4. Quote activity log (created / updated / status_changed / emailed / duplicated)
+// 4. Quote activity log (types: services/events.ts)
 export const quoteEvents = pgTable(
   "quote_events",
   {
@@ -165,6 +166,51 @@ export const quoteEvents = pgTable(
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [index("quote_events_quote_id_idx").on(t.quoteId, t.createdAt)]
+);
+
+// 4b. The page where a quote's customer reads and answers it: one address per
+//     quote, gone when the row is.
+export const quoteLinks = pgTable("quote_links", {
+  quoteId: integer("quote_id")
+    .primaryKey()
+    .references(() => quotations.id, { onDelete: "cascade" }),
+  /** the random half of the address; the rest is signed (lib/server/share-token.ts) */
+  key: text("key").notNull().unique(),
+  /** hears about the answer */
+  createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+  /** where they use the app, for the button in that email; never taken from a customer's request */
+  origin: text("origin"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  /** opened by the customer, not by people who are signed in */
+  viewCount: integer("view_count").notNull().default(0),
+  lastViewedAt: timestamp("last_viewed_at"),
+});
+
+export const QUOTE_DECISIONS = ["accepted", "declined"] as const;
+
+// 4c. What customers answered on that page. The newest row without
+//     withdrawn_at is the answer that stands; changing the quote's status
+//     afterwards withdraws it.
+export const quoteAnswers = pgTable(
+  "quote_answers",
+  {
+    id: serial("id").primaryKey(),
+    quoteId: integer("quote_id")
+      .notNull()
+      .references(() => quotations.id, { onDelete: "cascade" }),
+    decision: text("decision", { enum: QUOTE_DECISIONS }).notNull(),
+    /** who accepted; optional when declining */
+    name: text("name"),
+    comment: text("comment"),
+    signature: jsonb("signature").$type<Signature>(),
+    /** given on a device that was signed in: the salesperson's own, at the customer's */
+    inPerson: boolean("in_person").notNull().default(false),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    withdrawnAt: timestamp("withdrawn_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("quote_answers_quote_id_idx").on(t.quoteId, t.id)]
 );
 
 // 5. Race-safe quote number counters, one row per rendered number prefix
@@ -212,6 +258,11 @@ export const quotationsRelations = relations(quotations, ({ one, many }) => ({
   }),
   items: many(quotationItems),
   events: many(quoteEvents),
+  link: one(quoteLinks, {
+    fields: [quotations.id],
+    references: [quoteLinks.quoteId],
+  }),
+  answers: many(quoteAnswers),
 }));
 
 export const quotationItemsRelations = relations(quotationItems, ({ one }) => ({
@@ -224,6 +275,20 @@ export const quotationItemsRelations = relations(quotationItems, ({ one }) => ({
 export const quoteEventsRelations = relations(quoteEvents, ({ one }) => ({
   quote: one(quotations, {
     fields: [quoteEvents.quoteId],
+    references: [quotations.id],
+  }),
+}));
+
+export const quoteAnswersRelations = relations(quoteAnswers, ({ one }) => ({
+  quote: one(quotations, {
+    fields: [quoteAnswers.quoteId],
+    references: [quotations.id],
+  }),
+}));
+
+export const quoteLinksRelations = relations(quoteLinks, ({ one }) => ({
+  quote: one(quotations, {
+    fields: [quoteLinks.quoteId],
     references: [quotations.id],
   }),
 }));

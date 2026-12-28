@@ -19,7 +19,7 @@
   "signOff": "Best regards,",
   "attachment": "Attachment: {filename}",
   "textRow": "{label}: {value}",
-  "openOnline": "View the quotation online",
+  "openOnline": "Review and sign online",
   "testSubject": "Email test from {company}",
   "testBody": "If you can read this, your quote system can send email.",
   "inviteSubject": "Your account for {company}'s quotation system",
@@ -28,5 +28,11 @@
   "resetSubject": "Reset your password for {company}'s quotation system",
   "resetBody": "{inviter} has sent you a link to choose a new password.",
   "resetExpiry": "The link works once, within 24 hours.",
-  "choosePassword": "Choose a password"
+  "choosePassword": "Choose a password",
+  "customer": "Customer",
+  "acceptedSubject": "{customer} accepted quotation {number}",
+  "acceptedBody": "{name} accepted this quotation. The signed PDF is attached.",
+  "declinedSubject": "{customer} declined quotation {number}",
+  "declinedBody": "The customer declined this quotation.",
+  "openQuote": "Open the quotation"
 }

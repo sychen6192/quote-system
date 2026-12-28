@@ -93,6 +93,37 @@ function recordFrom(values: QuoteFormValues, extra: Partial<QuoteRecord> = {}): 
   };
 }
 
+describe("acceptance", () => {
+  const answer = (overrides: Record<string, unknown> = {}) =>
+    ({
+      id: 1,
+      quoteId: 7,
+      decision: "accepted",
+      name: "林佳蓉",
+      comment: null,
+      signature: { strokes: [[0, 0, 300, 90]] },
+      createdAt: new Date("2026-10-09T03:05:00Z"),
+      ...overrides,
+    }) as NonNullable<QuoteRecord["answers"]>[number];
+  const acceptance = (extra: Partial<QuoteRecord>) =>
+    quoteViewFromRecord(recordFrom(formValues(), extra), { today }).acceptance;
+
+  it("is what the customer signed on an accepted quote", () => {
+    expect(acceptance({ status: "accepted", answers: [answer()] })).toEqual({
+      name: "林佳蓉",
+      at: "2026-10-09T03:05:00.000Z",
+      signature: { strokes: [[0, 0, 300, 90]] },
+    });
+  });
+
+  it("is missing without an answer, for a refusal, and once the quote is open again", () => {
+    expect(acceptance({ status: "accepted" })).toBeNull();
+    expect(acceptance({ status: "accepted", answers: [] })).toBeNull();
+    expect(acceptance({ status: "rejected", answers: [answer({ decision: "declined" })] })).toBeNull();
+    expect(acceptance({ status: "sent", answers: [answer()] })).toBeNull();
+  });
+});
+
 describe("quoteRecordValues", () => {
   it("converts the parsed form to cents / basis points with computed totals", () => {
     const rec = quoteRecordValues(quoteFormSchema.parse(formValues()));

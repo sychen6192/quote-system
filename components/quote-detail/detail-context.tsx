@@ -22,9 +22,24 @@ import { DeleteQuoteDialog } from "@/components/delete-quote-button";
 import { useOfferMarkSent, useSaveQuoteStatus } from "@/components/quotes/use-quote-status";
 import { ACTION_TOAST_DURATION_MS } from "@/components/ui/toast-layer";
 import type { AppLocale } from "@/i18n/locales";
+import type { SharingBlock } from "@/lib/server/customer-link";
 import { displayStatus as toDisplayStatus, type DisplayStatus, type QuoteStatus } from "@/lib/status";
 import { useRouter } from "@/navigation";
+import { LinkDialog } from "./link-dialog";
 import { SendEmailDialog } from "./send-email-dialog";
+
+/** The quote's customer page, as the link dialog shows it. */
+export type SharingInfo = {
+  /** why there can be no links */
+  block: SharingBlock | null;
+  /** null until somebody makes the link */
+  url: string | null;
+  views: number;
+  /** formatted time */
+  lastViewed: string | null;
+  /** only the local network can open it, as far as the address tells */
+  privateAddress: boolean;
+};
 
 export type QuoteDetailInfo = {
   id: number;
@@ -40,8 +55,9 @@ export type QuoteDetailInfo = {
   /** the sender, for the share text */
   companyName: string;
   mailEnabled: boolean;
-  /** people sign in: only they can open a shared link */
+  /** people sign in: only they can open this page's own address */
   authEnabled: boolean;
+  sharing: SharingInfo;
   locale: AppLocale;
   /** localized PDF file name, e.g. 報價單-QT-20261009-001.pdf */
   pdfFilename: string;
@@ -59,6 +75,7 @@ type QuoteDetailContextValue = {
   /** The PDF was downloaded: a draft offers to be marked as sent. */
   pdfDownloaded: () => void;
   openSendDialog: () => void;
+  openLinkDialog: () => void;
   openDeleteDialog: (returnFocus?: RefObject<HTMLElement | null>) => void;
   /** Starts fetching the PDF so a later share() can hand it over within the tap. */
   prepareShare: () => void;
@@ -115,6 +132,7 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
   const [sendOpen, setSendOpen] = useState(false);
   // Remounts the dialog on every open: a fresh form with the current customer email.
   const [sendKey, setSendKey] = useState(0);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const deleteReturnFocus = useRef<HTMLElement | null>(null);
   const pdfFile = useRef<Promise<File> | null>(null);
@@ -176,7 +194,12 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
     if (canShareFiles()) loadPdfFile().catch(() => {});
   }, [loadPdfFile]);
 
-  const copyLink = useCallback(async () => {
+  // Where files cannot be shared: the customer's link, else this page's address for colleagues.
+  const shareLink = useCallback(async () => {
+    if (!quote.sharing.block) {
+      setLinkOpen(true);
+      return;
+    }
     const url = window.location.href.split("#")[0];
     if (await copyText(url)) {
       toast.success(t("shareSheet.copied"), {
@@ -186,7 +209,7 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
       // Nothing on this page to select: show the link so it can be copied by hand.
       toast.error(tCommon("copyFailed"), { description: url, duration: 10_000 });
     }
-  }, [quote.authEnabled, t, tCommon]);
+  }, [quote.authEnabled, quote.sharing.block, t, tCommon]);
 
   const share = useCallback(
     async function shareQuote(): Promise<void> {
@@ -226,9 +249,9 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
           }
         }
       }
-      await copyLink();
+      await shareLink();
     },
-    [copyLink, loadPdfFile, pdfSent, quote.companyName, quote.quotationNumber, t, tCommon]
+    [shareLink, loadPdfFile, pdfSent, quote.companyName, quote.quotationNumber, t, tCommon]
   );
 
   const value = useMemo<QuoteDetailContextValue>(
@@ -244,6 +267,7 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
         setSendKey((key) => key + 1);
         setSendOpen(true);
       },
+      openLinkDialog: () => setLinkOpen(true),
       openDeleteDialog: (returnFocus) => {
         deleteReturnFocus.current = returnFocus?.current ?? null;
         setDeleteOpen(true);
@@ -259,6 +283,7 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
     <QuoteDetailContext.Provider value={value}>
       {children}
       <SendEmailDialog key={sendKey} open={sendOpen} onOpenChange={setSendOpen} />
+      <LinkDialog open={linkOpen} onOpenChange={setLinkOpen} />
       <DeleteQuoteDialog
         id={quote.id}
         quotationNumber={quote.quotationNumber}

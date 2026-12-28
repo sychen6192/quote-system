@@ -58,5 +58,6 @@
     "error": "Couldn't delete the quote. Please try again."
   },
   "results": "{count, plural, =0 {No matching quotes} one {# matching quote, {total}} other {# matching quotes, {total} in total}}",
-  "statusChip": "{label} ({count})"
+  "statusChip": "{label} ({count})",
+  "viewed": "Opened"
 }

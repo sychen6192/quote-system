@@ -15,6 +15,14 @@ export async function getViewer(): Promise<Viewer | null> {
   return viewerOf(mode, (await cookies()).get(SESSION_COOKIE)?.value);
 }
 
+/**
+ * Who is signed in on this device, for pages that are open to everybody;
+ * null for the public, and always null while nobody has to sign in.
+ */
+export async function getSignedIn(): Promise<Viewer | null> {
+  return (await authMode()) === "off" ? null : getViewer();
+}
+
 /** Whether the current request may see private data. */
 export async function isAuthenticated(): Promise<boolean> {
   return (await getViewer()) !== null;

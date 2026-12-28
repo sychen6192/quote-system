@@ -63,6 +63,37 @@
       "title": "尚未設定寄信功能",
       "settings": "寄信設定",
       "askAdmin": "請管理員在設定裡開啟。"
+    },
+    "link": "附上線上檢視與簽署的連結"
+  },
+  "customerLink": "客戶連結",
+  "link": {
+    "title": "客戶連結",
+    "description": "客戶不用登入，就能看報價單、簽名接受或婉拒。",
+    "create": "建立連結",
+    "marksSent": "狀態會改為「已發送」。",
+    "address": "網址",
+    "copy": "複製",
+    "copied": "已複製連結",
+    "open": "開啟",
+    "share": "分享",
+    "shareTitle": "報價單 {number}",
+    "shareText": "{company} 報價單 {number}",
+    "notViewed": "客戶尚未開啟。",
+    "viewed": "{count, plural, other {客戶已開啟 # 次，最近一次是 {time}。}}",
+    "privateAddress": "這個網址只有內部網路能開啟，客戶可能打不開。",
+    "setPublicUrl": "設定對外網址",
+    "remove": "停用連結",
+    "removeWarning": "停用後，客戶手上的連結就打不開了。之後再建立的會是新的網址。",
+    "removed": "已停用連結",
+    "cancel": "取消",
+    "close": "關閉",
+    "failed": "無法完成，請再試一次。",
+    "notFound": "此報價單已不存在。",
+    "blocked": {
+      "signInOff": "請先設定登入。目前沒有登入保護，拿到連結的人也能打開整個系統。",
+      "users": "建立使用者帳號",
+      "noSecret": "伺服器沒有設定 AUTH_SECRET，無法建立連結。"
     }
   }
 }

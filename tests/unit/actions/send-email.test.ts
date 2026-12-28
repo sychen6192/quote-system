@@ -11,16 +11,24 @@ jest.mock("@/lib/pdf/fonts", () => ({ registerPdfFonts: jest.fn() }));
 jest.mock("@react-pdf/renderer", () => ({ renderToBuffer: jest.fn() }));
 jest.mock("@/components/pdf/QuotePDFDocument", () => ({ QuotePDFDocument: () => null }));
 jest.mock("@/lib/email/send", () => ({ sendMail: jest.fn() }));
+jest.mock("@/lib/auth/accounts", () => ({ authMode: jest.fn() }));
+jest.mock("@/services/quote-links", () => ({
+  ...jest.requireActual("@/services/quote-links"),
+  ensureQuoteLink: jest.fn(),
+}));
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { sendQuoteEmail } from "@/actions/send-email";
 import { db } from "@/db";
+import { authMode } from "@/lib/auth/accounts";
 import { assertAuthenticated } from "@/lib/auth/guard";
 import { SHARED_VIEWER } from "../../helpers/guard";
 import { sendMail } from "@/lib/email/send";
 import { registerPdfFonts } from "@/lib/pdf/fonts";
+import { newShareKey, shareToken } from "@/lib/server/share-token";
+import { ensureQuoteLink } from "@/services/quote-links";
 import { getQuoteById } from "@/services/quotes";
 import { getDocumentBranding, getSettings } from "@/services/settings";
 import { createTxMock, testSettings } from "./helpers";
@@ -203,6 +211,56 @@ describe("sendQuoteEmail", () => {
     expect(set).not.toHaveProperty("status");
     expect(set.sentAt).toBeInstanceOf(Date);
     expect(txMock.argsOf("insert", "values")).toHaveLength(1);
+  });
+
+  it("puts a declined quote back on offer: what the customer answered no longer stands", async () => {
+    useTx("rejected");
+    await expect(sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true });
+    const [quote, answers] = txMock.argsOf("update", "set") as Record<string, unknown>[];
+    expect(quote).toMatchObject({ status: "sent", decidedAt: null });
+    expect(answers).toEqual({ withdrawnAt: expect.any(Date) });
+    expect(txMock.argsOf("insert", "values")).toMatchObject([
+      { type: "emailed" },
+      { type: "status_changed", data: { from: "rejected", to: "sent" } },
+    ]);
+  });
+
+  describe("with a link to the customer's page", () => {
+    const ORIGINAL_ENV = { ...process.env };
+    const key = newShareKey();
+    const publicUrl = (value: string) =>
+      mockSettings.mockResolvedValue(testSettings({ quote: { ...testSettings().quote, publicUrl: value } }));
+
+    beforeEach(() => {
+      process.env.AUTH_SECRET = "0123456789abcdef0123456789abcdef";
+      (authMode as jest.Mock).mockResolvedValue("password");
+      (ensureQuoteLink as jest.Mock).mockResolvedValue(key);
+      mockHeaders.mockResolvedValue(new Headers({ "x-forwarded-for": `10.0.1.${ipCounter}`, host: "nas.local:3000" }));
+      publicUrl("https://quote.example.com");
+    });
+    afterAll(() => {
+      process.env = ORIGINAL_ENV;
+    });
+
+    it("adds a button in the email's language", async () => {
+      await expect(sendQuoteEmail({ id: 5, link: true, locale: "zh-TW" })).resolves.toEqual({ success: true });
+      const url = `https://quote.example.com/zh-TW/q/${shareToken(key)}`;
+      expect(sent().html).toContain(`href="${url}"`);
+      expect(sent().text).toContain(url);
+      // The draft becomes sent once the message is out, not before.
+      expect(ensureQuoteLink).toHaveBeenCalledWith(SHARED_VIEWER, 5, { markSent: false, origin: "http://nas.local:3000" });
+    });
+
+    it.each([
+      ["nobody asked for it", () => {}, false],
+      ["only the own network could open it", () => publicUrl(""), true],
+      ["anybody can open the app", () => (authMode as jest.Mock).mockResolvedValue("off"), true],
+    ])("leaves it out when %s", async (_name, arrange, link) => {
+      arrange();
+      await expect(sendQuoteEmail({ id: 5, link })).resolves.toEqual({ success: true });
+      expect(ensureQuoteLink).not.toHaveBeenCalled();
+      expect(sent().html).not.toContain("/q/");
+    });
   });
 
   it("says why the mail server refused the message, without its raw reply", async () => {

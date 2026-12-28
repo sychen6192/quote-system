@@ -50,6 +50,7 @@ type QuotesForm = {
   defaultTerms: string;
   showAmountInWords: boolean;
   footerText: string;
+  publicUrl: string;
 };
 
 type QuotesOutput = {
@@ -61,6 +62,7 @@ type QuotesOutput = {
   defaultTerms: string;
   showAmountInWords: boolean;
   footerText: string;
+  publicUrl: string;
 };
 
 const Field = settingsFieldFor<QuotesForm>();
@@ -91,6 +93,7 @@ export function QuotesSection() {
       defaultTerms: String(q.defaultTerms),
       showAmountInWords: Boolean(q.showAmountInWords),
       footerText: String(q.footerText),
+      publicUrl: String(q.publicUrl),
     }),
     [q]
   );
@@ -190,6 +193,23 @@ export function QuotesSection() {
                   )}
                 </Field>
               </div>
+            </SettingsCard>
+
+            <SettingsCard title={t("linksTitle")}>
+              <Field section="quote" name="publicUrl" label={t("publicUrl")} description={t("publicUrlHint")}>
+                {(field) => (
+                  <Input
+                    {...field}
+                    type="url"
+                    inputMode="url"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="https://quote.example.com"
+                    className={fieldClass}
+                  />
+                )}
+              </Field>
             </SettingsCard>
 
             <SaveBar dirty={isDirty} saving={saving} onDiscard={discard} />

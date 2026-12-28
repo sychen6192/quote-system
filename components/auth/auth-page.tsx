@@ -31,7 +31,7 @@ export async function signInBranding(locale: string): Promise<{ name: string; lo
   }
 }
 
-/** Signed-out page: the company's logo, a heading and one form, with a language switch below. */
+/** Signed-out page: the company's logo, a heading and at most one form, with a language switch below. */
 export async function AuthPage({
   locale,
   logoUrl,
@@ -46,7 +46,7 @@ export async function AuthPage({
   description?: ReactNode;
   /** This page in another language. */
   languageHref: (locale: AppLocale) => ComponentProps<typeof Link>["href"];
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const t = await getTranslations("Auth");
   return (
@@ -58,7 +58,7 @@ export async function AuthPage({
       <div className="flex flex-1 flex-col items-center justify-center py-8">
         <div className="w-full max-w-sm">
           <div className="rounded-2xl border bg-card p-6 text-card-foreground shadow-elevated sm:p-8">
-            <div className="mb-7 flex flex-col items-center gap-5 text-center">
+            <div className="flex flex-col items-center gap-5 text-center">
               <div className="flex h-16 min-w-16 max-w-[13rem] items-center justify-center rounded-2xl bg-paper px-3 shadow-card ring-1 ring-border">
                 {/* eslint-disable-next-line @next/next/no-img-element -- cache-busted branding route, no optimisation */}
                 <img
@@ -78,7 +78,7 @@ export async function AuthPage({
               </div>
             </div>
 
-            {children}
+            {children ? <div className="mt-7">{children}</div> : null}
           </div>
 
           <nav aria-label={t("language")} className="mt-6 flex justify-center">

@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Copy,
   Download,
+  Link2,
   MoreHorizontal,
   Pencil,
   Printer,
@@ -42,7 +43,8 @@ const duplicateHref = (id: number) => ({ pathname: "/quotes/new", query: { from:
  */
 export function QuoteToolbar({ className }: { className?: string }) {
   const t = useTranslations("QuoteActions");
-  const { quote, displayStatus, downloadHref, pdfDownloaded, openSendDialog, changeStatus } = useQuoteDetail();
+  const { quote, displayStatus, downloadHref, pdfDownloaded, openSendDialog, openLinkDialog, changeStatus } =
+    useQuoteDetail();
   const awaitingAnswer = displayStatus === "sent";
 
   return (
@@ -63,6 +65,10 @@ export function QuoteToolbar({ className }: { className?: string }) {
       <Button variant="outline" onClick={openSendDialog}>
         <Send aria-hidden="true" />
         {t("sendEmail")}
+      </Button>
+      <Button variant="outline" onClick={openLinkDialog}>
+        <Link2 aria-hidden="true" />
+        {t("customerLink")}
       </Button>
       <StatusMenu />
       <Button asChild variant="outline">
@@ -231,8 +237,17 @@ function MoreSheet({
 }) {
   const t = useTranslations("QuoteActions");
   const tStatus = useTranslations("Status");
-  const { quote, status, displayStatus, changeStatus, openSendDialog, share, print, openDeleteDialog } =
-    useQuoteDetail();
+  const {
+    quote,
+    status,
+    displayStatus,
+    changeStatus,
+    openSendDialog,
+    openLinkDialog,
+    share,
+    print,
+    openDeleteDialog,
+  } = useQuoteDetail();
 
   // Close first, then act: the print dialog / share sheet / confirmation
   // should not open on top of this sheet.
@@ -257,6 +272,9 @@ function MoreSheet({
               {t("sendEmail")}
             </SheetAction>
           ) : null}
+          <SheetAction icon={<Link2 aria-hidden="true" />} onClick={run(openLinkDialog)}>
+            {t("customerLink")}
+          </SheetAction>
           <Link
             href={editHref(quote.id)}
             onClick={() => onOpenChange(false)}

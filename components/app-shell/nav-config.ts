@@ -45,8 +45,15 @@ const OWN_ACTION_BAR: readonly RegExp[] = [
   /^\/quotes\/\d+\/edit$/,
 ];
 
+/** The page where a customer reads and answers a quote; they do not use the app. */
+const CUSTOMER_PAGE = /^\/q\//;
+
 // Pages without any app chrome (no top nav, no tab bar).
-const BARE_PAGES: readonly RegExp[] = [/^\/login$/, /^\/join\//];
+const BARE_PAGES: readonly RegExp[] = [/^\/login$/, /^\/join\//, CUSTOMER_PAGE];
+
+export function isCustomerPage(pathname: string): boolean {
+  return CUSTOMER_PAGE.test(normalize(pathname));
+}
 
 export type ShellChrome = {
   /** top nav + skip link */

@@ -23,6 +23,7 @@ export function testSettings(overrides: Partial<EffectiveSettings> = {}): Effect
       defaultSalesperson: "",
       showAmountInWords: true,
       footerText: "",
+      publicUrl: "",
     },
     money: { currency: "TWD", currencyLocale: "zh-TW", fractionDigits: 0 },
     appearance: { brandColor: "#1D4ED8" },

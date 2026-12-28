@@ -7,6 +7,7 @@ import { quotations } from "@/db/schema";
 import { quoteIdSchema } from "@/lib/schemas/quote";
 import { canTransition, isQuoteStatus, normalizeStatus, type QuoteStatus } from "@/lib/status";
 import { recordQuoteEvent } from "@/services/events";
+import { withdrawAnswer } from "@/services/quote-links";
 import {
   authorize,
   internalError,
@@ -19,8 +20,9 @@ class QuoteNotFound extends Error {}
 
 /**
  * Manual status change. → sent stamps sentAt; → accepted/rejected stamps
- * decidedAt; back to draft/sent clears decidedAt. Setting the current status
- * again is a successful no-op (double clicks, stale tabs).
+ * decidedAt; back to draft/sent clears decidedAt. Whatever the customer
+ * answered online no longer stands. Setting the current status again is a
+ * successful no-op (double clicks, stale tabs).
  */
 export async function setQuoteStatus(id: unknown, status: unknown): Promise<ActionResult> {
   const { viewer, denied } = await authorize();
@@ -58,6 +60,7 @@ export async function setQuoteStatus(id: unknown, status: unknown): Promise<Acti
         })
         .where(eq(quotations.id, quoteId));
       await recordQuoteEvent(tx, viewer, quoteId, "status_changed", { from, to });
+      await withdrawAnswer(tx, quoteId);
       return true;
     });
   } catch (error) {

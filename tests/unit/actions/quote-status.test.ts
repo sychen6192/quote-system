@@ -82,6 +82,12 @@ describe("setQuoteStatus", () => {
     expect(lastEvent()).toMatchObject({ data: { from: "draft", to: "accepted" } });
   });
 
+  it("withdraws what the customer answered online", async () => {
+    useTx("accepted");
+    await setQuoteStatus(5, "sent");
+    expect(txMock.argsOf("update", "set")[1]).toEqual({ withdrawnAt: expect.any(Date) });
+  });
+
   it("setting the current status again is a successful no-op", async () => {
     useTx("sent");
     await expect(setQuoteStatus(5, "sent")).resolves.toEqual({ success: true, id: 5 });

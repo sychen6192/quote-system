@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/db";
-import { customers, quotationItems, quotations, quoteEvents } from "@/db/schema";
+import { customers, quotationItems, quotations, quoteEvents, quoteLinks } from "@/db/schema";
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { isIsoDate, todayInTimeZone } from "@/lib/dates";
 import { parseQuoteId } from "@/lib/schemas/quote";
@@ -11,6 +11,7 @@ import {
   isDisplayStatus,
   type DisplayStatus,
 } from "@/lib/status";
+import { standingAnswer } from "@/services/quote-links";
 import { getSettings } from "@/services/settings";
 
 export const QUOTE_LIST_SORTS = [
@@ -63,6 +64,8 @@ type CustomerRow = typeof customers.$inferSelect;
 export type QuoteListItem = QuoteRow & {
   customer: CustomerRow | null;
   displayStatus: DisplayStatus;
+  /** when the customer last opened their page, or null; only in getQuotesList */
+  viewedAt?: Date | null;
 };
 
 export type StatusCounts = Record<DisplayStatus | "all", number>;
@@ -185,12 +188,13 @@ export function quoteListOrder(sort: QuoteListSort): SQL[] {
   return [by(spec.column), by(quotations.id)];
 }
 
-type JoinedRow = { quote: QuoteRow; customer: CustomerRow | null };
+type JoinedRow = { quote: QuoteRow; customer: CustomerRow | null; viewedAt?: Date | null };
 
-function toListItem({ quote, customer }: JoinedRow, today: string): QuoteListItem {
+function toListItem({ quote, customer, viewedAt }: JoinedRow, today: string): QuoteListItem {
   return {
     ...quote,
     customer,
+    viewedAt,
     displayStatus: displayStatus(quote.status, quote.validUntil, today),
   };
 }
@@ -203,9 +207,10 @@ async function selectQuotes(
   today: string
 ): Promise<QuoteListItem[]> {
   const rows = await db
-    .select({ quote: quotations, customer: customers })
+    .select({ quote: quotations, customer: customers, viewedAt: quoteLinks.lastViewedAt })
     .from(quotations)
     .leftJoin(customers, eq(quotations.customerId, customers.id))
+    .leftJoin(quoteLinks, eq(quoteLinks.quoteId, quotations.id))
     .where(where)
     .orderBy(...quoteListOrder(sort))
     .limit(limit)
@@ -337,13 +342,15 @@ function findQuote(id: number) {
         orderBy: [desc(quoteEvents.createdAt), desc(quoteEvents.id)],
         limit: 50,
       },
+      link: true,
+      answers: standingAnswer,
     },
   });
 }
 
 export type QuoteDetail = NonNullable<Awaited<ReturnType<typeof findQuote>>>;
 
-/** A quote with customer, ordered items and its 50 newest events; null if absent or the id is invalid. */
+/** A quote with customer, ordered items, its 50 newest events, customer link and answer; null if absent or the id is invalid. */
 export async function getQuoteById(id: unknown): Promise<QuoteDetail | null> {
   const quoteId = parseQuoteId(id);
   if (quoteId === null) return null;

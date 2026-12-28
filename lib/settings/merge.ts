@@ -43,6 +43,7 @@ export const SETTINGS_DEFAULTS: SettingsDefaults = {
     defaultTerms: "",
     defaultSalesperson: "",
     footerText: "",
+    publicUrl: "",
   },
   money: { currency: "TWD", currencyLocale: "zh-TW" },
   appearance: { brandColor: DEFAULT_BRAND_COLOR },
@@ -234,6 +235,7 @@ export function mergeSettings(
       defaultSalesperson: pick("quote", "defaultSalesperson"),
       showAmountInWords: storedWords ?? currency === "TWD",
       footerText: pick("quote", "footerText"),
+      publicUrl: pick("quote", "publicUrl"),
     },
     money: {
       currency,

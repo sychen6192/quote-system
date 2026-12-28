@@ -77,7 +77,7 @@ export async function clearServiceWorkerCaches(): Promise<void> {
  * user picks "Reload" in the toast (other tabs, possibly with unsaved forms,
  * are never reloaded behind their back).
  */
-export function useServiceWorker(): void {
+export function useServiceWorker({ enabled = true }: { enabled?: boolean } = {}): void {
   const t = useTranslations("Pwa.update");
   const tRef = useRef(t);
   useEffect(() => {
@@ -85,6 +85,7 @@ export function useServiceWorker(): void {
   });
 
   useEffect(() => {
+    if (!enabled) return;
     const supported = "serviceWorker" in navigator;
     const register = shouldRegisterServiceWorker({
       nodeEnv: process.env.NODE_ENV,
@@ -202,5 +203,5 @@ export function useServiceWorker(): void {
       window.removeEventListener("load", start);
       window.clearInterval(interval);
     };
-  }, []);
+  }, [enabled]);
 }

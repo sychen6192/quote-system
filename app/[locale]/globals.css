@@ -27,16 +27,14 @@
     --accent: 214 100% 97%;
     --accent-foreground: 226 71% 40%;
     /* Status colours are dark enough for text on white and on their own /10
-       tint (>= 4.5:1), and for white text on the solid fill. */
-    --destructive: 0 72% 46%;
+       tint (>= 4.5:1), over --ground too, and for white text on the solid fill. */
+    --destructive: 0 72% 43%;
     --destructive-foreground: 0 0% 100%;
     --success: 142 72% 26%;
     --success-foreground: 0 0% 100%;
-    /* 32%, not 35%: the expired badge sits on its tint over --ground too
-       (4.9:1 there; 35% was 4.3:1). */
     --warning: 25 90% 32%;
     --warning-foreground: 0 0% 100%;
-    --info: 201 96% 32%;
+    --info: 201 96% 31%;
     --info-foreground: 0 0% 100%;
     --border: 220 13% 91%;
     --input: 220 13% 91%;

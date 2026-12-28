@@ -29,6 +29,7 @@ function view(overrides: Partial<QuoteView> = {}): QuoteView {
     deliveryDate: null,
     notes: null,
     terms: null,
+    acceptance: null,
     ...overrides,
   };
 }
@@ -119,7 +120,7 @@ describe("the message", () => {
     );
     expect(text).toContain("報價單號：QT-20261009-001");
     expect(text).toContain("第一行\n第二行");
-    expect(text).toContain("線上檢視報價單：https://quotes.acme.test/zh-TW/q/abc");
+    expect(text).toContain("線上檢視與簽署：https://quotes.acme.test/zh-TW/q/abc");
     expect(text).toContain("帳號：1234");
     expect(text).toContain("艾克米有限公司\noffice@acme.test");
     expect(text.trimEnd().endsWith("感謝您")).toBe(true);
@@ -149,7 +150,7 @@ describe("the message", () => {
     expect(quoteEmailHtml(props())).not.toContain("<a ");
     const html = quoteEmailHtml(props({ link: "https://quotes.acme.test/zh-TW/q/abc" }));
     expect(html).toContain('href="https://quotes.acme.test/zh-TW/q/abc"');
-    expect(html).toContain("線上檢視報價單");
+    expect(html).toContain("線上檢視與簽署");
   });
 
   it("loads nothing from outside", () => {

@@ -79,9 +79,19 @@ describe("[locale] pages", () => {
     });
   }
 
+  // Open to whoever has the address: the token in it is the permission.
+  const CUSTOMER_PAGE = path.normalize("q/[token]/page.tsx");
+
+  it("reaches a quote only through its token on the customer's page", () => {
+    const text = fs.readFileSync(path.join(APP, CUSTOMER_PAGE), "utf8");
+    expect(text).toContain("findSharedQuote");
+    expect(text).not.toMatch(/@\/services\/(quotes|customers|dashboard|products|users)"/);
+  });
+
   const sources = files(APP)
     .filter((file) => /[\\/](page|layout)\.tsx$/.test(file))
     .map((file) => ({ name: path.relative(APP, file), text: fs.readFileSync(file, "utf8") }))
+    .filter(({ name }) => name !== CUSTOMER_PAGE)
     .filter(({ text }) => DATA_CALLS.test(text.slice(text.indexOf("export default"))));
 
   it("finds the pages that load data", () => {

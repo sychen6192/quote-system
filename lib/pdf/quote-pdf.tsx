@@ -10,16 +10,18 @@ import type { AppLocale } from "@/i18n/locales";
 import { minorUnitStep } from "@/lib/money";
 import { quoteViewFromRecord, type QuoteRecord } from "@/lib/quote-view";
 import type { DocumentBranding } from "@/lib/settings/types";
+import { standingAnswer } from "@/services/quote-links";
 import { registerPdfFonts } from "./fonts";
 import { pdfDocumentLabels } from "./labels";
 
-/** The quote with its customer and items in display order, or null. */
+/** The quote with its customer, items in display order and the customer's answer, or null. */
 export async function loadQuoteForPdf(id: number) {
   const quote = await db.query.quotations.findFirst({
     where: eq(quotations.id, id),
     with: {
       customer: true,
       items: { orderBy: [asc(quotationItems.position), asc(quotationItems.id)] },
+      answers: standingAnswer,
     },
   });
   return quote ?? null;

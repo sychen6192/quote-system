@@ -44,6 +44,7 @@ const FULL_ENV: Env = {
   BRAND_COLOR: "#0f766e",
   APP_TIMEZONE: "America/New_York",
   TW_VAT_LOOKUP: "true",
+  APP_URL: "https://quote.example.com/",
   APP_PASSWORD: "pw",
 };
 
@@ -71,6 +72,7 @@ describe("mergeSettings — env only (existing deployments)", () => {
         defaultSalesperson: "",
         showAmountInWords: true,
         footerText: "",
+        publicUrl: "",
       },
       money: { currency: "TWD", currencyLocale: "zh-TW", fractionDigits: 0 },
       appearance: { brandColor: "#1D4ED8" },
@@ -117,6 +119,7 @@ describe("mergeSettings — env only (existing deployments)", () => {
       defaultSalesperson: "",
       showAmountInWords: false, // USD
       footerText: "",
+      publicUrl: "https://quote.example.com",
     });
     expect(s.money).toEqual({ currency: "USD", currencyLocale: "en-US", fractionDigits: 2 });
     expect(s.appearance.brandColor).toBe("#0F766E");

@@ -2,6 +2,7 @@
 // (zodResolver), saveSettings and the DB/env readers all use these schemas.
 // Every message is a KEY of the "Validation" i18n namespace.
 import { z } from "zod";
+import { parsePublicUrl } from "@/lib/public-url";
 import { validateQuoteNumberPattern } from "@/lib/quote-number";
 import type { BrandingKind } from "./types";
 
@@ -228,6 +229,9 @@ export const settingsSectionSchemas = {
     defaultSalesperson: singleLine(100),
     showAmountInWords: z.boolean({ error: "invalidValue" }),
     footerText: multiLine(),
+    publicUrl: singleLine(200)
+      .refine((v) => v === "" || parsePublicUrl(v) !== null, { error: "invalidPublicUrl" })
+      .transform((v) => (v === "" ? "" : (parsePublicUrl(v) as string))),
   }),
   money: z.object({
     currency: z

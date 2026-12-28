@@ -63,6 +63,37 @@
       "title": "Email isn't set up yet",
       "settings": "Email settings",
       "askAdmin": "Ask an administrator to set it up."
+    },
+    "link": "Include a link to view and sign online"
+  },
+  "customerLink": "Customer link",
+  "link": {
+    "title": "Customer link",
+    "description": "Your customer can read this quote, sign to accept it or decline. No sign-in needed.",
+    "create": "Create link",
+    "marksSent": "The quote will be marked as sent.",
+    "address": "Address",
+    "copy": "Copy",
+    "copied": "Link copied",
+    "open": "Open",
+    "share": "Share",
+    "shareTitle": "Quote {number}",
+    "shareText": "Quote {number} from {company}",
+    "notViewed": "Your customer has not opened it yet.",
+    "viewed": "{count, plural, one {Opened once by your customer, on {time}.} other {Opened # times by your customer, last on {time}.}}",
+    "privateAddress": "Only devices on your own network can open this address, so your customer may not be able to.",
+    "setPublicUrl": "Set the public address",
+    "remove": "Turn off link",
+    "removeWarning": "The link your customer has will stop working. If you create one again, it gets a new address.",
+    "removed": "Link turned off",
+    "cancel": "Cancel",
+    "close": "Close",
+    "failed": "Something went wrong. Please try again.",
+    "notFound": "This quote no longer exists.",
+    "blocked": {
+      "signInOff": "Set up sign-in first. Without it, anyone with the link could open the whole app too.",
+      "users": "Create user accounts",
+      "noSecret": "The server has no AUTH_SECRET set, so links cannot be created."
     }
   }
 }

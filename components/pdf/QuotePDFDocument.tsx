@@ -3,7 +3,7 @@
 // document (components/quote-document): both render a QuoteView with the
 // same labels and formatters, so the page, the preview and the PDF agree.
 // Call registerPdfFonts() before rendering.
-import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { Document, Image, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import type { ComponentProps } from "react";
 import { documentAccent, DOCUMENT_INK } from "@/components/quote-document/accent";
 import {
@@ -11,18 +11,19 @@ import {
   documentMoney,
   formatAmount,
   formatUnitPrice,
-  formatDocumentDate,
+  formatDocumentTimestamp,
   formatQuantity,
-  formatRate,
   formatTotal,
   present,
   type DocumentMoney,
 } from "@/components/quote-document/format";
 import { fillLabel, type QuoteDocumentLabels } from "@/components/quote-document/label-keys";
+import { metaRows, paymentRows, totalRows } from "@/components/quote-document/rows";
 import { pickCompanyName } from "@/lib/company-name";
 import { PDF_FONT_FAMILY } from "@/lib/pdf/fonts";
 import type { QuoteView } from "@/lib/quote-view";
 import type { DocumentBranding } from "@/lib/settings/types";
+import { signaturePath, signatureViewBox } from "@/lib/signature";
 import { pdfWrapSyllables } from "./line-wrap";
 import { numberColumnWidths } from "./table-layout";
 import { estimateLineCount } from "./text-metrics";
@@ -197,6 +198,9 @@ const s = StyleSheet.create({
   signatureTitle: { fontSize: 8, fontWeight: 700, color: SLATE[700] },
   signatureBox: { height: 54, borderBottomWidth: 0.75, borderBottomColor: SLATE[400], position: "relative" },
   signatureHint: { marginTop: 4, fontSize: 7.5, color: SLATE[500] },
+  signatureTime: { fontSize: 7.5, color: SLATE[500] },
+  signatureDrawing: { position: "absolute", left: 0, right: 0, bottom: 3, height: 48 },
+  signatureName: { position: "absolute", left: 0, right: 0, bottom: 4, fontSize: 11, fontWeight: 700 },
   stamp: { position: "absolute", right: 4, bottom: 3, width: 48, height: 48, objectFit: "contain" },
 
   // Sits just above the page footer on the last page.
@@ -229,9 +233,8 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
     currencyLocale: branding.currencyLocale,
     fractionDigits: branding.fractionDigits,
   });
-  const { company, payment } = branding;
-  const { customer, totals } = view;
-  const date = (iso: string | null) => formatDocumentDate(iso, lang);
+  const { company } = branding;
+  const { customer, totals, acceptance } = view;
 
   const companyName = pickCompanyName(company.name, company.nameLocal, lang);
   const companyAltName = [company.name, company.nameLocal]
@@ -245,24 +248,7 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
     .map((parts) => parts.filter((part): part is string => Boolean(part)))
     .filter((parts) => parts.length > 0);
 
-  const meta = [
-    { label: labels.issuedDate, value: date(view.issuedDate) || null },
-    { label: labels.validUntil, value: date(view.validUntil) || null },
-    { label: labels.salesperson, value: present(view.salesperson) },
-    { label: labels.paymentTerms, value: present(view.paymentTerms) },
-    { label: labels.deliveryMethod, value: present(view.deliveryMethod) },
-    { label: labels.deliveryDate, value: date(view.deliveryDate) || null },
-    { label: labels.currency, value: money.currency },
-  ].filter((row): row is { label: string; value: string } => row.value !== null);
-
-  const paymentRows = payment
-    ? [
-        { label: labels.bankName, value: present(payment.bankName) },
-        { label: labels.bankCode, value: present(payment.bankCode) },
-        { label: labels.accountName, value: present(payment.accountName) },
-        { label: labels.accountNumber, value: present(payment.accountNumber) },
-      ].filter((row): row is { label: string; value: string } => row.value !== null)
-    : [];
+  const payment = paymentRows(branding.payment, labels);
   const notes = present(view.notes);
   const terms = present(view.terms);
   const footer = present(branding.footerText);
@@ -371,8 +357,8 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
             ) : null}
           </View>
           <View style={s.meta}>
-            {meta.map((row) => (
-              <View key={row.label} style={s.metaCell}>
+            {metaRows(view, money, labels, lang).map((row) => (
+              <View key={row.field} style={s.metaCell}>
                 <Text style={s.metaLabel}>{row.label}</Text>
                 <Text {...WRAP} style={s.metaValue}>{row.value}</Text>
               </View>
@@ -436,12 +422,12 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
         {/* Totals */}
         <View style={s.totalsWrap} wrap={false}>
           <View style={s.totalsAside}>
-            {paymentRows.length ? (
+            {payment.length ? (
               <View style={s.payment}>
                 <Text style={[s.sectionLabel, { color: accent.text }]}>{labels.paymentDetails}</Text>
                 <View style={s.paymentGrid}>
-                  {paymentRows.map((row) => (
-                    <View key={row.label} style={s.paymentRow}>
+                  {payment.map((row) => (
+                    <View key={row.field} style={s.paymentRow}>
                       <Text style={s.paymentLabel}>{row.label}</Text>
                       <Text {...WRAP} style={s.paymentValue}>{row.value}</Text>
                     </View>
@@ -451,24 +437,9 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
             ) : null}
           </View>
           <View style={s.totals}>
-            <TotalRow label={labels.subtotal} value={formatAmount(totals.subtotal, money)} />
-            {totals.discount > 0 ? (
-              <TotalRow
-                label={
-                  view.discount.type === "percent"
-                    ? fillLabel(labels.discountPercent, { percent: formatRate(view.discount.value, lang) })
-                    : labels.discount
-                }
-                value={`-${formatAmount(totals.discount, money)}`}
-              />
-            ) : null}
-            <TotalRow
-              label={fillLabel(labels.tax, { rate: formatRate(view.taxRate, lang) })}
-              value={formatAmount(totals.tax, money)}
-            />
-            {totals.otherFees > 0 ? (
-              <TotalRow label={labels.otherFees} value={formatAmount(totals.otherFees, money)} />
-            ) : null}
+            {totalRows(view, money, labels, lang, { minus: "-" }).map((row) => (
+              <TotalRow key={row.field} label={row.label} value={row.value} />
+            ))}
             <View style={[s.grandTotal, { backgroundColor: accent.soft, borderTopColor: accent.color }]}>
               <Text style={s.grandLabel}>{labels.total}</Text>
               <Text style={[s.grandValue, { color: accent.text }]}>{formatTotal(totals.total, money)}</Text>
@@ -494,8 +465,39 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
           <View style={s.signatures} wrap={false}>
             <View style={s.signature}>
               <Text style={s.signatureTitle}>{labels.customerSignature}</Text>
-              <View style={s.signatureBox} />
-              <Text style={s.signatureHint}>{labels.signatureDate}</Text>
+              {acceptance ? (
+                <>
+                  <View style={s.signatureBox}>
+                    {acceptance.signature ? (
+                      <Svg
+                        viewBox={signatureViewBox(acceptance.signature)}
+                        preserveAspectRatio="xMidYMax meet"
+                        style={s.signatureDrawing}
+                      >
+                        <Path
+                          d={signaturePath(acceptance.signature)}
+                          fill="none"
+                          stroke={DOCUMENT_INK}
+                          strokeWidth={3}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </Svg>
+                    ) : (
+                      <Text {...WRAP} style={s.signatureName}>{acceptance.name}</Text>
+                    )}
+                  </View>
+                  {acceptance.signature ? <Text {...WRAP} style={s.signatureHint}>{acceptance.name}</Text> : null}
+                  <Text style={acceptance.signature ? s.signatureTime : s.signatureHint}>
+                    {formatDocumentTimestamp(acceptance.at, lang, branding.timezone)}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <View style={s.signatureBox} />
+                  <Text style={s.signatureHint}>{labels.signatureDate}</Text>
+                </>
+              )}
             </View>
             <View style={s.signatureGap} />
             <View style={s.signature}>

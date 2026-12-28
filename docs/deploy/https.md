@@ -128,6 +128,8 @@ Keep `APP_BIND=0.0.0.0` (the default) or `127.0.0.1`; Tailscale connects to the 
 
    They hold no quotes or customer data (the app keeps them public even with `APP_PASSWORD` set), and the more specific paths take precedence over the hostname-wide application. Any other login in front of the app (basic auth on a reverse proxy, Authelia, Authentik) needs the same exception.
 
+   To send customers a link to their quote, let the paths in [Customer links](customer-links.md#behind-another-login) through as well.
+
 ## Installing the app
 
 Open the HTTPS address, sign in, then:

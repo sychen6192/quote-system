@@ -18,7 +18,7 @@ import { sql } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { changePassword, signOutOtherDevices, updateProfile } from "@/actions/account";
 import { addUser, createFirstAccount, createPasswordLink, deleteUser, updateUser } from "@/actions/users";
-import { closeDb, db } from "@/db";
+import { db } from "@/db";
 import { users } from "@/db/schema";
 import { authMode, forgetAccounts, viewerOf } from "@/lib/auth/accounts";
 import { getViewer } from "@/lib/auth/guard";
@@ -26,10 +26,9 @@ import { sendMail } from "@/lib/email/send";
 import { hashPassword } from "@/lib/server/password";
 import { getSettings } from "@/services/settings";
 import { findUserByLink, listUsers } from "@/services/users";
+import { describeDb, useTestDatabase } from "../../helpers/test-database";
 import { testSettings } from "../actions/helpers";
 
-const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
-const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
 const ORIGINAL_ENV = { ...process.env };
 const BASE = "http://localhost:3000";
 const PASSWORD = "correct horse battery";
@@ -89,8 +88,9 @@ async function signInAs(email: string, password = PASSWORD): Promise<void> {
 }
 
 describeDb("user accounts against Postgres", () => {
+  useTestDatabase();
+
   beforeAll(async () => {
-    process.env.DATABASE_URL = TEST_DATABASE_URL;
     process.env.AUTH_SECRET = "0123456789abcdef0123456789abcdef";
     hash = await hashPassword(PASSWORD);
   });
@@ -107,9 +107,7 @@ describeDb("user accounts against Postgres", () => {
     mockSend.mockReset().mockResolvedValue({ ok: true });
   });
 
-  afterAll(async () => {
-    await db.execute(sql`delete from users`);
-    await closeDb();
+  afterAll(() => {
     process.env = ORIGINAL_ENV;
   });
 
@@ -385,14 +383,14 @@ describeDb("user accounts against Postgres", () => {
     const run = (...args: string[]) =>
       spawnSync(process.execPath, ["scripts/password-link.mjs", ...args], {
         encoding: "utf8",
-        env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL },
+        env: process.env,
       });
 
     it("lets a locked-out user back in, as an administrator if asked to", async () => {
       const bob = await person("Bob", { active: false });
       const out = execFileSync(process.execPath, ["scripts/password-link.mjs", "BOB@acme.test", "--admin"], {
         encoding: "utf8",
-        env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL },
+        env: process.env,
       });
       const token = /\/join\/([A-Za-z0-9_-]{43})\n/.exec(out)![1];
       expect(await findUserByLink(token)).toMatchObject({ name: "Bob" });

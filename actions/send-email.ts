@@ -8,7 +8,8 @@ import { db } from "@/db";
 import { quotations } from "@/db/schema";
 import { quoteEmailHtml, quoteEmailText } from "@/components/emails/quote-email";
 import { quoteEmailProps } from "@/components/emails/quote-email-props";
-import { DEFAULT_LOCALE, LOCALES, type AppLocale } from "@/i18n/locales";
+import { LOCALES, localeOfRegion } from "@/i18n/locales";
+import { requestOrigin } from "@/lib/auth/http";
 import { todayInTimeZone } from "@/lib/dates";
 import { uniqueEmails } from "@/lib/email/address";
 import { sendMail } from "@/lib/email/send";
@@ -16,11 +17,14 @@ import type { MailFailureReason } from "@/lib/email/types";
 import { minorUnitStep } from "@/lib/money";
 import { localizedPdfFilename } from "@/lib/pdf/labels";
 import { renderQuotePdf } from "@/lib/pdf/quote-pdf";
+import { isPrivateOrigin } from "@/lib/public-url";
 import { quoteViewFromRecord } from "@/lib/quote-view";
 import { quoteIdSchema, toFieldErrors } from "@/lib/schemas/quote";
+import { customerLink, sharingOrigin } from "@/lib/server/customer-link";
 import { checkAll, createRateLimiter, getClientIp } from "@/lib/server/rate-limit";
 import { normalizeStatus } from "@/lib/status";
 import { recordQuoteEvent } from "@/services/events";
+import { ensureQuoteLink, withdrawAnswer } from "@/services/quote-links";
 import { getQuoteById } from "@/services/quotes";
 import { getDocumentBranding, getSettings } from "@/services/settings";
 import {
@@ -50,6 +54,8 @@ const sendEmailSchema = z.object({
   cc: z.array(emailAddress, { error: "invalidEmail" }).max(5, "tooManyRecipients").optional(),
   message: z.string({ error: "invalidText" }).max(2000, "messageTooLong").optional(),
   locale: z.enum(LOCALES, { error: "invalidLocale" }).optional(),
+  /** add a button to the page where the customer can answer, if they could open it */
+  link: z.boolean({ error: "invalidValue" }).optional(),
 }, { error: "invalidValue" });
 
 export type SendEmailInput = z.input<typeof sendEmailSchema>;
@@ -60,12 +66,6 @@ export type SendEmailInput = z.input<typeof sendEmailSchema>;
 // bounds the total too.
 const limiter = createRateLimiter({ windowMs: 60 * 60_000, max: 20 });
 const overallLimiter = createRateLimiter({ windowMs: 60 * 60_000, max: 50, maxKeys: 1 });
-
-function defaultLocale(currencyLocale: string): AppLocale {
-  const exact = LOCALES.find((l) => l.toLowerCase() === currencyLocale.toLowerCase());
-  if (exact) return exact;
-  return currencyLocale.toLowerCase().startsWith("zh") ? "zh-TW" : DEFAULT_LOCALE;
-}
 
 /**
  * Emails a quote as a PDF attachment. Everything in the message is loaded
@@ -78,7 +78,7 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
 
   const parsed = sendEmailSchema.safeParse(input);
   if (!parsed.success) return validationError(toFieldErrors(parsed.error));
-  const { id, to, cc = [], message = "", locale } = parsed.data;
+  const { id, to, cc = [], message = "", locale, link: withLink = false } = parsed.data;
 
   try {
     const settings = await getSettings();
@@ -86,7 +86,8 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
       return { success: false, code: "MAIL_DISABLED", message: "Email is not configured" };
     }
 
-    const ip = getClientIp(await headers());
+    const requestHeaders = await headers();
+    const ip = getClientIp(requestHeaders);
     const limit = checkAll([
       [limiter, ip],
       [overallLimiter, "*"],
@@ -101,17 +102,23 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
       return { success: false, code: "NO_RECIPIENT", message: "No recipient email address" };
     }
     const ccList = uniqueEmails([...settings.mail.ccEmails, ...cc], recipient);
-    const lang = locale ?? defaultLocale(settings.money.currencyLocale);
+    const lang = locale ?? localeOfRegion(settings.money.currencyLocale);
 
     const branding = await getDocumentBranding("pdf");
     const today = todayInTimeZone(settings.region.timezone);
     const filename = localizedPdfFilename(quote.quotationNumber, lang);
     const pdf = await renderQuotePdf(quote, branding, { lang, today });
+    const origin = withLink ? await sharingOrigin(settings, requestHeaders) : null;
+    const key =
+      origin && !isPrivateOrigin(origin)
+        ? await ensureQuoteLink(viewer, id, { markSent: false, origin: requestOrigin(requestHeaders) })
+        : null;
     const props = quoteEmailProps({
       view: quoteViewFromRecord(quote, { today, minorUnitStep: minorUnitStep(branding.fractionDigits) }),
       branding,
       lang,
       message,
+      link: origin && key ? customerLink(origin, lang, key) : null,
       attachmentName: filename,
     });
     const sent = await sendMail(settings.mail, {
@@ -137,15 +144,22 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
           .for("update");
         if (!row) return;
         const from = normalizeStatus(row.status);
+        // A quote the customer declined is on offer again.
+        const reopened = from === "rejected";
         const now = new Date();
         await tx
           .update(quotations)
-          .set({ ...(from === "draft" ? { status: "sent" as const } : {}), sentAt: now, updatedAt: now })
+          .set({
+            ...(from === "draft" || reopened ? { status: "sent" as const, decidedAt: null } : {}),
+            sentAt: now,
+            updatedAt: now,
+          })
           .where(eq(quotations.id, id));
         await recordQuoteEvent(tx, viewer, id, "emailed", { to: recipient, cc: ccList });
-        if (from === "draft") {
+        if (from === "draft" || reopened) {
           await recordQuoteEvent(tx, viewer, id, "status_changed", { from, to: "sent" });
         }
+        if (reopened) await withdrawAnswer(tx, id);
       });
       revalidatePath("/[locale]", "layout");
     } catch (error) {

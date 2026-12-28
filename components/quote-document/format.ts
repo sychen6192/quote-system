@@ -3,7 +3,7 @@
 // the business timezone, so they are formatted in UTC: no browser or server
 // offset can move them to another day.
 import { amountInWordsEn, amountInWordsZhTW } from "@/lib/amount-in-words";
-import { isIsoDate } from "@/lib/dates";
+import { isIsoDate, isValidTimeZone, todayInTimeZone } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 
 export type DocumentMoney = {
@@ -39,6 +39,20 @@ export function formatDocumentDate(iso: string | null | undefined, locale: strin
     dateFormats.set(key, format);
   }
   return format.format(new Date(`${day}T00:00:00Z`));
+}
+
+/** The moment of a signature in the business timezone: "2026/10/09 14:03" or "Oct 9, 2026, 14:03"; "" when invalid. */
+export function formatDocumentTimestamp(iso: string, locale: string, timeZone: string): string {
+  const moment = new Date(iso);
+  if (Number.isNaN(moment.getTime())) return "";
+  const time = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: isValidTimeZone(timeZone) ? timeZone : "UTC",
+  }).format(moment);
+  const day = formatDocumentDate(todayInTimeZone(timeZone, moment), locale);
+  return `${day}${isChineseLocale(locale) ? "" : ","} ${time}`;
 }
 
 const numberFormats = new Map<string, Intl.NumberFormat>();

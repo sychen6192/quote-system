@@ -8,6 +8,7 @@ import { sendQuoteEmail, type SendEmailResult } from "@/actions/send-email";
 import { reloadForSignIn } from "@/components/app-shell/session";
 import { DownloadLink } from "@/components/app-shell/download-link";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -67,6 +68,9 @@ export function SendEmailDialog({
   const [cc, setCc] = useState("");
   const [message, setMessage] = useState("");
   const [lang, setLang] = useState<AppLocale>(quote.locale);
+  // No button in the email that the customer could not open.
+  const canLink = !quote.sharing.block && !quote.sharing.privateAddress;
+  const [withLink, setWithLink] = useState(canLink);
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
   const toRef = useRef<HTMLInputElement>(null);
@@ -103,7 +107,7 @@ export function SendEmailDialog({
     const actionable = { action: retry, duration: 10_000 };
     if (result.success) {
       toast.success(t("success", { email: recipient }), {
-        description: status === "draft" ? t("successDraft") : undefined,
+        description: status === "draft" || status === "rejected" ? t("successDraft") : undefined,
       });
       setMessage("");
       setCc("");
@@ -167,6 +171,7 @@ export function SendEmailDialog({
         cc: splitEmailList(cc),
         message: message.trim(),
         locale: lang,
+        link: withLink,
       });
     } catch (error) {
       console.error(error);
@@ -337,6 +342,17 @@ export function SendEmailDialog({
                     ))}
                   </ToggleGroup>
                 </div>
+
+                {canLink ? (
+                  <Label className="flex min-h-11 items-center gap-3 font-normal md:min-h-6">
+                    <Checkbox
+                      checked={withLink}
+                      disabled={pending}
+                      onCheckedChange={(checked) => setWithLink(checked === true)}
+                    />
+                    {t("link")}
+                  </Label>
+                ) : null}
               </fieldset>
             )}
           </div>

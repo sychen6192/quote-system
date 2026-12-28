@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- **Customers answer online.** Each quote can have a link (Customer link on the quote, or the "Review and sign online" button in the email) to a page where the customer reads it, downloads the PDF, and accepts with their name and a drawn signature or declines with a reason, without an account. The quote becomes accepted or rejected, the signature and time are printed in the signature box of the page and the PDF, and whoever made the link gets an email with the signed copy. You see when the customer last opened it, also in the quotes list. An answer always belongs to the version the customer saw: an edit in between asks them to look again, and changing the status by hand sets the answer aside. Links are random and signed with `AUTH_SECRET`, can be turned off at any time, and are only offered while sign-in is on. Set the address customers can reach under Settings → Quotes (or `APP_URL`) if you use the app under a private one. See [Customer links](docs/deploy/customer-links.md).
 - **User accounts.** Settings → Users switches from the shared password to an account per person: everyone signs in with their own email address and password, administrators manage settings and users, members work with quotes and customers, and the activity log of a quote names who did what. New users and people who forgot their password get a one-time link (sent by email when that is set up), so nobody ever handles somebody else's password. Deactivating someone signs them out everywhere at once. Nothing changes until you switch: installs with `APP_PASSWORD` keep working as before. If no administrator can sign in, `docker compose exec app node password-link.mjs you@example.com` is the way back in. See [User accounts](docs/deploy/users.md).
 - **Send email from your own mailbox.** Settings → Email now offers three ways: off, your own mail server or mailbox (SMTP; one button fills in Gmail's), or Resend. "Send test email" sends one message and, if it fails, says why in plain words along with the server's own reply. The password or API key is stored encrypted with `AUTH_SECRET`, is never sent to a browser, and still can come from `.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD`, `RESEND_API_KEY`). Installs with only `RESEND_API_KEY` keep working unchanged. See the [email guide](docs/deploy/email.md).
 - **A failed send says why.** Sending a quote now tells a refused address from a wrong password, an unreachable server or a sending limit.
@@ -21,6 +22,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- **Sharing a quote** from a browser that cannot share files opens the customer link instead of copying an address only you can open.
+- **Emailing a rejected quote puts it back to "Sent"**, since it is on offer again.
 - **The dashboard leads with one figure.** What was accepted this month comes first, with last month's total beside it; open pipeline, acceptance rate, drafts and expired quotes share one strip under the chart instead of four equal cards. Expired quotes have their own figure, and each figure still opens the quotes it counts.
 - **The customers list is denser.** A row is two lines (the contact's name over phone and email) and "New quote" is a text button, so twice as many customers fit on a screen; phone cards are a third shorter. A row or card opens that customer's quotes.
 - **On a phone, the lines of a quote fold.** A line with a name shows as one row (name, quantity × price, amount); a tap opens it, and the ⋯ menu still moves, duplicates or removes a folded line. Adding a line folds the others. Lines with an error stay open.
@@ -34,7 +37,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- Messages that report success, a warning or an error are easier to read in the light theme: their text colours missed the 4.5:1 contrast that the rest of the app keeps.
+- Messages that report success, a warning or an error are easier to read in the light theme, and so is the "Rejected" badge: their text colours missed the 4.5:1 contrast that the rest of the app keeps.
 - Table headings no longer wrap: in Chinese a heading next to a wide column broke after every character ("報價單" took three lines in Customers).
 - In the quote editor on a 1280px screen with the preview open, the item name field was about ten characters wide. It is wider now, and the number columns are narrower.
 - Clicking a button in a message (Undo, Reload…) no longer takes focus, which could make a menu opened right afterwards close by itself once the messages went away.

@@ -17,6 +17,7 @@ import {
   type SettingsLayer,
   type SmtpSecurity,
 } from "@/lib/settings/schema";
+import { parsePublicUrl } from "@/lib/public-url";
 import { validateQuoteNumberPattern } from "@/lib/quote-number";
 import type { BrandingKind } from "@/lib/settings/types";
 
@@ -186,6 +187,7 @@ export function getEnvSettings(env: Env = process.env): EnvSettings {
       defaultTaxRate: parseTaxRate(env.DEFAULT_TAX_RATE),
       defaultNotes: cleanMultiline(env.DEFAULT_NOTES),
       defaultTerms: cleanMultiline(env.DEFAULT_TERMS),
+      publicUrl: parsePublicUrl(clean(env.APP_URL)) ?? undefined,
     }),
     money: compact({
       // Kept lenient (any 3 letters) like before: Intl formats unknown codes.

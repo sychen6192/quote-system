@@ -1,0 +1,210 @@
+// The page where a customer reads a quote and answers it, without signing in:
+// its address, who opened it, and the answer. Also see app/[locale]/q/[token].
+import "server-only";
+import { createHash } from "node:crypto";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { quotationItems, quotations, quoteAnswers, quoteLinks, users } from "@/db/schema";
+import type { Viewer } from "@/lib/auth/accounts";
+import { formValuesFromRecord, type QuoteRecord } from "@/lib/quote-view";
+import type { QuoteAnswer } from "@/lib/schemas/quote-answer";
+import { newShareKey, shareKeyOf } from "@/lib/server/share-token";
+import { displayStatus, normalizeStatus } from "@/lib/status";
+import { recordQuoteEvent, type DbExecutor } from "@/services/events";
+
+/** Relational `with` clause: the customer's answer that stands, if there is one. */
+export const standingAnswer = {
+  where: isNull(quoteAnswers.withdrawnAt),
+  orderBy: [desc(quoteAnswers.id)],
+  limit: 1,
+};
+
+const CUSTOMER: Viewer = { user: null, isAdmin: false };
+
+/**
+ * The key of the quote's link, which is made if there is none; null without
+ * such a quote. With `markSent` a draft becomes sent: once the customer has
+ * the address, the quote is with them.
+ *
+ * @param origin where the viewer uses the app, kept for the email about the answer
+ */
+export async function ensureQuoteLink(
+  viewer: Viewer,
+  quoteId: number,
+  { markSent, origin }: { markSent: boolean; origin: string | null }
+): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    const [quote] = await tx
+      .select({ status: quotations.status })
+      .from(quotations)
+      .where(eq(quotations.id, quoteId))
+      .for("update");
+    if (!quote) return null;
+    // Not joined above: whoever had to wait for the lock would miss the link made meanwhile.
+    const [link] = await tx.select({ key: quoteLinks.key }).from(quoteLinks).where(eq(quoteLinks.quoteId, quoteId));
+
+    let key = link?.key;
+    if (!key) {
+      key = newShareKey();
+      await tx.insert(quoteLinks).values({ quoteId, key, createdBy: viewer.user?.id ?? null, origin });
+      await recordQuoteEvent(tx, viewer, quoteId, "link_created");
+    }
+    const from = normalizeStatus(quote.status);
+    if (markSent && from === "draft") {
+      const now = new Date();
+      await tx
+        .update(quotations)
+        .set({ status: "sent", sentAt: now, updatedAt: now })
+        .where(eq(quotations.id, quoteId));
+      await recordQuoteEvent(tx, viewer, quoteId, "status_changed", { from, to: "sent" });
+    }
+    return key;
+  });
+}
+
+/** The address stops working for good: a new link gets a new one. */
+export async function removeQuoteLink(viewer: Viewer, quoteId: number): Promise<void> {
+  await db.transaction(async (tx) => {
+    const removed = await tx
+      .delete(quoteLinks)
+      .where(eq(quoteLinks.quoteId, quoteId))
+      .returning({ quoteId: quoteLinks.quoteId });
+    if (removed.length > 0) await recordQuoteEvent(tx, viewer, quoteId, "link_removed");
+  });
+}
+
+/** Whoever made the link: their address, as long as they still have an account, and where they use the app. */
+export async function linkCreator(quoteId: number): Promise<{ email: string | null; origin: string | null }> {
+  const [row] = await db
+    .select({ email: users.email, origin: quoteLinks.origin })
+    .from(quoteLinks)
+    .leftJoin(users, and(eq(users.id, quoteLinks.createdBy), eq(users.active, true)))
+    .where(eq(quoteLinks.quoteId, quoteId))
+    .limit(1);
+  return row ?? { email: null, origin: null };
+}
+
+function sharedQuote(executor: DbExecutor, quoteId: number) {
+  return executor.query.quotations.findFirst({
+    where: eq(quotations.id, quoteId),
+    with: {
+      customer: true,
+      items: { orderBy: [asc(quotationItems.position), asc(quotationItems.id)] },
+      answers: standingAnswer,
+    },
+  });
+}
+
+export type SharedQuote = NonNullable<Awaited<ReturnType<typeof sharedQuote>>>;
+
+async function quoteIdOf(token: string): Promise<number | null> {
+  const key = shareKeyOf(token);
+  if (!key) return null;
+  const [row] = await db
+    .select({ quoteId: quoteLinks.quoteId })
+    .from(quoteLinks)
+    .where(eq(quoteLinks.key, key))
+    .limit(1);
+  return row?.quoteId ?? null;
+}
+
+/** The quote behind a customer's link, or null once the link is gone. */
+export async function findSharedQuote(token: string): Promise<SharedQuote | null> {
+  const quoteId = await quoteIdOf(token);
+  return quoteId === null ? null : ((await sharedQuote(db, quoteId)) ?? null);
+}
+
+/** The same, unless it was taken back to draft: then its content is nobody's business yet. */
+export async function findOpenSharedQuote(token: string): Promise<SharedQuote | null> {
+  const quote = await findSharedQuote(token);
+  return quote && normalizeStatus(quote.status) !== "draft" ? quote : null;
+}
+
+/** Counts the customer opening their page; the first time also goes into the activity log. */
+export async function recordQuoteView(token: string): Promise<void> {
+  const key = shareKeyOf(token);
+  if (!key) return;
+  await db.transaction(async (tx) => {
+    const [link] = await tx
+      .update(quoteLinks)
+      .set({ viewCount: sql`${quoteLinks.viewCount} + 1`, lastViewedAt: new Date() })
+      .where(eq(quoteLinks.key, key))
+      .returning({ quoteId: quoteLinks.quoteId, viewCount: quoteLinks.viewCount });
+    if (link?.viewCount === 1) await recordQuoteEvent(tx, CUSTOMER, link.quoteId, "viewed");
+  });
+}
+
+/**
+ * Names the content a customer was shown. Their answer brings it back, so
+ * nobody accepts an edit they have not seen; a change of status is no edit.
+ */
+export function quoteContentVersion(quote: QuoteRecord): string {
+  return createHash("sha256").update(JSON.stringify(formValuesFromRecord(quote))).digest("base64url");
+}
+
+/** Why an answer was not taken: no such link, taken back to draft, answered before, too late, or edited meanwhile. */
+export type AnswerRefusal = "gone" | "draft" | "answered" | "expired" | "changed";
+
+export type AnswerContext = {
+  /** YYYY-MM-DD in the business timezone */
+  today: string;
+  ip: string;
+  userAgent: string | null;
+  /** the person signed in on the device it was given on, if any */
+  staff: Viewer | null;
+};
+
+/** Takes the customer's answer and sets the quote's status accordingly. */
+export async function answerQuote(
+  token: string,
+  answer: QuoteAnswer,
+  { today, ip, userAgent, staff }: AnswerContext
+): Promise<{ quote: SharedQuote; refusal: null } | { quote: null; refusal: AnswerRefusal }> {
+  const refuse = (refusal: AnswerRefusal) => ({ quote: null, refusal });
+  const quoteId = await quoteIdOf(token);
+  if (quoteId === null) return refuse("gone");
+
+  return db.transaction(async (tx) => {
+    await tx.select({ id: quotations.id }).from(quotations).where(eq(quotations.id, quoteId)).for("update");
+    const quote = await sharedQuote(tx, quoteId);
+    if (!quote) return refuse("gone");
+    const status = displayStatus(quote.status, quote.validUntil, today);
+    if (normalizeStatus(quote.status) === "draft") return refuse("draft");
+    if (status === "accepted" || status === "rejected") return refuse("answered");
+    if (status === "expired") return refuse("expired");
+    if (quoteContentVersion(quote) !== answer.version) return refuse("changed");
+
+    const now = new Date();
+    const { decision, name, comment, signature } = answer;
+    await tx.insert(quoteAnswers).values({
+      quoteId,
+      decision,
+      name,
+      comment,
+      signature,
+      inPerson: staff !== null,
+      ip,
+      userAgent,
+      createdAt: now,
+    });
+    await tx
+      .update(quotations)
+      .set({ status: decision === "accepted" ? "accepted" : "rejected", decidedAt: now, updatedAt: now })
+      .where(eq(quotations.id, quoteId));
+    await recordQuoteEvent(tx, staff ?? CUSTOMER, quoteId, "answered", {
+      decision,
+      name,
+      comment,
+      inPerson: staff !== null,
+    });
+    return { quote: (await sharedQuote(tx, quoteId)) ?? quote, refusal: null };
+  });
+}
+
+/** The customer's answer no longer stands, e.g. because the quote was reopened. */
+export async function withdrawAnswer(tx: DbExecutor, quoteId: number): Promise<void> {
+  await tx
+    .update(quoteAnswers)
+    .set({ withdrawnAt: new Date() })
+    .where(and(eq(quoteAnswers.quoteId, quoteId), isNull(quoteAnswers.withdrawnAt)));
+}

@@ -1,0 +1,59 @@
+{
+  "title": "報價單 {number}",
+  "description": "線上檢視報價單、簽名接受或下載 PDF。",
+  "total": "總計",
+  "validUntil": "有效期限 {date}",
+  "daysLeft": "{days, plural, =0 {今天到期} other {剩 # 天}}",
+  "downloadPdf": "下載 PDF",
+  "contact": "聯絡我們",
+  "optional": "選填",
+  "cancel": "取消",
+  "accepted": "已接受",
+  "declined": "已婉拒",
+  "expired": {
+    "title": "此報價單已於 {date} 過期",
+    "hint": "請與我們聯絡，取得新的報價。"
+  },
+  "gone": {
+    "title": "這個連結已失效",
+    "description": "請向寄給您的人索取新的連結。"
+  },
+  "draft": {
+    "title": "報價單更新中",
+    "description": "完成後，用同一個連結就能檢視。"
+  },
+  "staff": {
+    "note": "這是客戶看到的頁面。在這台裝置上接受，會記錄為現場簽署。",
+    "noteAnswered": "這是客戶看到的頁面。",
+    "back": "返回報價單"
+  },
+  "accept": {
+    "open": "接受報價",
+    "title": "接受報價",
+    "description": "報價單 {number}，總計 {total}",
+    "name": "您的姓名",
+    "signature": "簽名",
+    "signHere": "在這裡簽名",
+    "clear": "清除",
+    "agreement": "按下「接受報價」，即表示您同意此報價單的內容與條款。",
+    "submit": "接受報價",
+    "done": "已接受報價，謝謝您。"
+  },
+  "decline": {
+    "open": "婉拒",
+    "title": "婉拒報價",
+    "description": "報價單 {number}",
+    "comment": "原因",
+    "submit": "婉拒",
+    "done": "已通知我們，謝謝您。"
+  },
+  "errors": {
+    "changed": "報價單的內容剛剛更新了，請確認後再回覆。",
+    "answered": "這份報價單已經回覆過了。",
+    "expired": "此報價單已過期，請與我們聯絡。",
+    "unavailable": "目前無法回覆這份報價單，請與我們聯絡。",
+    "rateLimited": "嘗試次數過多，請稍後再試。",
+    "invalid": "請檢查姓名與簽名後再試一次。",
+    "failed": "無法送出，請檢查網路後再試一次。"
+  }
+}

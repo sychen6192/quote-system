@@ -36,5 +36,6 @@
   "needsAuthSecret": "請先在 .env 設定 AUTH_SECRET，才能在這裡儲存。",
   "passwordTooShort": "密碼至少要 10 個字元。",
   "wrongPassword": "目前的密碼不正確。",
-  "emailTaken": "這個電子郵件已經有帳號了。"
+  "emailTaken": "這個電子郵件已經有帳號了。",
+  "invalidPublicUrl": "請輸入網站位址，例如 https://quote.example.com，後面不要加路徑。"
 }

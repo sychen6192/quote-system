@@ -2,7 +2,7 @@
 // PDF all render a QuoteView, and both constructors go through
 // calculateQuoteFinancials, so the preview always equals what gets saved.
 // Client-safe: only type imports from the DB schema.
-import type { customers, quotationItems, quotations } from "@/db/schema";
+import type { customers, quotationItems, quotations, quoteAnswers } from "@/db/schema";
 import { toIsoDate } from "@/lib/dates";
 import {
   calculateQuoteFinancials,
@@ -14,6 +14,7 @@ import {
   type QuoteFinancials,
 } from "@/lib/money";
 import type { QuoteFormData, QuoteFormValues } from "@/lib/schemas/quote";
+import type { Signature } from "@/lib/signature";
 import { displayStatus, normalizeStatus, type DisplayStatus, type QuoteStatus } from "@/lib/status";
 
 export type QuoteViewCustomer = {
@@ -35,6 +36,15 @@ export type QuoteViewItem = {
   isTaxable: boolean;
   /** cents */
   amount: number;
+};
+
+/** Who accepted the quote on its customer page. */
+export type QuoteAcceptance = {
+  name: string;
+  /** ISO timestamp */
+  at: string;
+  /** null when they only typed their name */
+  signature: Signature | null;
 };
 
 export type QuoteView = {
@@ -63,15 +73,20 @@ export type QuoteView = {
   deliveryDate: string | null;
   notes: string | null;
   terms: string | null;
+  /** null unless the customer accepted online */
+  acceptance: QuoteAcceptance | null;
 };
 
 type QuoteRow = typeof quotations.$inferSelect;
 type CustomerRow = typeof customers.$inferSelect;
 type ItemRow = typeof quotationItems.$inferSelect;
+type AnswerRow = typeof quoteAnswers.$inferSelect;
 
 export type QuoteRecord = QuoteRow & {
   customer: CustomerRow | null;
   items: ItemRow[];
+  /** the customer's answer that stands, if loaded (services/quote-links standingAnswer) */
+  answers?: AnswerRow[];
 };
 
 function text(value: string | null | undefined): string | null {
@@ -90,6 +105,11 @@ function lenientNumber(value: unknown): number {
 
 function sortItems(items: ItemRow[]): ItemRow[] {
   return [...items].sort((a, b) => a.position - b.position || a.id - b.id);
+}
+
+function acceptanceOf(status: QuoteStatus, answer: AnswerRow | undefined): QuoteAcceptance | null {
+  if (status !== "accepted" || answer?.decision !== "accepted") return null;
+  return { name: answer.name ?? "", at: answer.createdAt.toISOString(), signature: answer.signature };
 }
 
 export type QuoteMoneyOptions = {
@@ -155,6 +175,7 @@ export function quoteViewFromRecord(
     deliveryDate: toIsoDate(row.shippingDate),
     notes: text(row.notes),
     terms: text(row.terms),
+    acceptance: acceptanceOf(status, row.answers?.[0]),
   };
 }
 
@@ -231,6 +252,7 @@ export function quoteViewFromForm(
     deliveryDate: toIsoDate(values.shippingDate ?? null),
     notes: text(values.notes),
     terms: text(values.terms),
+    acceptance: null,
   };
 }
 

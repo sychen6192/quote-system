@@ -38,21 +38,9 @@ import {
   type QuoteListParams,
 } from "@/services/quotes";
 import { getSettings } from "@/services/settings";
+import { describeDb, useTestDatabase } from "../../helpers/test-database";
 import { testSettings } from "../actions/helpers";
 
-const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
-const describeDb = TEST_DATABASE_URL ? describe : describe.skip;
-
-// The suite truncates every quote table: refuse the app's own database name
-// (docker-compose / README default) in case a real DATABASE_URL is pasted in.
-if (TEST_DATABASE_URL) {
-  const name = decodeURIComponent(new URL(TEST_DATABASE_URL).pathname.replace(/^\//, ""));
-  if (name === "quote-system") {
-    throw new Error(
-      `Refusing to run destructive DB tests against "${name}"; point TEST_DATABASE_URL at a throwaway database.`
-    );
-  }
-}
 const TODAY = "2026-10-09";
 
 function input(overrides: Record<string, unknown> = {}) {
@@ -104,18 +92,11 @@ async function reset() {
 }
 
 describeDb("quotes against Postgres", () => {
-  beforeAll(async () => {
-    process.env.DATABASE_URL = TEST_DATABASE_URL;
-    await closeDb();
-  });
+  useTestDatabase();
 
   beforeEach(async () => {
     (getSettings as jest.Mock).mockResolvedValue(testSettings());
     await reset();
-  });
-
-  afterAll(async () => {
-    await closeDb();
   });
 
   describe("createQuote + numbering", () => {
@@ -616,7 +597,7 @@ describeDb("quotes against Postgres", () => {
   // Columns are timestamp without time zone, read as UTC: a server whose
   // TimeZone is Asia/Taipei must not put database-written times 8 h ahead.
   describe("session time zone", () => {
-    const dbName = () => new URL(TEST_DATABASE_URL!).pathname.slice(1);
+    const dbName = () => new URL(process.env.DATABASE_URL!).pathname.slice(1);
 
     afterEach(async () => {
       await db.execute(sql.raw(`alter database "${dbName()}" reset timezone`));

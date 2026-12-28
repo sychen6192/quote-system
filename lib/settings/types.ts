@@ -33,6 +33,8 @@ export type EffectiveSettings = {
     defaultSalesperson: string;
     showAmountInWords: boolean;
     footerText: string;
+    /** origin of the customers' links, e.g. https://quote.example.com; "" = whatever staff use */
+    publicUrl: string;
   };
   money: {
     currency: string;
