@@ -85,7 +85,7 @@ const NOT_THE_PRICE = new RegExp(
     // Not "原廠價" or "預購價", which are what customers pay.
     "(?:^|[^\\p{Script=Han}]|工)廠價(?!直)|出廠|廠商(?:報|單|售)?價|(?:^|[^\\p{Script=Han}]|進)購價|拿貨|批貨|叫貨|進口價|到岸|同行",
     "\\b(?:factory|landed|paid\\s+price|price\\s+paid)\\b",
-    "毛利|利潤|\\b(?:margin|profit|mark-?up)\\b",
+    "毛利|利潤|\\b(?:margin|(?<!non-?)profit|mark-?up)\\b",
     // What it used to cost.
     "舊|原價|原(?:售|單|定)價|上次|前次|去年|(?:調整|調漲|調降|調價|漲價|變更)前|\\b(?:old|previous|prev|last|former|was|compare)\\b",
     "最低|最高|平均|\\b(?:average|avg|lowest|highest|minimum|min|maximum|max)\\b\\W*(?:\\w+\\s+)?price",
@@ -108,23 +108,19 @@ const isFee = (title: string) => FEES.has(titleKey(title)) || /費$|fees?$/.test
 /** Titles over numbers that are no prices at all. */
 const OTHER_NUMBERS =
   /項次|序|編號|代號|代碼|料號|品號|貨號|條碼|數|庫存|存量|訂購量|重量|尺寸|容量|電話|日期|時間|^#$|code|number|barcode|\b(?:no|id|sku|ref|ean|upc|qty|quantity|stock|moq|weight|size|date|duration|hours|minutes)\b/;
-/** And what numbers measure or count, as a title over nothing else. */
+/** And what numbers beside a price measure or count. */
 const MEASURE = new RegExp(
   [
-    "名額|座位|年份|年度|分鐘|小時|每[箱盒包組打]|裝箱|包裝|入$|長度|寬度|高度|深度|厚度|直徑|口徑|熱量|大卡|紅利|保固|交期|現貨|在庫|公[斤克升分尺]|毫[升米]|率$|訂量",
-    "^(?:長|寬|高|深|厚|天|日|年|月|週|時|分|頁|瓦|坪|席|堂|節|次)$",
-    "\\b(?:days?|nights?|weeks?|months?|years?|mins?|hrs?|vintage|seats?|users?|people|persons?|pax|places|pages?|packs?|cases?|cartons?|ctn|pcs|pieces?)\\b",
-    "\\b(?:length|width|height|depth|thickness|diameter|watts?|volts?|amps?|k?cal|calories|points?|warranty|lead\\s?time|capacity|volume|kgs?|lbs?|oz|ml|cc|cm|mm|[gmt]b|[gmwvl]|eu|uk|us)\\b",
+    "名額|座位|年份|^年度$|分鐘|小時|每[箱盒包組打]|裝箱|包裝|入$|長度|寬度|高度|深度|厚度|直徑|口徑|面積|體積|樓|熱量|大卡|紅利|保固|交期|現貨|在庫|公[斤克升分尺]|毫[升米]|率$|(?<!大)量$|評[分價]|排名",
+    "電[壓流]|馬力|轉速|壓力|溫度|[房桌圖件批色]號|^(?:長|寬|高|深|厚|天|日|年|月|週|時|分|頁|瓦|坪|席|堂|節|次)$",
+    "\\b(?:days?|nights?|weeks?|months?|years?|mins?|hrs?|vintage|seats?|users?|people|persons?|pax|places|pages?|ctn|pcs|pieces?)\\b",
+    "\\b(?:length|width|height|depth|thickness|diameter|area|watts?|volts?|voltage|amps?|power|rpm|hp|speed|k?cal|calories|points?|rating|reviews|rank|warranty|lead\\s?time|capacity|volume)\\b",
+    "\\b(?:kgs?|lbs?|oz|ml|cc|cm|mm|[gmt]b|[gmwvl]|eu|uk|us)\\b",
   ].join("|")
 );
-/** What a second price is called without the word: "批發", "Members", "2026年", "100+", "大杯". */
-const PRICE_KIND = new RegExp(
-  [
-    "會員|vip|經銷|批發|零售|[大中小]盤|盤商|同業|團購|團體|員工|學生|優惠|特價|特惠|促銷|折扣|折後|現金|刷卡|月結|網路|門市|外帶|內用|早鳥|預購|平日|假日|旺季|淡季|一般|原廠|副廠",
-    "^(?:19|20)\\d\\d\\s*年?$|^\\d+\\s*(?:\\+|[個件片支張]?以上|[~-]\\s*\\d)|[大中小]\\s*[杯份碗盤瓶包箱罐]|^(?:[大中小]|s|m|l|xl)$",
-    "\\b(?:members?|dealers?|wholesale|retail|distributors?|resellers?|partners?|students?|staff|online|sale|special|promo\\w*|trade|standard|regular|weekdays?|weekends?|small|medium|large)\\b",
-  ].join("|")
-);
+/** "60分鐘", "6入", "100 pcs", "Qty 10+": with a number it is what the price below is for. */
+const AMOUNT = /^(?:(?:qty|quantity|moq|數量)\.?\s*)?\d[\d,.]*(?:\s*[-~–+]\s*\d*)?\s*\p{L}{0,8}\.?$/u;
+const CODES = /編號|代號|代碼|料號|品號|貨號|條碼|code|\b(?:no|sku|ref|ean|upc)\b/;
 
 /** What a list calls itself, which is the title of no column: "2026 年產品價格表". */
 const DOCUMENT = /價格?表|目表|價單(?![價位])|一覽|\bprice\s?list\b|\bcatalog(?!(?:ue)?\s+(?:price|rate))/;
@@ -215,9 +211,17 @@ const CONDITIONS = new RegExp(CONDITION.source, "g");
 /** What is said beside each other in a clause: "以上價格含稅、運費另加", "含稅外加運費", "incl. VAT - other sizes on request". */
 const BESIDE = /、|\s[-–—]\s|\s*[/|]\s*|(?<=[\p{Script=Han})%a-z])\s+(?=[\p{Script=Han}(])|(?<=稅)(?=(?:外加|另加|加收)\p{Script=Han})/u;
 
+/** "Prices include parts, labour & VAT": the commas in it part no clauses. */
+const INCLUDED_LIST = new RegExp(
+  `\\bincl\\w*\\b(?:(?!\\b(?:is|are|but|not|except|excl\\w*|plus|without|no)\\b)[^.;\\n]){1,80}?(?:\\band\\b|&)\\s*(?:\\d+\\s*%\\s*)?(?:sales\\s+)?${TAX_EN}(?=\\s*(?:$|[.;)\\n]))`,
+  "g"
+);
+
 /** Its sentences and what commas part in them; the dot of "incl." ends none. */
 const clausesOf = (text: string) =>
-  normal(text).split(/[,。;\n]|(?<!\b(?:incl|excl|inc|exc|ex|approx|no|vs|min|max))[.!?]\s+/);
+  normal(text)
+    .replace(INCLUDED_LIST, (list) => list.replace(/,/g, "、"))
+    .split(/[,。;\n]|(?<!\b(?:incl|excl|inc|exc|ex|approx|no|vs|min|max))[.!?]\s+/);
 
 function taxInClause(clause: string): boolean | null {
   if (WITHOUT_TAX.test(clause)) return false;
@@ -267,12 +271,33 @@ const taxRateSaid = (text: string): number | null =>
 const TAX_REMARK =
   /^(?:[應價格單售報已均皆內外含未不稅金營業加值另計後前運費及\d%\s()[\]:*※、+./-]|price\w*|tax|vat|gst|incl\w*|excl\w*|with|without|plus|before|after|of|no|net|inc|ex)+$/;
 const ABOUT_TAX = new RegExp(TAX, "u");
+const PARTS = new RegExp(`([,，。;；\\n]|${BESIDE.source})`, "u");
+const isTaxRemark = (part: string) => TAX_REMARK.test(normal(part).trim()) && taxSaid(part) !== null;
 
-/** What a line says about the tax in its price: "含稅" in any column, "內含" in one that is about tax. */
-function taxRemark(cell: string, title = ""): boolean | null {
+/** How lines are ticked, or not, in a column that asks something. */
+const TICKED = ["是", "有", "要", "y", "yes", "true", "1", "v", "✓", "✔", "√", "☑", "✅", "o", "○", "●"];
+const NOT_TICKED = ["否", "不", "無", "n", "no", "false", "0", "x", "✗", "✕", "✖", "×", "❌"];
+
+/** What a tick below this title says: true below "是否含稅", false below "未稅", null where the title does not ask for the tax. */
+const taxAsked = (title: string): boolean | null =>
+  theOnly(normal(title).replace("含不含", "含").split(/[/|]/).map((part) => taxSaid(part)));
+
+/** What a line says about the tax in its price: "含稅" in any column, "內含" in one about tax, and a tick where that is `asked`. */
+function taxRemark(cell: string, title = "", asked: boolean | null = null): boolean | null {
   if (cell.length > 40) return null;
-  if (ABOUT_TAX.test(normal(title))) return taxSaid(`${cell}稅`) ?? taxSaid(`tax ${cell}`);
-  return TAX_REMARK.test(normal(cell)) ? taxSaid(cell) : null;
+  const text = normal(cell).trim();
+  if (!ABOUT_TAX.test(normal(title))) return text.split(PARTS).some(isTaxRemark) ? taxSaid(text) : null;
+  const said = taxSaid(`${text}稅`) ?? taxSaid(`tax ${text.replace(/^inc\b/, "incl").replace(/^ex\b/, "excl")}`);
+  if (said !== null || asked === null) return said;
+  return TICKED.includes(text) ? asked : NOT_TICKED.includes(text) ? !asked : null;
+}
+
+/** "含稅，現貨" → "現貨": what a line says about the tax is about the price in the table, not about the one that goes on a quote. */
+function withoutTaxRemark(text: string): string {
+  // The parts have what is between them at the odd places.
+  const parts = text.split(PARTS);
+  const kept = [...parts.keys()].filter((index) => index % 2 === 0 && !isTaxRemark(parts[index]));
+  return kept.map((index, n) => (n > 0 ? parts[index - 1] : "") + parts[index]).join("").trim();
 }
 
 const CURRENCY_WORDS: Record<string, string> = {
@@ -432,6 +457,30 @@ function priceColumns(candidates: number[], { products, titles, currencies, curr
   return filled.filter((index) => rank(index) === best);
 }
 
+const RATE_OF_SUM = "(?:\\d+(?:\\.\\d+)?%)?";
+const TAX_OF_SUM = `${RATE_OF_SUM}(?:sales)?(?:tax(?:es)?|vat|gst)`;
+/** What a quote comes to and how it is paid, without spaces and brackets: "合計", "營業稅5%", "Total incl. VAT", "訂金30%". */
+const ADDED_UP = new RegExp(
+  [
+    "(?:合計|總計|小計|共計|總價|總額|總金額|總和)(?:金額|未稅|含稅|[零一二三四五六七八九十百千萬壹貳參肆伍陸柒捌玖拾佰仟億]+[整正]?)*$",
+    `^${RATE_OF_SUM}(?:加值|增值|營業|消費|銷售)*稅(?:金|額|率|款)?${RATE_OF_SUM}(?:外加|另計|內含)?$`,
+    "(?:應付|應收|實付|實收)(?:總|淨)?(?:金額|款項?|餘額)$",
+    "^(?:專案|本案|全案|特別|最終)?(?:優惠|折扣|折讓|議價|成交)後?(?:總?價格?|金額)?$",
+    `^(?:第?[一二三四五六\\d]+期款?|(?:簽約|期中|驗收)款|[訂定]金|頭期?款|尾款|餘款|保留款)${RATE_OF_SUM}$`,
+    "sub-?totals?$",
+    `^(?:grand|net|gross|order|quote|quotation|invoice|project|overall|final|estimated)*totals?(?:amount|price|cost|sum|net|gross|due|payable|topay)*(?:(?:incl?|excl?|ex|including|excluding|inclusiveof|exclusiveof|before|after|with|without|plus)\\.?${TAX_OF_SUM}|${TAX_OF_SUM}(?:incl?|excl?|ex|included|excluded)\\.?)?$`,
+    "^(?:amount|balance)(?:due|payable|topay|outstanding)$",
+    `^(?:plus)?${TAX_OF_SUM}(?:@|at)?${RATE_OF_SUM}$`,
+    `^(?:\\d+%deposit|deposit\\d+%|discount${RATE_OF_SUM})$`,
+  ].join("|"),
+  "i"
+);
+const isAddedUp = (cell: string) => {
+  // "VAT (20%)", but not what else is in brackets
+  const text = cell.slice(0, 100).normalize("NFKC").replace(/\((?!\d[\d.]*\s*%\)).*?\)|[():]/g, "");
+  return ADDED_UP.test(withoutCurrency(text).replace(/\.$/, ""));
+};
+
 type Columns = {
   columns: ColumnMap;
   /** there are several prices, or numbers that may be some, and only the user can know which to quote */
@@ -527,8 +576,10 @@ const isCurrencyOnly = (title: string) => title.trim() !== "" && /^[百千仟萬
 /** What the titles stand for; `currency` is preferred where there are prices in several. */
 function matchTitles({ products, titles, currencies, currency }: Prices): Columns {
   const columns = { ...NO_COLUMNS };
+  // Without headings, notes and what a quote comes to, which have no number.
+  const lines = products.slice(0, 200).filter(({ cells }) => texts(cells).length > 1 && !cells.some(isAddedUp));
   const numbered = titles.flatMap((title, index) =>
-    MAYBE_NUMBERS.has(titleKey(title)) && most(columnOf(products, index), (cell) => LINE_NUMBER.test(cell)) ? [index] : []
+    MAYBE_NUMBERS.has(titleKey(title)) && most(columnOf(lines, index), (cell) => LINE_NUMBER.test(cell)) ? [index] : []
   );
   const free = new Set(titles.keys());
   const priced = [...free].filter((index) => titleFit("unitPrice", titles[index]) !== null || isCurrencyOnly(titles[index]));
@@ -588,30 +639,25 @@ function matchTitles({ products, titles, currencies, currency }: Prices): Column
   const others = [...free].filter((index) => {
     const cells = columnOf(products, index);
     const title = titleText(titles[index]);
-    return (
-      !Object.values(columns).includes(index) &&
-      !OTHER_NUMBERS.test(title) &&
-      !MEASURE.test(title.replace(/\(.*?\)/g, " ").trim()) &&
-      !countsUp(cells) &&
-      most(cells, isNumber)
-    );
+    const plain = title.replace(/\(.*?\)/g, " ").trim();
+    const isNoPrice = OTHER_NUMBERS.test(title) || (prices.length > 0 && MEASURE.test(plain));
+    return !Object.values(columns).includes(index) && (AMOUNT.test(plain) || !isNoPrice) && !countsUp(cells) && most(cells, isNumber);
   });
-  // Beside a column that says price, another may be one too when its title could be a kind of price and its numbers
-  // go along. Beside a fee, any numbers may be the rest of the price.
+  // Beside a column that says price, any other whose numbers go along with it may be one too: "實售", "Contractor",
+  // "100 pcs". Beside a fee, any numbers may be the rest of the price.
   const isAnother = (index: number) => {
+    const title = titleText(titles[index]);
     // "材料" is no second name when there are numbers below it.
     const known = PRODUCT_COLUMNS.some((column) => column !== "name" && titleFit(column, titles[index]) !== null);
-    if (known || NOT_THE_PRICE.test(titleText(titles[index]))) return false;
-    if (priced.length === 0 && named.length === 0) return true;
-    const isKind = titles[index].trim() === "" || PRICE_KIND.test(titleText(titles[index])) || currencyOfCells(products, index) !== null;
-    return isKind && !isFee(titles[index]) && goAlong(products, prices[0], index);
+    if (known || NOT_THE_PRICE.test(title) || TRADE_TERMS.test(title)) return false;
+    return (priced.length === 0 && named.length === 0) || (!isFee(titles[index]) && goAlong(products, prices[0], index));
   };
   const priceUnclear = prices.length > 1 || others.some((index) => prices.length === 0 || isAnother(index));
   if (!priceUnclear) columns.unitPrice = prices[0] ?? null;
   if (columns.description === null) {
     const taken = Object.values(columns);
     const rest = [...free].filter((index) => !taken.includes(index) && !numbered.includes(index) && !countsUp(columnOf(products, index)));
-    const codes = rest.filter((index) => /編號|代號|代碼|料號|品號|貨號|條碼|code|\b(?:no|sku|ref|ean|upc)\b/.test(titleText(titles[index])));
+    const codes = rest.filter((index) => CODES.test(titleText(titles[index])));
     const words = rest.filter((index) => !codes.includes(index) && !most(columnOf(products, index), isPriceCell));
     columns.description = tellsApart(products, columns.name, [...words, ...codes]);
   }
@@ -882,10 +928,9 @@ export function readPrice(cell: string, currency: string, scale = 1): number | n
 }
 
 const YES = new Set([
-  "應稅", "應", "課稅", "是", "有", "要", "y", "yes", "true", "1", "v", "✓", "✔", "o", "○", "taxable",
-  "含稅", "內含", "未稅", "外加", "稅內含", "稅外加", "應稅內含", "應稅外加",
+  ...TICKED, "應稅", "應", "課稅", "taxable", "含稅", "內含", "未稅", "外加", "稅內含", "稅外加", "應稅內含", "應稅外加",
 ]);
-const NO = new Set(["免稅", "免", "零稅率", "不課稅", "否", "不", "無", "n", "no", "false", "0", "x", "✗", "✕", "×", "exempt"]);
+const NO = new Set([...NOT_TICKED, "免稅", "免", "零稅率", "不課稅", "exempt"]);
 
 /** Undefined when it says neither; an empty cell is taxable, like a new line of a quote. */
 export function parseTaxable(cell: string): boolean | undefined {
@@ -961,37 +1006,35 @@ export type PriceReading = {
 
 /**
  * "1,200" without quotes is two cells of a CSV. Returns what finds the price
- * that a line has in two: when the line is longer than the titles, or has a
- * number where others have words, unless its price is like theirs without that.
+ * that a line may have in two. A line longer than the titles always has; no
+ * other has where cells with a comma are in quotes, or where the next column
+ * is for numbers and the first of the two is a price like the others.
  */
 function pricesInTwo(titles: SheetRow | null, products: SheetRow[], price: number): (line: SheetRow) => string | null {
   const whole = ({ cells, commas }: SheetRow): string | null => {
     const [first, rest] = [(cells[price] ?? "").trim(), (cells[price + 1] ?? "").trim()];
     return commas && /(?<!\d)\d{1,3}$/.test(first) && /^\d{3}(?![\d\p{L}])/u.test(rest) ? `${first},${rest}` : null;
   };
-  const title = normal(titles?.cells[price + 1] ?? "");
-  const hasNumbers =
-    title !== "" && !/備註|備注|說明|單位$|note|remark|^units?$/.test(title) && most(columnOf(products, price + 1), isNumber, 0.6);
+  const isQuoted = products.some(({ cells }) => cells.some((cell) => cell.includes(",")));
+  const title = titleText(titles?.cells[price + 1] ?? "");
+  const isForWords = title === "" || /備註|備注|說明|單位$|note|remark|^units?$/.test(title);
+  const next = columnOf(products, price + 1);
+  const isForNumbers =
+    (OTHER_NUMBERS.test(title) || NOT_THE_PRICE.test(title) || most(next, isNumber, 0.6)) &&
+    // The rest of 35,050 is no count, but may be a code.
+    (CODES.test(title) || !next.some((cell) => /^0\d/.test(cell)));
   const others = products.flatMap((line) => (whole(line) === null ? [numberIn(line.cells[price])] : [])).filter((value) => value > 0);
   const middle = others.sort((a, b) => a - b)[Math.floor(others.length / 2)];
+  const hasThousands = others.some((value) => value >= 1000);
   const distance = (cell: string) => Math.abs(Math.log((numberIn(cell) || 1) / middle));
   return (line) => {
     const both = whole(line);
     if (both === null || (titles !== null && line.cells.length > titles.cells.length)) return both;
-    const first = distance(line.cells[price]);
-    return hasNumbers || (first < Math.log(10) && first < distance(both)) ? null : both;
+    if (isQuoted) return null;
+    const isOdd = distance(line.cells[price]) > Math.log(10) && distance(both) < distance(line.cells[price]);
+    return !isForWords && (hasThousands || (isForNumbers && !isOdd)) ? null : both;
   };
 }
-
-/** What a quote comes to, at its end: "合計", "營業稅 5%", "Grand total (incl. VAT)". */
-const ADDED_UP = new RegExp(
-  [
-    "^(?:未稅|含稅|稅前|稅後)?(?:合計|總計|小計|總價|總額|總金額)(?:金額)?$",
-    "^(?:營業)?稅(?:金|額)?(?:\\d+(?:\\.\\d+)?%)?$",
-    "^(?:sub|grand)?-?total(?:amount|due)?$",
-    "^(?:sales)?(?:tax|vat|gst)(?:\\d+(?:\\.\\d+)?%)?$",
-  ].join("|")
-);
 
 /** The products in a table, at prices before tax. */
 export function readProducts(
@@ -1002,8 +1045,14 @@ export function readProducts(
   const rows: ProductImportRow[] = [];
   const problems: ImportProblemRow[] = [];
   const seen = new Map<string, number>();
-  const listWithTax = columns.unitPrice !== null && layout.withTax[columns.unitPrice] === true;
-  const priceInTwo = pricesInTwo(titles, products, columns.unitPrice ?? 0);
+  const { unitPrice } = columns;
+  const listWithTax = unitPrice !== null && layout.withTax[unitPrice] === true;
+  const priceInTwo = pricesInTwo(titles, products, unitPrice ?? 0);
+  const titleOf = (index: number) => titles?.cells[index] ?? "";
+  // "1" is a tick too, unless what is below "含稅" are prices.
+  const asked = Array.from({ length: tableWidth({ titles, products }) }, (_, index) =>
+    unitPrice !== null && goAlong(products, unitPrice, index) ? null : taxAsked(titleOf(index))
+  );
   let saysWithTax = listWithTax;
   let scale = 1;
 
@@ -1013,20 +1062,22 @@ export function readProducts(
       const index = columns[column];
       return index === null ? undefined : plainText(cells[index] ?? "");
     };
-    const name = (cell("name") ?? "").replace(/\s+/g, " ");
+    // Lines with nothing in any of the columns are only spacing.
+    if (!PRODUCT_COLUMNS.some((column) => cell(column))) continue;
+    // What a quote comes to may stand beside the column with the names.
+    const name = (cell("name") || cells.find(isAddedUp)?.trim() || "").replace(/\s+/g, " ");
     const fail = (problem: ImportProblem, value?: string) =>
       void problems.push({ row, name, problem, ...(value === undefined ? {} : { value }) });
 
     if (!name) {
-      // Lines with nothing in any of the columns are only spacing.
-      if (PRODUCT_COLUMNS.some((column) => cell(column))) fail("missingName");
+      fail("missingName");
       continue;
     }
     if (name.length > MAX_PRODUCT_NAME_LENGTH) {
       fail("nameTooLong");
       continue;
     }
-    if (ADDED_UP.test(normal(name).replace(/\(.*?\)|[\s:]/g, ""))) {
+    if (isAddedUp(name)) {
       fail("notAProduct");
       continue;
     }
@@ -1043,13 +1094,13 @@ export function readProducts(
     }
 
     const priceCell = cell("unitPrice");
-    if (priceCell !== undefined && columns.unitPrice !== null) {
+    if (priceCell !== undefined && unitPrice !== null) {
       const whole = priceInTwo(line);
       if (whole !== null) {
         fail("unreadablePrice", whole);
         continue;
       }
-      const standsFor = inFull?.includes(columns.unitPrice) ? 1 : layout.scales[columns.unitPrice];
+      const standsFor = inFull?.includes(unitPrice) ? 1 : layout.scales[unitPrice];
       scale = Math.max(scale, standsFor);
       const price = readPrice(priceCell, product.currency, multiply ? standsFor : 1);
       if (typeof price === "string") {
@@ -1074,25 +1125,24 @@ export function readProducts(
       continue;
     }
 
+    const remarks = cells.map((text, index) => (index === columns.name || index === unitPrice ? null : taxRemark(text, titleOf(index), asked[index])));
+
     const taxableCell = cell("isTaxable");
-    if (taxableCell !== undefined) {
-      product.isTaxable = parseTaxable(taxableCell);
+    if (taxableCell !== undefined && columns.isTaxable !== null) {
+      // Where it says whether the tax is in the price, there is some.
+      product.isTaxable = (remarks[columns.isTaxable] ?? null) === null ? parseTaxable(taxableCell) : true;
       if (product.isTaxable === undefined) {
         fail("unreadableTaxable", taxableCell);
         continue;
       }
     }
 
-    const remarks = cells.map((text, index) =>
-      index === columns.name || index === columns.unitPrice ? null : taxRemark(text, titles?.cells[index])
-    );
     const remark = theOnly(remarks);
     saysWithTax ||= remark ?? listWithTax;
     const included = withTax === undefined ? (remark ?? listWithTax) : withTax && remark !== false;
     if (included && taxRateBp > 0 && product.isTaxable !== false && product.unitPrice) {
       product.unitPrice = fromCents(withoutTax(toCents(product.unitPrice), taxRateBp));
-      // It was about the price in the table, not about the one that goes on a quote.
-      if (product.description && taxRemark(product.description)) product.description = "";
+      if (product.description && taxRemark(product.description)) product.description = withoutTaxRemark(product.description);
     }
 
     const key = identity(product);

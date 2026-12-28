@@ -73,6 +73,18 @@ describe("parseText", () => {
     expect(cells('螺絲\t包\n螺帽\t"\n墊片\t"\n')).toEqual([["螺絲", "包"], ["螺帽", '"'], ["墊片", '"']]);
     expect(cells('螺帽,",5\n1/2" 水管,包,3')).toEqual([["螺帽", '"', "5"], ['1/2" 水管', "包", "3"]]);
     expect(cells('螺絲,"","\n兩行\n",""""')).toEqual([["螺絲", "", "\n兩行\n", '"']]);
+    // One in each line, also where that is its first cell, and beside sizes in inches.
+    expect(cells('螺絲\tM3\t35\n"\tM4\t38\n"\tM5\t40\n螺帽\tM3\t20\n"\tM4\t22')).toEqual([
+      ["螺絲", "M3", "35"], ['"', "M4", "38"], ['"', "M5", "40"], ["螺帽", "M3", "20"], ['"', "M4", "22"],
+    ]);
+    expect(cells('螺絲,M3,包,35\r\n",M4,",38\r\n",M5,",40')).toEqual([["螺絲", "M3", "包", "35"], ['"', "M4", '"', "38"], ['"', "M5", '"', "40"]]);
+    expect(cells('水管\t1/2"\t35\n"\t3/4"\t38\n"\t1"\t40')).toEqual([["水管", '1/2"', "35"], ['"', '3/4"', "38"], ['"', '1"', "40"]]);
+    expect(cells('1/2"\t35\t不鏽鋼\n3/4"\t45\t"\n1"\t60\t"')).toEqual([['1/2"', "35", "不鏽鋼"], ['3/4"', "45", '"'], ['1"', "60", '"']]);
+    expect(cells('螺絲\t包\t鐵\n螺帽\t包\t"\n墊片\t片\t銅\n"\t個\t鐵')).toEqual([["螺絲", "包", "鐵"], ["螺帽", "包", '"'], ["墊片", "片", "銅"], ['"', "個", "鐵"]]);
+    expect(cells('螺絲,包,鐵\n螺帽,包,"\n墊片,片,銅\n",個,鐵')).toEqual([["螺絲", "包", "鐵"], ["螺帽", "包", '"'], ["墊片", "片", "銅"], ['"', "個", "鐵"]]);
+    expect(cells('水管,包,1/2"\n彎頭,包,"\n三通,包,1"')).toEqual([["水管", "包", '1/2"'], ["彎頭", "包", '"'], ["三通", "包", '1"']]);
+    // A cell of several lines may start or end with an empty one.
+    expect(cells('螺絲,說明,35\n螺帽,"\n大, 小\n",20\n墊片,"\n3",15')).toEqual([["螺絲", "說明", "35"], ["螺帽", "\n大, 小\n", "20"], ["墊片", "\n3", "15"]]);
     // A cell that starts with what separates them is one of its own.
     expect(cells('螺絲,35,",黑色"\n螺帽,20,",白色"')).toEqual([["螺絲", "35", ",黑色"], ["螺帽", "20", ",白色"]]);
   });
@@ -84,6 +96,7 @@ describe("parseText", () => {
     ["old Mac line ends", "Name,Price\rBolt,2", [["Name", "Price"], ["Bolt", "2"]]],
     ["one column", "螺絲\n螺帽", [["螺絲"], ["螺帽"]]],
     ["an empty last cell", "螺絲,", [["螺絲", ""]]],
+    ["spaces after commas", 'Item, Description, Price\nBolt, "M3, zinc", "1,200"\nNut, "A" grade, 5', [["Item", " Description", " Price"], ["Bolt", "M3, zinc", "1,200"], ["Nut", ' "A" grade', " 5"]]],
   ])("understands %s", (_, text, expected) => {
     expect(cells(text)).toEqual(expected);
   });

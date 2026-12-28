@@ -215,15 +215,30 @@ test("prices with tax in them or in another currency are read as what they are",
   await dialog.getByRole("button", { name: "Import 1 product", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
-  // Between two prices only the user can choose; what was paid for it is none of them.
-  dialog = await paste([["Item", "Cost price", "Retail price", "Dealer price"], [`E2E motor ${stamp}`, "60", "120", "90"]]);
+  // Between two prices only the user can choose, whatever the second is called; what was paid for it is none of them.
+  dialog = await paste([["Item", "Cost price", "Price", "Contractor"], [`E2E motor ${stamp}`, "60", "120", "90"]]);
   const save = dialog.getByRole("button", { name: "Import 1 product", exact: true });
   await expect(dialog.getByRole("status")).toHaveText(importing.choosePrice);
   await expect(price).toHaveText(importing.choosePlaceholder);
   await expect(save).toHaveCount(0);
-  await choosePrice("Dealer price");
+  await choosePrice("Contractor");
   await expect(dialog.getByRole("listitem").filter({ hasText: stamp })).toContainText("$90");
   await save.click();
+  await expect(dialog).toHaveCount(0);
+
+  // A quote that was sent: numbered lines, a mark for "the same as above", tax by line, and what it comes to.
+  dialog = await paste([
+    ["Item", "Description", "Unit", "Price", "VAT included"],
+    ["1", `E2E hose ${stamp}`, "m", "105", "yes"],
+    ["2", `E2E clamp ${stamp}`, '"', "20", "no"],
+    ["", "Subtotal", "", "125", ""],
+    ["", "VAT 5%", "", "6.25", ""],
+  ]);
+  const imported = dialog.getByRole("listitem").filter({ hasText: stamp });
+  await expect(imported.filter({ hasText: "E2E hose" })).toContainText("$100");
+  await expect(imported.filter({ hasText: "E2E clamp" })).toContainText("$20");
+  await expect(dialog.getByRole("listitem").filter({ hasText: importing.problems.notAProduct })).toHaveCount(2);
+  await dialog.getByRole("button", { name: "Import 2 products", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
   await page.goto(`/en/products?q=${encodeURIComponent(stamp)}`);
@@ -231,6 +246,8 @@ test("prices with tax in them or in another currency are read as what they are",
   await expect(rows(page, "E2E press")).toContainText("$1,250");
   await expect(rows(page, "E2E bearing")).toContainText("€11.40");
   await expect(rows(page, "E2E motor")).toContainText("$90");
+  await expect(rows(page, "E2E clamp")).toContainText("$20");
+  await expect(rows(page, "E2E clamp").getByText("m", { exact: true })).toBeVisible();
   await removeAll(page, stamp);
   expectNoProblems(problems);
 });

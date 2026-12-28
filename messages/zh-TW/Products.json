@@ -99,7 +99,7 @@
     },
     "problems": {
       "missingName": "沒有品名",
-      "notAProduct": "合計或稅額，不是產品",
+      "notAProduct": "合計、稅額或付款條件，不是產品",
       "nameTooLong": "品名超過 200 字",
       "descriptionTooLong": "說明超過 2,000 字",
       "unitTooLong": "單位「{value}」超過 20 字",

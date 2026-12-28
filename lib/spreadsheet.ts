@@ -51,13 +51,29 @@ function detectDelimiter(text: string): string {
   return bare.split(";").length > bare.split(",").length ? ";" : ",";
 }
 
+/** Where a cell is, and how many the longest line before it has. */
+type Place = { column: number; width: number };
+
+/**
+ * Whether what stands between two quotes is no cell, but goes from one that is
+ * all there is in a cell and stands for the one above, to the next or to the
+ * inches of a size: `⇥M4⇥38⏎`, `⇥20⇥1/2`.
+ */
+function isBetweenMarks(value: string, next: string | undefined, delimiter: string, { column, width }: Place): boolean {
+  if (value[0] === delimiter) return value.endsWith(delimiter) || /[\r\n]|\d$/.test(value);
+  if (value[0] !== "\n" && value[0] !== "\r") return false;
+  if (value.endsWith(delimiter) || (delimiter === "\t" && value.includes("\t"))) return true;
+  // In the last column it is no cell when more of them follow, or when all of a line is in it.
+  const line = value.slice(Math.max(value.lastIndexOf("\n"), value.lastIndexOf("\r")) + 1);
+  return column === width - 1 && (next === delimiter || (/\d$/.test(line) && line.split(delimiter).length === width));
+}
+
 /**
  * A field in quotes (RFC 4180) starting at `start`, or null when what follows
  * the closing quote shows that the quotes belong to the text: 1/2" pipe, or
- * one that is all there is in a cell and stands for the one above.
+ * one on its own (see isBetweenMarks).
  */
-function readQuoted(text: string, start: number, delimiter: string): { value: string; end: number } | null {
-  const ends = (char: string | undefined) => char === undefined || char === delimiter || char === "\n" || char === "\r";
+function readQuoted(text: string, start: number, delimiter: string, place: Place): { value: string; end: number } | null {
   let value = "";
   for (let i = start + 1; i < text.length; i++) {
     if (text[i] !== '"') {
@@ -66,9 +82,9 @@ function readQuoted(text: string, start: number, delimiter: string): { value: st
       value += '"';
       i++;
     } else {
-      // From one such cell to the next, or to the inches of another: ",35⏎螺帽," or ",20,1/2"
-      const twoCells = ends(value[0]) && (value.endsWith(delimiter) || (value[0] === delimiter && /\d$/.test(value)));
-      return ends(text[i + 1]) && !twoCells ? { value, end: i + 1 } : null;
+      const next = text[i + 1];
+      const isEnd = next === undefined || next === delimiter || next === "\n" || next === "\r";
+      return isEnd && !isBetweenMarks(value, next, delimiter, place) ? { value, end: i + 1 } : null;
     }
   }
   return null;
@@ -87,10 +103,12 @@ export function parseText(text: string): SheetRow[] {
   delimiter ||= detectDelimiter(source);
 
   const rows: SheetRow[] = [];
+  let width = 0;
   let cells: string[] = [];
   let row = 1;
   const endRow = () => {
     if (hasText(cells)) rows.push(delimiter === "," ? { row, cells, commas: true } : { row, cells });
+    width = Math.max(width, cells.length);
     cells = [];
     row++;
   };
@@ -99,7 +117,10 @@ export function parseText(text: string): SheetRow[] {
   };
   let i = 0;
   while (i < source.length) {
-    const quoted = source[i] === '"' ? readQuoted(source, i, delimiter) : null;
+    // What is written by hand may have a space before the quotes: Bolt, "M3, zinc"
+    let start = i;
+    while (source[start] === " " && delimiter !== "\t") start++;
+    const quoted = source[start] === '"' ? readQuoted(source, start, delimiter, { column: cells.length, width }) : null;
     if (quoted) {
       add(quoted.value.replace(/\r\n?/g, "\n"));
       i = quoted.end;
