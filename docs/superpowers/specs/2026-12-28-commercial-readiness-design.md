@@ -124,7 +124,7 @@ Deleting a quote deletes its link and answers. Deleting a user keeps quotes, eve
 - **What was typed into an older version of a quote** (`hooks/use-form-draft.ts`) is offered by the editor of the newest one, which says that the quote was updated in between. Only the newest such draft is kept. A draft carries the version it was typed into, so restoring it changes only the fields that were typed into (`ontoLatest` in `components/quote-form/conflict.ts`): a price a colleague has changed meanwhile stays. Where both changed the same, what was typed stands and the banner names the sections to check. A contact stays with its company, and amounts with their currency.
 - **A status change names the status on screen** (`from`), and so do sending a quote by email and giving out its link, which can put it back to `sent`. If it is no longer that one, the answer is `CONFLICT`, nothing is sent or changed, and the page shows the current one. An answer the customer gives while an email is on its way stands.
 - **A number is read the same everywhere** (`lib/decimal-input.ts`): "1,250.50", "12,5" and full-width digits mean the same to the form, its preview, the check before saving and a draft.
-- **Typed before the scripts were there** (`hooks/use-typed-early.ts`): React keeps it on screen without telling the form, so the form takes it over when it starts.
+- **Typed before the scripts were there** (`hooks/use-typed-early.ts`): React keeps it on screen without telling the form (and puts the old text back into a text area), so the form takes it over when it starts. It goes into the draft as well, unless there is one already: a browser that fills a page in again does so for a few fields only.
 
 ## 10. Limits
 

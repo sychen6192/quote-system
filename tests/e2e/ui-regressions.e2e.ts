@@ -158,50 +158,6 @@ test.describe("quote editor", () => {
     await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
   });
 
-  test("on a phone, a line tapped before the page has loaded stays open while typing", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "mobile", "lines are cards on narrow screens only");
-    let load = () => {};
-    const slow = new Promise<void>((resolve) => (load = resolve));
-    await page.route(/\/_next\/static\/.*\.js/, async (route) => {
-      await slow;
-      await route.continue();
-    });
-    await page.goto("/en/quotes/new", { waitUntil: "commit" });
-    const name = page.locator('[name="items.0.productName"]');
-    await name.tap();
-    await expect(name).toBeFocused();
-    load();
-    await page.waitForLoadState("load");
-    await page.waitForTimeout(500);
-    await page.keyboard.type("Widget");
-    await expect(name).toHaveValue("Widget");
-    await expect(name).toBeFocused();
-  });
-
-  test("what was typed before the page has loaded is what gets saved", async ({ page }) => {
-    const id = await createQuote(page, `E2E early ${Date.now()}`);
-    let load = () => {};
-    const slow = new Promise<void>((resolve) => (load = resolve));
-    await page.route(/\/_next\/static\/.*\.js/, async (route) => {
-      await slow;
-      await route.continue();
-    });
-    await page.goto(`/en/quotes/${id}/edit`, { waitUntil: "commit" });
-    await page.locator('[name="title"]').fill("Typed early");
-    // Its 30 days go with it.
-    await page.locator('[name="issuedDate"]').fill("2031-04-06");
-    await page.locator('[name="notes"]').fill("First line\nSecond line");
-    load();
-    await page.waitForLoadState("load");
-    await expect(page.getByText(/^Draft saved/).filter({ visible: true }).first()).toBeVisible();
-    await page.locator('[name="phone"]').fill("02-1234-5678");
-    await page.keyboard.press("Control+s");
-    await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
-    for (const text of ["Typed early", "May 6, 2031", "Second line", "02-1234-5678"]) {
-      await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
-    }
-  });
-
   test("Save drops a blank row added with Enter", async ({ page }) => {
     await page.goto("/en/quotes/new");
     await fillQuote(page, `E2E blank row ${Date.now()}`, "Free installation", "0");
@@ -235,6 +191,92 @@ test.describe("quote editor", () => {
   });
 });
 
+test.describe("while the page is still loading", () => {
+  // It would hand out its own copies of the scripts that are held back here.
+  test.use({ serviceWorkers: "block" });
+
+  /** Opens a page whose scripts wait for `load`; `isReady` says whether they have run. */
+  async function openSlowly(page: Page, path: string) {
+    let load = () => {};
+    const slow = new Promise<void>((resolve) => (load = resolve));
+    await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+      await slow;
+      await route.continue();
+    });
+    await page.goto(path, { waitUntil: "commit" });
+    return { load, isReady: () => page.evaluate(() => "next" in window) };
+  }
+
+  const draftSaved = (page: Page) => page.getByText(/^Draft saved/).filter({ visible: true }).first();
+
+  test("on a phone, a line that was tapped stays open while typing", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "lines are cards on narrow screens only");
+    const { load, isReady } = await openSlowly(page, "/en/quotes/new");
+    const name = page.locator('[name="items.0.productName"]');
+    await name.tap();
+    await expect(name).toBeFocused();
+    expect(await isReady()).toBe(false);
+    load();
+    await expect.poll(isReady).toBe(true);
+    await page.waitForTimeout(500);
+    await page.keyboard.type("Widget");
+    await expect(name).toHaveValue("Widget");
+    await expect(name).toBeFocused();
+  });
+
+  test("what was typed is kept as a draft, and is what gets saved", async ({ page }) => {
+    const id = await createQuote(page, `E2E early ${Date.now()}`);
+    // React puts a text that was there back into its text area as it takes over.
+    await page.goto(`/en/quotes/${id}/edit`);
+    await page.locator('[name="notes"]').fill("As agreed");
+    await page.keyboard.press("Control+s");
+    await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
+    const { load, isReady } = await openSlowly(page, `/en/quotes/${id}/edit`);
+    await page.locator('[name="title"]').fill("Typed early");
+    // Its 30 days go with it.
+    await page.locator('[name="issuedDate"]').fill("2031-04-06");
+    await page.locator('[name="notes"]').fill("First line\nSecond line");
+    expect(await isReady()).toBe(false);
+    load();
+    await expect(draftSaved(page)).toBeVisible();
+    await expect(page.locator('[name="notes"]')).toHaveValue("First line\nSecond line");
+    await page.locator('[name="phone"]').fill("02-1234-5678");
+    await page.keyboard.press("Control+s");
+    await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
+    for (const text of ["Typed early", "May 6, 2031", "Second line", "02-1234-5678"]) {
+      await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
+    }
+  });
+
+  // Firefox does that to some of them when a page is loaded again.
+  test("fields that the browser fills in again do not replace the draft", async ({ page }) => {
+    page.on("dialog", (dialog) => void dialog.accept());
+    await page.goto("/en/quotes/new");
+    await page.locator('[name="companyName"]').fill("E2E kept draft");
+    await expect(draftSaved(page)).toBeVisible();
+    const { load, isReady } = await openSlowly(page, "/en/quotes/new");
+    await page.locator('[name="salesperson"]').fill("Filled in again");
+    expect(await isReady()).toBe(false);
+    load();
+    const restore = page.getByRole("button", { name: "Restore draft" });
+    await expect(restore).toBeVisible();
+    await page.waitForTimeout(1_000);
+    await page.reload();
+    await restore.click();
+    await expect(page.locator('[name="companyName"]')).toHaveValue("E2E kept draft");
+  });
+
+  test("what was typed into the settings can be saved", async ({ page }) => {
+    const { load, isReady } = await openSlowly(page, "/en/settings");
+    const website = page.locator('[name="website"]');
+    await website.fill("https://early.example");
+    expect(await isReady()).toBe(false);
+    load();
+    await expect(page.getByRole("button", { name: /^Save/ }).filter({ visible: true }).first()).toBeEnabled();
+    await expect(website).toHaveValue("https://early.example");
+  });
+});
+
 test.describe("quotes list", () => {
   test("deleting from the row menu with the keyboard keeps focus in the page", async ({ page }) => {
     const tag = `E2E focus ${Date.now()}`;
@@ -262,25 +304,11 @@ test.describe("quotes list", () => {
 });
 
 test.describe("settings", () => {
-  test("shows no unsaved changes on arrival, and keeps what was typed before it had loaded", async ({ page }) => {
+  test("shows no unsaved changes on arrival", async ({ page }) => {
     await page.goto("/en/settings");
-    const save = page.getByRole("button", { name: /^Save/ }).filter({ visible: true }).first();
-    const website = page.locator('[name="website"]');
-    await expect(website).toBeVisible();
+    await expect(page.locator('[name="website"]')).toBeVisible();
     await page.waitForTimeout(1_000);
-    await expect(save).toBeDisabled();
-
-    let load = () => {};
-    const slow = new Promise<void>((resolve) => (load = resolve));
-    await page.route(/\/_next\/static\/.*\.js/, async (route) => {
-      await slow;
-      await route.continue();
-    });
-    await page.goto("/en/settings", { waitUntil: "commit" });
-    await website.fill("https://early.example");
-    load();
-    await expect(save).toBeEnabled();
-    await expect(website).toHaveValue("https://early.example");
+    await expect(page.getByRole("button", { name: /^Save/ }).filter({ visible: true }).first()).toBeDisabled();
   });
 
   async function openRegional(page: Page) {

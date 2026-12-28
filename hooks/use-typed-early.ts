@@ -1,8 +1,24 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import type { FieldValues, Path, PathValue, UseFormSetValue } from "react-hook-form";
+import { useMounted } from "@/hooks/use-mounted";
 
 const TYPED = new Set(["text", "textarea", "date", "email", "tel", "url", "search", "number", "password"]);
 const sameLineBreaks = (text: string) => text.replace(/\r\n?/g, "\n");
+
+/**
+ * React puts the text it was sent back into a text area as it takes over
+ * (unlike an input), so what is in there has to be read while it renders.
+ * Each text is handed out once: later on the form knows better.
+ */
+function createTextAreaReader(): (field: Element) => string | undefined {
+  const fields = typeof document === "undefined" ? [] : document.querySelectorAll("textarea");
+  const texts = new Map<Element, string>(Array.from(fields, (field) => [field, field.value]));
+  return (field) => {
+    const text = texts.get(field);
+    texts.delete(field);
+    return text;
+  };
+}
 
 /**
  * On a slow connection people type before the page's scripts are there, and
@@ -16,15 +32,19 @@ export function useTypedEarly<T extends FieldValues>(
   formRef: RefObject<HTMLFormElement | null>,
   onTyped?: (name: Path<T>, value: string) => void
 ): void {
+  // On the server and as React takes over, not on a page that was gone to in the app.
+  const isFirst = !useMounted();
+  const [textBefore] = useState(() => (isFirst ? createTextAreaReader() : () => undefined));
   useEffect(() => {
     for (const field of formRef.current?.elements ?? []) {
       if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) continue;
       if (!field.name || !TYPED.has(field.type)) continue;
+      const value = textBefore(field) ?? field.value;
       // The attribute holds what the server sent.
-      if (sameLineBreaks(field.value) === sameLineBreaks(field.defaultValue)) continue;
+      if (sameLineBreaks(value) === sameLineBreaks(field.defaultValue)) continue;
       const name = field.name as Path<T>;
-      setValue(name, field.value as PathValue<T, Path<T>>, { shouldDirty: true });
-      onTyped?.(name, field.value);
+      setValue(name, value as PathValue<T, Path<T>>, { shouldDirty: true });
+      onTyped?.(name, value);
     }
-  }, [setValue, formRef, onTyped]);
+  }, [setValue, formRef, onTyped, textBefore]);
 }

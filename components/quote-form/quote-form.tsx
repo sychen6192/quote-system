@@ -242,19 +242,6 @@ export function QuoteForm({
   });
 
   const formRef = useRef<HTMLFormElement>(null);
-  useTypedEarly(
-    form,
-    formRef,
-    useCallback(
-      (name: FieldPath<QuoteFormValues>, value: string) => {
-        if (name !== "issuedDate") return;
-        // Valid-until moves along, as when the date is changed later (DetailsSection).
-        const validUntil = shiftValidUntil(defaults.issuedDate, value, defaults.validUntil);
-        if (validUntil) form.setValue("validUntil", validUntil, { shouldDirty: true });
-      },
-      [defaults, form]
-    )
-  );
   const bannersRef = useRef<HTMLDivElement>(null);
   // Where the focus was before a dialog: they open by themselves, so Radix cannot know.
   const focusBefore = useRef<HTMLElement | null>(null);
@@ -303,6 +290,20 @@ export function QuoteForm({
     seed,
     ontoLatest: valuesToRestore,
   });
+  // Below the draft, which then has it too.
+  useTypedEarly(
+    form,
+    formRef,
+    useCallback(
+      (name: FieldPath<QuoteFormValues>, value: string) => {
+        if (name !== "issuedDate") return;
+        // Valid-until moves along, as when the date is changed later (DetailsSection).
+        const validUntil = shiftValidUntil(defaults.issuedDate, value, defaults.validUntil);
+        if (validUntil) form.setValue("validUntil", validUntil, { shouldDirty: true });
+      },
+      [defaults, form]
+    )
+  );
 
   useEffect(() => {
     if (!seed) return;

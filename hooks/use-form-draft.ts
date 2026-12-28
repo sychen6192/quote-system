@@ -392,6 +392,9 @@ export function useFormDraft<T>({
   useEffect(() => {
     const unsubscribe = subscribe((values) => {
       if (stoppedRef.current) return
+      // Typed before the scripts were there, or filled in again by the browser:
+      // it does that to a few fields only, and the draft has all of them.
+      if (!mounted && draftToOffer(getDraftStorage(), key, { olderPrefix, seed })) return
       pendingRef.current = { values }
       statusStore.set({ status: "pending", savedAt: statusStore.get().savedAt })
       schedule()
@@ -409,7 +412,7 @@ export function useFormDraft<T>({
       schedule.cancel()
       flush()
     }
-  }, [subscribe, schedule, flush, statusStore])
+  }, [subscribe, schedule, flush, statusStore, mounted, key, olderPrefix, seed])
 
   const restore = useCallback((): T | null => {
     setDecided(true)
