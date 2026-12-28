@@ -140,6 +140,38 @@ test.describe("customer link", () => {
     await customer.context().close();
   });
 
+  test("a page that is behind does not undo the customer's answer", async ({ page, browser, context }, testInfo) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const id = await createQuote(page, `E2E said no ${testInfo.project.name} ${Date.now()}`);
+    const status = (on: Page, name: string) => on.getByText(name, { exact: true }).filter({ visible: true }).first();
+    // Still says "Draft", and knows of no link.
+    const behind = await context.newPage();
+    await behind.goto(`/en/quotes/${id}`);
+    const dialog = await openLinkDialog(behind, testInfo);
+
+    const url = await createLink(page, testInfo);
+    const customer = await customerDevice(browser, testInfo);
+    await customer.goto(url);
+    await button(customer, customerPage.decline.open).click();
+    await customer.getByRole("dialog").getByRole("button", { name: customerPage.decline.submit, exact: true }).click();
+    await expect(customer.getByRole("status").filter({ hasText: customerPage.declined })).toBeVisible();
+
+    await dialog.getByRole("button", { name: link.create }).click();
+    await expect(behind.locator("[data-sonner-toast]").filter({ hasText: actions.status.changedMeanwhile })).toBeVisible();
+    await expect(dialog.getByText(link.closed.rejected)).toBeVisible();
+    await customer.reload();
+    await expect(button(customer, customerPage.accept.open)).toHaveCount(0);
+
+    // Now it is meant: the customer is asked again.
+    await dialog.getByRole("button", { name: link.copy, exact: true }).click();
+    await expect(dialog.getByText(link.closed.rejected)).toHaveCount(0);
+    await behind.keyboard.press("Escape");
+    await expect(status(behind, "Sent")).toBeVisible();
+    await customer.reload();
+    await expect(button(customer, customerPage.accept.open)).toBeVisible();
+    await customer.context().close();
+  });
+
   test("a link opens for the customer once it is handed over, and says when it is no use", async ({ page, browser, context }, testInfo) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const id = await createQuote(page, `E2E hands over ${testInfo.project.name} ${Date.now()}`);

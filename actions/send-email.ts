@@ -21,13 +21,14 @@ import { quoteViewFromRecord } from "@/lib/quote-view";
 import { quoteIdSchema, toFieldErrors } from "@/lib/schemas/quote";
 import { customerLink, sharingOrigin } from "@/lib/server/customer-link";
 import { checkAll, createRateLimiter, getClientIp } from "@/lib/server/rate-limit";
-import { normalizeStatus } from "@/lib/status";
+import { QUOTE_STATUS_VALUES, normalizeStatus } from "@/lib/status";
 import { recordQuoteEvent } from "@/services/events";
-import { ensureQuoteLink, offerQuote } from "@/services/quote-links";
+import { StatusChanged, ensureQuoteLink, offerQuote } from "@/services/quote-links";
 import { getQuoteById } from "@/services/quotes";
 import { getDocumentBranding, getSettings } from "@/services/settings";
 import {
   authorize,
+  conflict,
   notFound,
   rateLimited,
   validationError,
@@ -56,6 +57,8 @@ const sendEmailSchema = z.object({
   locale: z.enum(LOCALES, { error: "invalidLocale" }).optional(),
   /** add a button to the page where the customer can answer, if they could open it */
   link: z.boolean({ error: "invalidValue" }).optional(),
+  /** the status on the page: nothing is sent if it is another one by now, such as the customer's "no" */
+  from: z.enum(QUOTE_STATUS_VALUES, { error: "invalidStatus" }).optional(),
 }, { error: "invalidValue" });
 
 export type SendEmailInput = z.input<typeof sendEmailSchema>;
@@ -78,7 +81,7 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
 
   const parsed = sendEmailSchema.safeParse(input);
   if (!parsed.success) return validationError(toFieldErrors(parsed.error));
-  const { id, to, cc = [], message = "", locale, link: withLink = false } = parsed.data;
+  const { id, to, cc = [], message = "", locale, link: withLink = false, from } = parsed.data;
 
   try {
     const settings = await getSettings();
@@ -96,6 +99,11 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
 
     const quote = await getQuoteById(id);
     if (!quote) return notFound(`Quote ${id}`);
+    const status = normalizeStatus(quote.status);
+    if (from !== undefined && from !== status) {
+      revalidatePath("/[locale]", "layout");
+      return conflict(new StatusChanged(id, status, from).message);
+    }
 
     const recipient = to || quote.customer?.email?.trim() || "";
     if (!emailAddress.safeParse(recipient).success) {
@@ -151,7 +159,8 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
           to: recipient,
           cc: ccList.filter((address) => !refused.includes(address)),
         });
-        await offerQuote(tx, viewer, id, normalizeStatus(row.status));
+        // An answer that the customer gave while this was on its way stands.
+        if (normalizeStatus(row.status) === status) await offerQuote(tx, viewer, id, status);
       });
       revalidatePath("/[locale]", "layout");
     } catch (error) {

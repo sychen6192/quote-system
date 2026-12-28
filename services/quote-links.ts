@@ -21,17 +21,28 @@ export const standingAnswer = {
 
 const CUSTOMER: Viewer = { user: null, isAdmin: false };
 
+/** The quote no longer has the status that the page showed: the customer declined, or a colleague was faster. */
+export class StatusChanged extends Error {
+  constructor(quoteId: number, status: QuoteStatus, seen: QuoteStatus) {
+    super(`Quote ${quoteId} is ${status}, not ${seen}`);
+  }
+}
+
+/** Not with the customer: offering the quote changes this. */
+const isClosed = (status: QuoteStatus) => status === "draft" || status === "rejected";
+
 /**
  * The key of the quote's link, which is made if there is none; null without
  * such a quote. `markSent`: the customer gets the address now, so the quote is
- * with them (see offerQuote).
+ * with them (see offerQuote). Throws StatusChanged if that would change a
+ * status other than the one the page showed (`seen`).
  *
  * @param origin where the viewer uses the app, kept for the email about the answer
  */
 export async function ensureQuoteLink(
   viewer: Viewer,
   quoteId: number,
-  { markSent, origin }: { markSent: boolean; origin: string | null }
+  { markSent, seen, origin }: { markSent: boolean; seen?: QuoteStatus; origin: string | null }
 ): Promise<string | null> {
   return db.transaction(async (tx) => {
     const [quote] = await tx
@@ -40,6 +51,10 @@ export async function ensureQuoteLink(
       .where(eq(quotations.id, quoteId))
       .for("update");
     if (!quote) return null;
+    const status = normalizeStatus(quote.status);
+    if (markSent && isClosed(status) && seen !== undefined && seen !== status) {
+      throw new StatusChanged(quoteId, status, seen);
+    }
     // Not joined above: whoever had to wait for the lock would miss the link made meanwhile.
     const [link] = await tx.select({ key: quoteLinks.key }).from(quoteLinks).where(eq(quoteLinks.quoteId, quoteId));
 
@@ -49,7 +64,7 @@ export async function ensureQuoteLink(
       await tx.insert(quoteLinks).values({ quoteId, key, createdBy: viewer.user?.id ?? null, origin });
       await recordQuoteEvent(tx, viewer, quoteId, "link_created");
     }
-    if (markSent) await offerQuote(tx, viewer, quoteId, normalizeStatus(quote.status));
+    if (markSent) await offerQuote(tx, viewer, quoteId, status);
     return key;
   });
 }
@@ -210,7 +225,7 @@ export async function signerOf(tx: DbExecutor, quoteId: number): Promise<string 
  * they declined, which they can answer again. Call it with the row locked.
  */
 export async function offerQuote(tx: DbExecutor, viewer: Viewer, quoteId: number, from: QuoteStatus): Promise<void> {
-  if (from !== "draft" && from !== "rejected") return;
+  if (!isClosed(from)) return;
   const now = new Date();
   await tx
     .update(quotations)

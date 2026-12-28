@@ -67,7 +67,7 @@ Public paths are listed in `lib/auth/proxy-rules.ts`; everything else needs a se
 - The page is the same document as the PDF and shows the **current** version. An answer carries the content version it saw (`quoteContentVersion`, a hash of the form values) and is refused if the quote was edited in between; the page then reloads with the new version. Row lock on the quote, so an edit and an answer never cross.
 - Refusals: `gone`, `draft` (being revised), `answered`, `expired`, `changed`; each has its own text.
 - **Answer**: decision, name (required to accept), reason, signature as strokes (at most 200 strokes and 6,000 points, drawn as SVG in page and PDF, never an uploaded image), time, IP address (only a valid one, and only worth something behind a proxy: whoever reaches the port directly can make it up), user agent, and whether it was given on a signed-in device ("signed in person"). Both dialogs tell the customer what is recorded before they answer.
-- Creating, copying, sharing or emailing the link of a draft or a declined quote **offers** it (`offerQuote`: status `sent`). The dialog says so first, and warns when the quote has expired.
+- Creating, copying, sharing or emailing the link of a draft or a declined quote **offers** it (`offerQuote`: status `sent`). The link dialog says so first, the email dialog where a customer's "no" is undone; both warn when the quote has expired.
 - An answer **stands** until the status is changed by hand or the quote is offered again; then `withdrawn_at` is set, nothing is deleted.
 - Whoever made the link gets an email with the signed PDF; with a shared password it goes to the reply-to or company address.
 - "Opened by the customer" is reported by a script on the page, once per tab, not taken from the request: mail scanners and link previews in chat apps fetch addresses too. Signed-in staff do not count.
@@ -120,7 +120,7 @@ Deleting a quote deletes its link and answers. Deleting a user keeps quotes, eve
 
 - **An action that throws** got no answer, or one that is not its own. `/api/session` tells which: 401 ⇒ the session has expired, sign in; any other answer although the action was refused ⇒ the app was upgraded, reload; else the server is out of reach, and the page stays as it is. Drafts are written to the device first.
 - **Saving again after an answer got lost** changes nothing twice: a new quote carries a random key (`create_key`), and the same key answers with the quote that is there. An edit based on an older version is a `CONFLICT` only if the quote does not already say just that.
-- **A status change names the status on screen** (`from`). If it is no longer that one, the answer is `CONFLICT` and the page shows the current one.
+- **A status change names the status on screen** (`from`), and so do sending a quote by email and giving out its link, which can put it back to `sent`. If it is no longer that one, the answer is `CONFLICT`, nothing is sent or changed, and the page shows the current one. An answer the customer gives while an email is on its way stands.
 - **Typed before the scripts were there** (`hooks/use-typed-early.ts`): React keeps it on screen without telling the form, so the form takes it over when it starts.
 
 ## 10. Limits

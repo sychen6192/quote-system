@@ -3,7 +3,12 @@ jest.mock("next/headers", () => ({ headers: jest.fn() }));
 jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/lib/auth/accounts", () => ({ authMode: jest.fn() }));
 jest.mock("@/services/settings", () => ({ getSettings: jest.fn() }));
-jest.mock("@/services/quote-links", () => ({ ensureQuoteLink: jest.fn(), removeQuoteLink: jest.fn() }));
+jest.mock("@/db", () => ({ db: {} }));
+jest.mock("@/services/quote-links", () => ({
+  ...jest.requireActual("@/services/quote-links"),
+  ensureQuoteLink: jest.fn(),
+  removeQuoteLink: jest.fn(),
+}));
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
@@ -11,7 +16,7 @@ import { createQuoteLink, deleteQuoteLink } from "@/actions/quote-link";
 import { authMode } from "@/lib/auth/accounts";
 import { assertAuthenticated } from "@/lib/auth/guard";
 import { newShareKey, shareToken } from "@/lib/server/share-token";
-import { ensureQuoteLink, removeQuoteLink } from "@/services/quote-links";
+import { StatusChanged, ensureQuoteLink, removeQuoteLink } from "@/services/quote-links";
 import { getSettings } from "@/services/settings";
 import { SHARED_VIEWER } from "../../helpers/guard";
 import { testSettings } from "./helpers";
@@ -55,6 +60,18 @@ describe("createQuoteLink", () => {
       url: `https://quote.example.com/en/q/${shareToken(key)}`,
     });
     expect(mockEnsure.mock.calls[0][2].origin).toBe("http://nas.local:3000");
+  });
+
+  it("tells a page that is behind, and brings it up to date", async () => {
+    mockEnsure.mockRejectedValueOnce(new StatusChanged(5, "rejected", "sent"));
+    await expect(createQuoteLink(5, "en", "sent")).resolves.toMatchObject({ success: false, code: "CONFLICT" });
+    expect(mockEnsure.mock.calls[0][2]).toMatchObject({ markSent: true, seen: "sent" });
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
+    await expect(createQuoteLink(5, "en", "expired" as never)).resolves.toMatchObject({
+      code: "VALIDATION",
+      fieldErrors: { from: ["invalidStatus"] },
+    });
+    expect(mockEnsure).toHaveBeenCalledTimes(1);
   });
 
   it("makes none while anybody can open the app, or without AUTH_SECRET", async () => {

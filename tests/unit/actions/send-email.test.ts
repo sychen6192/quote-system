@@ -111,6 +111,7 @@ describe("sendQuoteEmail", () => {
     [{ id: 5, cc: ["a@x.tw", "b@x.tw", "c@x.tw", "d@x.tw", "e@x.tw", "f@x.tw"] }, "cc", "tooManyRecipients"],
     [{ id: 5, message: "x".repeat(2001) }, "message", "messageTooLong"],
     [{ id: 5, locale: "fr" }, "locale", "invalidLocale"],
+    [{ id: 5, from: "expired" }, "from", "invalidStatus"],
   ])("validates %j", async (input, field, key) => {
     const res = await sendQuoteEmail(input);
     expect(res).toMatchObject({ success: false, code: "VALIDATION" });
@@ -223,7 +224,25 @@ describe("sendQuoteEmail", () => {
     expect(txMock.argsOf("insert", "values")).toHaveLength(1);
   });
 
+  it("sends nothing from a page that does not know yet what the customer decided", async () => {
+    mockQuote.mockResolvedValue(quoteRow({ status: "rejected" }));
+    await expect(sendQuoteEmail({ id: 5, from: "sent" })).resolves.toMatchObject({ success: false, code: "CONFLICT" });
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
+    // Now it does.
+    await expect(sendQuoteEmail({ id: 5, from: "rejected" })).resolves.toMatchObject({ success: true });
+  });
+
+  it("leaves an answer alone that came while the message was on its way", async () => {
+    mockQuote.mockResolvedValue(quoteRow({ status: "sent" }));
+    useTx("rejected");
+    await expect(sendQuoteEmail({ id: 5, from: "sent" })).resolves.toEqual({ success: true, refused: [] });
+    expect(txMock.argsOf("update", "set")).toEqual([{ sentAt: expect.any(Date), updatedAt: expect.any(Date) }]);
+    expect(txMock.argsOf("insert", "values")).toMatchObject([{ type: "emailed" }]);
+  });
+
   it("puts a declined quote back on offer: what the customer answered no longer stands", async () => {
+    mockQuote.mockResolvedValue(quoteRow({ status: "rejected" }));
     useTx("rejected");
     await expect(sendQuoteEmail({ id: 5 })).resolves.toEqual({ success: true, refused: [] });
     const [, quote, answers] = txMock.argsOf("update", "set") as Record<string, unknown>[];

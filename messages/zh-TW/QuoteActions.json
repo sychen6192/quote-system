@@ -36,6 +36,7 @@
   "email": {
     "title": "寄送報價單",
     "description": "報價單 {number} 會以 PDF 附件寄出。",
+    "rejected": "這張報價單已被拒絕。寄出後，狀態會改回「已發送」。",
     "descriptionDisabled": "請下載 PDF，再用您自己的信箱寄出。",
     "to": "收件人",
     "toPlaceholder": "name@company.com",

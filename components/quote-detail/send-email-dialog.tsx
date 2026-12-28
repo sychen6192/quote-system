@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/navigation";
 import { useViewer } from "@/components/providers/viewer-provider";
 import { useQuoteDetail } from "./detail-context";
-import { ExpiredNotice } from "./link-dialog";
+import { ExpiredNotice, Notice } from "./link-dialog";
 import { MAX_CC, looksLikeEmail, splitEmailList } from "./model";
 
 const MAX_MESSAGE = 2000;
@@ -146,6 +146,10 @@ export function SendEmailDialog({
       case "MAIL_DISABLED":
         toast.error(t("errors.mailDisabled"));
         return;
+      case "CONFLICT":
+        // The answer brought the page up to date, and this window with it.
+        toast.error(tActions("status.changedMeanwhile"));
+        return;
       case "NOT_FOUND":
         toast.error(t("errors.notFound"));
         onOpenChange(false);
@@ -178,6 +182,7 @@ export function SendEmailDialog({
         message: message.trim(),
         locale: lang,
         link: withLink,
+        from: status,
       });
     } catch (error) {
       setPending(false);
@@ -248,6 +253,7 @@ export function SendEmailDialog({
 
             {disabled ? null : (
               <fieldset disabled={pending} className="space-y-5">
+                {status === "rejected" ? <Notice>{t("rejected")}</Notice> : null}
                 <ExpiredNotice />
                 <div className="space-y-2">
                   <Label htmlFor={id("to")}>{t("to")}</Label>

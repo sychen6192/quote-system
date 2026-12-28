@@ -57,8 +57,8 @@ export function LinkDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   );
 }
 
-/** What keeps the customer from using the link, and the page where that changes. */
-function Notice({ children, link }: { children: ReactNode; link?: { href: string; label: string } | null }) {
+/** What to know before the quote goes out, and the page where that changes. */
+export function Notice({ children, link }: { children: ReactNode; link?: { href: string; label: string } | null }) {
   return (
     <div className="flex gap-3 rounded-lg border border-warning/30 bg-warning/10 p-3.5 text-sm">
       <AlertTriangle aria-hidden="true" className="mt-px size-5 shrink-0 text-warning" />
@@ -98,6 +98,7 @@ export function ExpiredNotice() {
 /** Runs one of the link actions; the page behind the dialog refreshes with its result. */
 function useLinkAction() {
   const t = useTranslations("QuoteActions.link");
+  const tStatus = useTranslations("QuoteActions.status");
   const { sessionExpired, actionThrew } = useSession();
   const [pending, setPending] = useState(false);
   const run = async (action: () => Promise<{ success: true } | { success: false; code: string }>) => {
@@ -107,6 +108,8 @@ function useLinkAction() {
       const result = await action();
       if (result.success) return true;
       if (result.code === "UNAUTHORIZED") sessionExpired();
+      // The answer brought the page up to date.
+      else if (result.code === "CONFLICT") toast.error(tStatus("changedMeanwhile"));
       else toast.error(t(result.code === "NOT_FOUND" ? "notFound" : "failed"));
       return false;
     } catch (error) {
@@ -131,7 +134,7 @@ function Create() {
           {status === "draft" || status === "rejected" ? t("marksSent") : null}
         </p>
         <Button
-          onClick={() => void run(() => createQuoteLink(quote.id, quote.locale))}
+          onClick={() => void run(() => createQuoteLink(quote.id, quote.locale, status))}
           disabled={pending}
           className="h-11 w-full sm:h-10 sm:w-auto"
         >
@@ -157,7 +160,7 @@ function Address({ url, onRemove }: { url: string; onRemove: () => void }) {
   // The customer cannot answer it like this; once they get the address, they can.
   const closed = status === "draft" || status === "rejected" ? status : null;
   const givenOut = async () => {
-    if (closed) await run(() => createQuoteLink(quote.id, quote.locale));
+    if (closed) await run(() => createQuoteLink(quote.id, quote.locale, closed));
   };
 
   const copy = async () => {

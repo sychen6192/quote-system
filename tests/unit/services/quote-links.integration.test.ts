@@ -16,6 +16,7 @@ import type { Viewer } from "@/lib/auth/accounts";
 import { quoteAnswerSchema, type QuoteAnswerInput } from "@/lib/schemas/quote-answer";
 import { newShareKey, shareToken } from "@/lib/server/share-token";
 import {
+  StatusChanged,
   answerQuote,
   ensureQuoteLink,
   findOpenSharedQuote,
@@ -129,6 +130,22 @@ describeDb("customer links against Postgres", () => {
       expect(await share(id)).toBe(token);
       expect(await getQuoteById(id)).toMatchObject({ status: "sent", decidedAt: null, answers: [] });
       expect((await answer(token)).refusal).toBeNull();
+    });
+
+    it("does not undo the customer's answer from a page that is behind", async () => {
+      const id = await create();
+      const token = await share(id);
+      const handOver = (seen: "draft" | "sent" | "rejected") =>
+        ensureQuoteLink(SHARED_VIEWER, id, { markSent: true, seen, origin: ORIGIN });
+      // Nothing to change: it is with the customer already.
+      expect(shareToken((await handOver("draft"))!)).toBe(token);
+      await answer(token, { decision: "declined", name: null, signature: null, comment: "太貴" });
+      const events = await eventsOf(id);
+      for (const seen of ["draft", "sent"] as const) await expect(handOver(seen)).rejects.toThrow(StatusChanged);
+      expect(await getQuoteById(id)).toMatchObject({ status: "rejected", answers: [{ comment: "太貴" }] });
+      expect(await eventsOf(id)).toEqual(events);
+      await handOver("rejected");
+      expect(await getQuoteById(id)).toMatchObject({ status: "sent", answers: [] });
     });
 
     it("needs a quote, and a token this install signed", async () => {

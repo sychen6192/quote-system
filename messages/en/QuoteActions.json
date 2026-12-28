@@ -36,6 +36,7 @@
   "email": {
     "title": "Send quotation",
     "description": "{number} is attached as a PDF.",
+    "rejected": "This quote was declined. Sending it puts it back to “Sent”.",
     "descriptionDisabled": "Download the PDF and send it from your own email.",
     "to": "To",
     "toPlaceholder": "name@company.com",

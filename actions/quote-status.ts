@@ -7,7 +7,7 @@ import { quotations } from "@/db/schema";
 import { quoteIdSchema } from "@/lib/schemas/quote";
 import { canTransition, isQuoteStatus, normalizeStatus, type QuoteStatus } from "@/lib/status";
 import { recordQuoteEvent } from "@/services/events";
-import { signerOf, withdrawAnswer } from "@/services/quote-links";
+import { StatusChanged, signerOf, withdrawAnswer } from "@/services/quote-links";
 import {
   authorize,
   conflict,
@@ -18,7 +18,6 @@ import {
 } from "./types";
 
 class QuoteNotFound extends Error {}
-class StatusChanged extends Error {}
 class QuoteSigned extends Error {
   constructor(readonly signer: string) {
     super("The customer has signed");
@@ -68,7 +67,7 @@ export async function setQuoteStatus(
         const signer = await signerOf(tx, quoteId);
         if (signer !== null) throw new QuoteSigned(signer);
       }
-      if (seen !== undefined && seen !== from) throw new StatusChanged(`Quote ${quoteId} is ${from}, not ${seen}`);
+      if (seen !== undefined && seen !== from) throw new StatusChanged(quoteId, from, seen);
 
       const now = new Date();
       await tx
