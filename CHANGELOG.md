@@ -45,7 +45,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - The PDF's font has no sign for Indian rupees, Philippine pesos, baht and shekels, nor the thin space between digits in the French number format: those amounts now carry the currency's code and an ordinary space.
 - Messages that report success, a warning or an error are easier to read in the light theme, and so is the "Rejected" badge: their text colours missed the 4.5:1 contrast that the rest of the app keeps.
 - Table headings no longer wrap: in Chinese a heading next to a wide column broke after every character ("報價單" took three lines in Customers).
-- In the quote editor on a 1280px screen with the preview open, the item name field was about ten characters wide. It is wider now, and the number columns are narrower.
+- In the quote editor on a 1280px screen with the preview open, the item name field was about ten characters wide. It is wider now, and the number columns are narrower. A unit such as "hour" is no longer cut off next to it.
 - On a phone, a line of a quote no longer folds under your fingers when you start typing in it before the page has finished loading.
 - Clicking a button in a message (Undo, Reload…) no longer takes focus, which could make a menu opened right afterwards close by itself once the messages went away.
 

@@ -578,7 +578,8 @@ function ItemRow({
                 maxLength={20}
                 autoComplete="off"
                 placeholder={t("placeholders.unit")}
-                className={cn(fieldClass, "bg-background")}
+                // The list opens without its arrow, whose space cuts "hour" off in the narrow column.
+                className={cn(fieldClass, "bg-background @[40rem]:[&::-webkit-calendar-picker-indicator]:!hidden")}
               />
             </FormControl>
             <FormMessage />
