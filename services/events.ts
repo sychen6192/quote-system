@@ -23,6 +23,14 @@ export type DbExecutor =
   | typeof db
   | Parameters<Parameters<(typeof db)["transaction"]>[0]>[0];
 
+/**
+ * Who the log says did something: the account by the name it has now, so a
+ * borrowed name does not stay behind, or the last name of one that is gone.
+ */
+export function eventActor(event: { user: { name: string } | null; actorName: string | null }): string | null {
+  return event.user?.name ?? event.actorName;
+}
+
 /** Appends to a quote's activity log; call inside the transaction that made the change. */
 export async function recordQuoteEvent(
   tx: DbExecutor,

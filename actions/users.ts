@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { passwordLinkEmail } from "@/components/emails/password-link-email";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { quoteEvents, users } from "@/db/schema";
 import { DEFAULT_LOCALE, LOCALES, type AppLocale } from "@/i18n/locales";
 import { forgetAccounts, type AccountUser } from "@/lib/auth/accounts";
 import { forwardedHttps } from "@/lib/auth/http";
@@ -19,7 +19,7 @@ import { MAX_DB_ID, toFieldErrors } from "@/lib/schemas/quote";
 import { firstAccountSchema, newUserSchema, userPatchSchema } from "@/lib/schemas/user";
 import { hashPassword } from "@/lib/server/password";
 import { getSettings } from "@/services/settings";
-import { INVITE_TTL_MS, RESET_TTL_MS, lockActiveAdmins, newLinkToken } from "@/services/users";
+import { INVITE_TTL_MS, RESET_TTL_MS, isNameTaken, lockActiveAdmins, newLinkToken } from "@/services/users";
 import {
   authorizeAdmin,
   forbidden,
@@ -150,6 +150,7 @@ export async function addUser(input: unknown): Promise<PasswordLinkResult> {
   try {
     const link = newLinkToken(INVITE_TTL_MS);
     const failure = await asAdministrator(admin, async (tx) => {
+      if (await isNameTaken(tx, user.name)) return validationError({ name: ["nameTaken"] });
       await tx.insert(users).values({ ...user, ...link.columns });
       return null;
     });
@@ -188,8 +189,11 @@ export async function createPasswordLink(input: unknown): Promise<PasswordLinkRe
   }
 }
 
+/** linkCancelled: a link still waiting to be opened went to the address that was changed. */
+export type UpdateUserResult = { success: true; linkCancelled: boolean } | Exclude<UserResult, { success: true }>;
+
 /** Changes a user's name, email, role or whether they may sign in. */
-export async function updateUser(input: unknown): Promise<UserResult> {
+export async function updateUser(input: unknown): Promise<UpdateUserResult> {
   const { viewer, denied } = await authorizeAdmin();
   if (denied) return denied;
   const admin = viewer.user;
@@ -203,27 +207,36 @@ export async function updateUser(input: unknown): Promise<UserResult> {
   }
 
   try {
-    return await asAdministrator<UserResult>(admin, async (tx) => {
-      const [row] = await tx
+    return await asAdministrator<UpdateUserResult>(admin, async (tx) => {
+      const [before] = await tx
+        .select({ name: users.name, email: users.email, linkExpiresAt: users.linkExpiresAt })
+        .from(users)
+        .where(eq(users.id, id))
+        .for("update");
+      if (!before) return notFound("User");
+      if (patch.name !== undefined && patch.name !== before.name && (await isNameTaken(tx, patch.name, id))) {
+        return validationError({ name: ["nameTaken"] });
+      }
+      // Whoever reads the old address, perhaps a mistyped one, must not get in with the link sent there.
+      const moved = patch.email !== undefined && patch.email !== before.email;
+      await tx
         .update(users)
         .set({
           ...patch,
           // Sessions and links from before must not work again if access is given back.
-          ...(patch.active === false
-            ? { sessionVersion: sql`${users.sessionVersion} + 1`, linkTokenHash: null, linkExpiresAt: null }
-            : {}),
+          ...(patch.active === false ? { sessionVersion: sql`${users.sessionVersion} + 1` } : {}),
+          ...(patch.active === false || moved ? { linkTokenHash: null, linkExpiresAt: null } : {}),
           updatedAt: new Date(),
         })
-        .where(eq(users.id, id))
-        .returning({ id: users.id });
-      return row ? { success: true } : notFound("User");
+        .where(eq(users.id, id));
+      return { success: true, linkCancelled: moved && before.linkExpiresAt !== null && before.linkExpiresAt > new Date() };
     });
   } catch (error) {
     return saveFailure(error, "updateUser");
   }
 }
 
-/** Removes an account. What the person did stays in the activity log, under their name. */
+/** Removes an account. What the person did stays in the activity log, under the name they had last. */
 export async function deleteUser(input: unknown): Promise<UserResult> {
   const { viewer, denied } = await authorizeAdmin();
   if (denied) return denied;
@@ -238,8 +251,11 @@ export async function deleteUser(input: unknown): Promise<UserResult> {
 
   try {
     return await asAdministrator<UserResult>(admin, async (tx) => {
-      const [row] = await tx.delete(users).where(eq(users.id, id.data)).returning({ id: users.id });
-      return row ? { success: true } : notFound("User");
+      const [user] = await tx.select({ name: users.name }).from(users).where(eq(users.id, id.data)).for("update");
+      if (!user) return notFound("User");
+      await tx.update(quoteEvents).set({ actorName: user.name }).where(eq(quoteEvents.userId, id.data));
+      await tx.delete(users).where(eq(users.id, id.data));
+      return { success: true };
     });
   } catch (error) {
     return saveFailure(error, "deleteUser");

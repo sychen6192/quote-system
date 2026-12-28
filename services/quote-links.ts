@@ -148,7 +148,7 @@ export type AnswerRefusal = "gone" | "draft" | "answered" | "expired" | "changed
 export type AnswerContext = {
   /** YYYY-MM-DD in the business timezone */
   today: string;
-  ip: string;
+  ip: string | null;
   userAgent: string | null;
   /** the person signed in on the device it was given on, if any */
   staff: Viewer | null;

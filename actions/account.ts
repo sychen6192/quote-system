@@ -12,6 +12,7 @@ import { toFieldErrors } from "@/lib/schemas/quote";
 import { passwordChangeSchema, userNameSchema } from "@/lib/schemas/user";
 import { hashPassword, verifyPassword } from "@/lib/server/password";
 import { createRateLimiter } from "@/lib/server/rate-limit";
+import { isNameTaken } from "@/services/users";
 import {
   authorize,
   forbidden,
@@ -45,8 +46,10 @@ export async function updateProfile(input: unknown): Promise<ActionResult> {
   if (denied) return denied;
   const parsed = z.object({ name: userNameSchema }, { error: "invalidValue" }).safeParse(input);
   if (!parsed.success) return validationError(toFieldErrors(parsed.error));
+  const { name } = parsed.data;
   try {
-    await db.update(users).set({ name: parsed.data.name, updatedAt: new Date() }).where(eq(users.id, user.id));
+    if (await isNameTaken(db, name, user.id)) return validationError({ name: ["nameTaken"] });
+    await db.update(users).set({ name, updatedAt: new Date() }).where(eq(users.id, user.id));
     forgetAccounts();
     return { success: true };
   } catch (error) {

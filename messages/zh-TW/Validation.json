@@ -37,6 +37,7 @@
   "passwordTooShort": "密碼至少要 10 個字元。",
   "wrongPassword": "目前的密碼不正確。",
   "emailTaken": "這個電子郵件已經有帳號了。",
+  "nameTaken": "這個姓名已經有帳號了，請加註以便區分，例如部門。",
   "invalidPublicUrl": "請輸入網站位址，例如 https://quote.example.com，後面不要加路徑。",
   "productTaken": "價目表已經有同名、同說明的產品了。"
 }

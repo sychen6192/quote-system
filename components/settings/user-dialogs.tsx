@@ -145,12 +145,15 @@ export function UserDialog({
   user,
   isSelf,
   onClose,
+  onSaved,
   onAdded,
   onFailure,
 }: {
   user: UserListItem | null;
   isSelf: boolean;
   onClose: () => void;
+  /** linkCancelled: the link they were sent no longer works, because their address changed */
+  onSaved: (user: UserListItem, linkCancelled: boolean) => void;
   onAdded: (name: string, link: PasswordLink) => void;
   onFailure: (result: Failure) => void;
 }) {
@@ -171,8 +174,7 @@ export function UserDialog({
     if (user) {
       const result = await updateUser({ id: user.id, ...values });
       if (!result.success) return fail(result);
-      toast.success(t("toast.saved"));
-      onClose();
+      onSaved({ ...user, ...values }, result.linkCancelled);
     } else {
       const result = await addUser({ ...values, locale });
       if (!result.success) return fail(result);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
@@ -27,6 +27,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ACTION_TOAST_DURATION_MS } from "@/components/ui/toast-layer";
 import { cn } from "@/lib/utils";
 import type { UserListItem } from "@/services/users";
 import { useSettingsPage } from "./settings-context";
@@ -72,6 +73,8 @@ type OpenDialog =
   | { kind: "delete"; user: UserListItem }
   | { kind: "link"; name: string; link: PasswordLink };
 
+const LINK_TOAST_ID = "user-link-cancelled";
+
 function UserList() {
   const t = useTranslations("Settings.users");
   const tSettings = useTranslations("Settings");
@@ -80,6 +83,9 @@ function UserList() {
   const { data, sessionExpired } = useSettingsPage();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
+
+  // Its button opens a dialog of this list, so the message goes when the list does.
+  useEffect(() => () => void toast.dismiss(LINK_TOAST_ID), []);
 
   const report = (result: ActionFailure | { success: false; code: "SELF" }) => {
     if (result.code === "UNAUTHORIZED") sessionExpired();
@@ -115,6 +121,16 @@ function UserList() {
       if (!result.success) return report(result);
       setDialog({ kind: "link", name: user.name, link: result.link });
     });
+
+  const saved = (user: UserListItem, linkCancelled: boolean) => {
+    setDialog(null);
+    if (!linkCancelled) return toast.success(t("toast.saved"));
+    toast.success(t("toast.linkCancelled"), {
+      id: LINK_TOAST_ID,
+      duration: ACTION_TOAST_DURATION_MS,
+      action: { label: t(user.invited ? "inviteLink" : "resetLink"), onClick: () => void makeLink(user) },
+    });
+  };
 
   const remove = (user: UserListItem) =>
     run(user, async () => {
@@ -214,6 +230,7 @@ function UserList() {
           user={dialog.kind === "edit" ? dialog.user : null}
           isSelf={dialog.kind === "edit" && dialog.user.id === data.viewerId}
           onClose={close}
+          onSaved={saved}
           onAdded={(name, link) => setDialog({ kind: "link", name, link })}
           onFailure={report}
         />

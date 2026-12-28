@@ -14,7 +14,7 @@ There is no way back to the shared password in the app. Quotes, customers and se
 
 ## Roles
 
-| | Quotes, customers, export | Settings, users |
+| | Quotes, customers, export | Settings, users, changing the price list |
 |---|---|---|
 | Member | yes | no |
 | Administrator | yes | yes |
@@ -23,13 +23,15 @@ An administrator cannot deactivate, delete or demote themselves, so one is alway
 
 ## Adding someone
 
-**Add user** creates a link with which the new user chooses a password. If [sending email](email.md) is set up, the link is sent to them; it is also shown once, to pass on in a message of your own. It works once and for 7 days. An administrator never sees or sets anybody else's password.
+**Add user** creates a link with which the new user chooses a password. If [sending email](email.md) is set up, the link is sent to them; it is also shown once, to pass on in a message of your own. It works once and for 7 days. Correcting the email address cancels the link that went to the old one; make a new link then. An administrator never sees or sets anybody else's password.
+
+The activity log knows people by name, so two accounts cannot have the same one.
 
 ## Forgotten passwords and people who leave
 
 - **Forgotten password:** ⋯ → **Password reset link** makes a new link, valid for 24 hours. Until it is used, the old password keeps working.
 - **Lost phone:** the owner signs in elsewhere and presses **Sign out other devices** under **My account**. Changing the password does the same.
-- **Someone leaves:** ⋯ → **Deactivate** (or **Delete**) signs them out everywhere at once. Their name stays in the activity log.
+- **Someone leaves:** ⋯ → **Deactivate** (or **Delete**) signs them out everywhere at once. Their last name in the app stays in the activity log.
 
 ## When no administrator can sign in
 

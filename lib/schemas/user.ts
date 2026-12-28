@@ -8,13 +8,19 @@ export const MAX_USER_NAME_LENGTH = 100;
 export const USER_ROLE_VALUES = ["admin", "member"] as const;
 
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 
 export const userNameSchema = z
   .string({ error: "required" })
   .trim()
   .min(1, "required")
   .max(MAX_USER_NAME_LENGTH, "tooLong")
-  .refine((name) => !CONTROL_CHARS.test(name), "invalidText");
+  .refine((name) => !CONTROL_CHARS.test(name) && LETTER_OR_DIGIT.test(name), "invalidText");
+
+/** Two names with the same key look the same: letter case, width, spaces and characters nobody sees. */
+export function userNameKey(name: string): string {
+  return name.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim().toLowerCase();
+}
 
 export const userEmailSchema = z
   .string({ error: "required" })

@@ -50,4 +50,4 @@ They hold nothing without the secret part of a link: every address is random and
 
 ## Is it binding?
 
-The app records who accepted which version of the quote, when, and from where, and keeps the signed PDF in the notification email. It is not a certified digital signature. For contracts where that matters, ask a lawyer.
+The app records who accepted which version of the quote, when, and from which IP address, and keeps the signed PDF in the notification email. Rely on the address only when customers reach the app through a reverse proxy, such as the bundled Caddy: whoever connects to the app's own port can make one up. It is not a certified digital signature. For contracts where that matters, ask a lawyer.

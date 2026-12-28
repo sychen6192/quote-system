@@ -352,6 +352,7 @@ function findQuote(id: number) {
       events: {
         orderBy: [desc(quoteEvents.createdAt), desc(quoteEvents.id)],
         limit: 50,
+        with: { user: { columns: { name: true } } },
       },
       link: true,
       answers: standingAnswer,

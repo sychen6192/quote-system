@@ -92,6 +92,16 @@ describe("POST /api/q/[token]/answer", () => {
     expect(notifyOfAnswer).toHaveBeenCalledWith(quote);
   });
 
+  it.each([
+    ["::ffff:192.0.2.7", "192.0.2.7"],
+    ["2001:db8::7", "2001:db8::7"],
+    ["<b>8.8.8.8</b>", null],
+    ["x".repeat(3000), null],
+  ])("keeps the address only if it is one", async (forwarded, stored) => {
+    expect((await post(ACCEPT, { headers: { "x-forwarded-for": forwarded } })).status).toBe(200);
+    expect(mockAnswer.mock.calls[0][2].ip).toBe(stored);
+  });
+
   it("knows when it is given on a device somebody is signed in on", async () => {
     mockSignedIn.mockResolvedValue(SHARED_VIEWER);
     await post(ACCEPT);

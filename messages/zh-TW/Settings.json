@@ -353,6 +353,7 @@
     },
     "toast": {
       "saved": "已儲存",
+      "linkCancelled": "已儲存，先前寄出的連結已失效",
       "deactivated": "{name}已停用",
       "activated": "{name}可以登入了",
       "deleted": "{name}的帳號已刪除",

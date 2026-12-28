@@ -26,6 +26,7 @@ import { quoteViewFromRecord } from "@/lib/quote-view";
 import { parseQuoteId } from "@/lib/schemas/quote";
 import { customerLink, sharingBlock, sharingOrigin } from "@/lib/server/customer-link";
 import { routing } from "@/navigation";
+import { eventActor } from "@/services/events";
 import { getDocumentBranding, getSettings } from "@/services/settings";
 import { loadQuote } from "./load-quote";
 
@@ -120,7 +121,7 @@ export default async function QuoteDetailPage({ params }: { params: Params }) {
     id: event.id,
     type: event.type,
     data: event.data ?? null,
-    actor: event.actorName,
+    actor: eventActor(event),
     createdAt: event.createdAt.toISOString(),
   }));
   // Quotes from before the activity log still show when they were created.

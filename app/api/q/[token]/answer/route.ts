@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { getSignedIn } from "@/lib/auth/guard";
 import { jsonError, readJson } from "@/lib/auth/http";
@@ -27,6 +28,12 @@ const STATUS: Record<AnswerRefusal, number> = {
   changed: 409,
 };
 
+/** For the record next to the answer: without a proxy in front, the header can say anything. */
+function addressOrNull(ip: string): string | null {
+  const plain = ip.replace(/^::ffff:(?=\d+\.)/i, "");
+  return isIP(plain) ? plain : null;
+}
+
 /** The customer accepts (and signs) or declines. 409 when the quote is no longer the one they saw. */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   if (!isSameOrigin(req.headers)) return jsonError("FORBIDDEN", 403);
@@ -52,7 +59,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     const [settings, staff] = await Promise.all([getSettings(), getSignedIn()]);
     const { quote, refusal } = await answerQuote(token, parsed.data, {
       today: todayInTimeZone(settings.region.timezone),
-      ip,
+      ip: addressOrNull(ip),
       userAgent: req.headers.get("user-agent")?.slice(0, MAX_USER_AGENT_LENGTH) ?? null,
       staff,
     });

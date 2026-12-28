@@ -19,12 +19,14 @@ import { NextRequest } from "next/server";
 import { changePassword, signOutOtherDevices, updateProfile } from "@/actions/account";
 import { addUser, createFirstAccount, createPasswordLink, deleteUser, updateUser } from "@/actions/users";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { quotations, users } from "@/db/schema";
 import { authMode, forgetAccounts, viewerOf } from "@/lib/auth/accounts";
 import { getViewer } from "@/lib/auth/guard";
 import { sendMail } from "@/lib/email/send";
 import { hashPassword } from "@/lib/server/password";
 import { getSettings } from "@/services/settings";
+import { eventActor, recordQuoteEvent } from "@/services/events";
+import { getQuoteById } from "@/services/quotes";
 import { findUserByLink, listUsers } from "@/services/users";
 import { describeDb, useTestDatabase } from "../../helpers/test-database";
 import { testSettings } from "../actions/helpers";
@@ -281,9 +283,27 @@ describeDb("user accounts against Postgres", () => {
       const second = await createPasswordLink({ id, locale: "en" });
       if (!second.success) throw new Error("no link");
       expect(await findUserByLink(link.link.token)).toBeNull();
-      expect(await updateUser({ id, active: false })).toEqual({ success: true });
-      expect(await updateUser({ id, active: true })).toEqual({ success: true });
+      expect(await updateUser({ id, active: false })).toMatchObject({ success: true });
+      expect(await updateUser({ id, active: true })).toMatchObject({ success: true });
       expect(await findUserByLink(second.link.token)).toBeNull();
+    });
+
+    it("cancels the link when the address it went to is corrected", async () => {
+      const added = await addUser({ name: "Bob", email: "bbo@acme.test", role: "member", locale: "en" });
+      if (!added.success) throw new Error("not added");
+      const { token } = added.link;
+      const { id } = (await listUsers()).find((u) => u.name === "Bob")!;
+      const kept = { success: true, linkCancelled: false };
+      // The edit dialog sends every field; only another address counts.
+      expect(await updateUser({ id, name: "Bobby", email: " BBO@acme.test ", role: "admin" })).toEqual(kept);
+      expect(await findUserByLink(token)).toMatchObject({ name: "Bobby" });
+
+      expect(await updateUser({ id, email: "bob@acme.test" })).toEqual({ success: true, linkCancelled: true });
+      expect(await findUserByLink(token)).toBeNull();
+      const used = await routes().setup(form("/api/auth/setup", { token, password: "a new password" }));
+      expect(used.headers.get("location")).toMatch(/error=expired/);
+      // Nothing left to cancel.
+      expect(await updateUser({ id, email: "bob@acme.example" })).toEqual(kept);
     });
 
     it("emails the link when email is set up, and says so when that fails", async () => {
@@ -316,6 +336,22 @@ describeDb("user accounts against Postgres", () => {
       expect(await addUser({ name: "A2", email: "ALICE@acme.test", role: "member", locale: "en" })).toEqual(taken);
       const bob = await person("Bob");
       expect(await updateUser({ id: bob.id, email: "alice@acme.test" })).toEqual(taken);
+    });
+
+    it("refuses a name that looks like a colleague's", async () => {
+      await db.update(users).set({ name: "Alice Lin" });
+      const taken = { success: false, code: "VALIDATION", fieldErrors: { name: ["nameTaken"] } };
+      for (const name of ["Alice Lin", "alice  LIN", "Ａｌｉｃｅ Ｌｉｎ", "Ali\u200bce Lin\u2060"]) {
+        expect(await addUser({ name, email: "b@acme.test", role: "member", locale: "en" })).toEqual(taken);
+      }
+      const bob = await person("Bob");
+      expect(await updateUser({ id: bob.id, name: "ALICE LIN" })).toEqual(taken);
+      expect((await listUsers()).map((u) => u.name).sort()).toEqual(["Alice Lin", "Bob"]);
+      // The own name is not somebody else's.
+      expect(await updateUser({ id: bob.id, name: "BOB" })).toMatchObject({ success: true });
+      await signInAs("bob@acme.test");
+      expect(await updateProfile({ name: "alice lin" })).toEqual(taken);
+      expect(await updateProfile({ name: "Bob" })).toEqual({ success: true });
     });
   });
 
@@ -362,9 +398,9 @@ describeDb("user accounts against Postgres", () => {
       const bobsSession = jar.get("qs_session");
       expect(await viewerOf("accounts", bobsSession)).not.toBeNull();
       await signInAs("alice@acme.test");
-      expect(await updateUser({ id: bob.id, active: false })).toEqual({ success: true });
+      expect(await updateUser({ id: bob.id, active: false })).toMatchObject({ success: true });
       expect(await viewerOf("accounts", bobsSession)).toBeNull();
-      expect(await updateUser({ id: bob.id, active: true })).toEqual({ success: true });
+      expect(await updateUser({ id: bob.id, active: true })).toMatchObject({ success: true });
       expect(await viewerOf("accounts", bobsSession)).toBeNull();
     });
 
@@ -376,6 +412,33 @@ describeDb("user accounts against Postgres", () => {
       await signInAs("alice@acme.test");
       await updateUser({ id: bob.id, role: "admin", name: "Robert" });
       expect(await viewerOf("accounts", bobsSession)).toMatchObject({ user: { name: "Robert" }, isAdmin: true });
+    });
+  });
+
+  describe("the activity log", () => {
+    it("names the account that did it, whatever it was called at that moment", async () => {
+      await person("Alice", { role: "admin" });
+      const bob = await person("Bob");
+      const [{ id }] = await db
+        .insert(quotations)
+        .values({ quotationNumber: `LOG-${Date.now()}`, salesperson: "", validUntil: "2099-12-31" })
+        .returning({ id: quotations.id });
+      const actors = async () => (await getQuoteById(id))!.events.map(eventActor);
+      try {
+        await signInAs("bob@acme.test");
+        expect(await updateProfile({ name: "Alicia" })).toEqual({ success: true });
+        await recordQuoteEvent(db, (await getViewer())!, id, "updated");
+        expect(await actors()).toEqual(["Alicia"]);
+        expect(await updateProfile({ name: "Bob" })).toEqual({ success: true });
+        expect(await actors()).toEqual(["Bob"]);
+
+        await signInAs("alice@acme.test");
+        await recordQuoteEvent(db, (await getViewer())!, id, "updated");
+        expect(await deleteUser(bob.id)).toEqual({ success: true });
+        expect(await actors()).toEqual(["Alice", "Bob"]);
+      } finally {
+        await db.delete(quotations).where(sql`${quotations.id} = ${id}`);
+      }
     });
   });
 
@@ -418,7 +481,9 @@ describeDb("user accounts against Postgres", () => {
       await signInAs("bob@acme.test");
       expect(await updateProfile({ name: "  Bob Lin  " })).toEqual({ success: true });
       expect((await getViewer())?.user?.name).toBe("Bob Lin");
-      expect(await updateProfile({ name: " " })).toMatchObject({ code: "VALIDATION" });
+      for (const name of [" ", "\u200b\u2060", "---"]) {
+        expect(await updateProfile({ name })).toMatchObject({ code: "VALIDATION" });
+      }
     });
 
     it("changes the password after checking the current one, and signs other devices out", async () => {

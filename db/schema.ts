@@ -164,7 +164,7 @@ export const quoteEvents = pgTable(
       .references(() => quotations.id, { onDelete: "cascade" }),
     type: text("type").notNull(),
     data: jsonb("data").$type<Record<string, unknown>>(),
-    /** Who did it: the account, and its name at the time (kept if the account goes). */
+    /** Who did it. The name is shown once the account is gone; until then the account's own is. */
     userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
     actorName: text("actor_name"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -306,6 +306,10 @@ export const quoteEventsRelations = relations(quoteEvents, ({ one }) => ({
   quote: one(quotations, {
     fields: [quoteEvents.quoteId],
     references: [quotations.id],
+  }),
+  user: one(users, {
+    fields: [quoteEvents.userId],
+    references: [users.id],
   }),
 }));
 

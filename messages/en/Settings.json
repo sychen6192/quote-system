@@ -353,6 +353,7 @@
     },
     "toast": {
       "saved": "Saved",
+      "linkCancelled": "Saved. The earlier link no longer works.",
       "deactivated": "{name} can no longer sign in",
       "activated": "{name} can sign in again",
       "deleted": "{name}’s account was deleted",

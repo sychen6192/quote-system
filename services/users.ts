@@ -4,6 +4,7 @@ import { and, asc, desc, eq, gt, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { normalizeEmail, type UserRole } from "@/lib/auth/accounts";
+import { userNameKey } from "@/lib/schemas/user";
 import type { DbExecutor } from "./events";
 
 const HOUR = 60 * 60 * 1000;
@@ -36,6 +37,16 @@ export async function listUsers(): Promise<UserListItem[]> {
     .from(users)
     .orderBy(desc(users.active), asc(users.role), asc(sql`lower(${users.name})`), asc(users.id));
   return rows.map((row) => ({ ...row, lastSignInAt: row.lastSignInAt?.toISOString() ?? null }));
+}
+
+/**
+ * Whether another account has this name, or one that looks like it. The
+ * activity log knows people by their names, so nobody may take a colleague's.
+ */
+export async function isNameTaken(tx: DbExecutor, name: string, ownId?: number): Promise<boolean> {
+  const rows = await tx.select({ id: users.id, name: users.name }).from(users);
+  const key = userNameKey(name);
+  return rows.some((row) => row.id !== ownId && userNameKey(row.name) === key);
 }
 
 /** Everything a sign-in needs; inactive users are not found. */
