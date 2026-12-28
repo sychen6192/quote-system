@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatIsoDate } from "@/components/app-shell/format";
 import { Link } from "@/navigation";
@@ -43,12 +43,15 @@ function Banner({
 }
 
 export function DraftRestoreBanner({
+  name = "",
   savedAt,
   outdated = false,
   both = null,
   onRestore,
   onDiscard,
 }: {
+  /** Which one, as there may be several. */
+  name?: string;
   savedAt: number;
   /** The quote has been changed since. */
   outdated?: boolean;
@@ -60,6 +63,7 @@ export function DraftRestoreBanner({
   const t = useTranslations("QuoteForm.banners");
   const ts = useTranslations("QuoteForm.sections");
   const locale = useLocale();
+  const about = useId();
   // The device's own clock and zone: "when did I type this".
   const when = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
@@ -71,22 +75,30 @@ export function DraftRestoreBanner({
         title={t("draftTitle")}
         actions={
           <>
-            <Button type="button" variant="ghost" onClick={onDiscard} className="h-11 flex-1 sm:h-9 sm:flex-none">
+            <Button type="button" variant="ghost" onClick={onDiscard} aria-describedby={about} className="h-11 flex-1 sm:h-9 sm:flex-none">
               {t("discard")}
             </Button>
-            <Button type="button" onClick={onRestore} className="h-11 flex-1 sm:h-9 sm:flex-none">
+            <Button type="button" onClick={onRestore} aria-describedby={about} className="h-11 flex-1 sm:h-9 sm:flex-none">
               {t("restore")}
             </Button>
           </>
         }
       >
-        {!outdated
-          ? t("draftBody", { when })
-          : both === null
-            ? t("draftOutdated", { when })
-            : both.length === 0
-              ? t("draftAdds", { when })
-              : t("draftBoth", { when, sections: new Intl.ListFormat(locale).format(both.map((id) => ts(id))) })}
+        <p id={about} className="break-words">
+          {name && (
+            <>
+              <strong className="font-semibold text-foreground">{name}</strong>
+              {" · "}
+            </>
+          )}
+          {!outdated
+            ? t("draftBody", { when })
+            : both === null
+              ? t("draftOutdated", { when })
+              : both.length === 0
+                ? t("draftAdds", { when })
+                : t("draftBoth", { when, sections: new Intl.ListFormat(locale).format(both.map((id) => ts(id))) })}
+        </p>
       </Banner>
     </section>
   );

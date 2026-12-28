@@ -4,11 +4,7 @@ import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { pagePath, requireSession } from "@/components/app-shell/require-session";
-import {
-  SEEDED_DRAFT_MAX_AGE_MS,
-  SEEDED_DRAFT_PREFIX,
-  quoteDraftKey,
-} from "@/components/quote-form/form-model";
+import { quoteDraftKey } from "@/components/quote-form/form-model";
 import {
   duplicateQuoteValues,
   newQuoteValues,
@@ -105,21 +101,21 @@ export default async function NewQuotePage({
     }
   }
 
+  // Per source: Duplicate offers the unfinished copies of that quote only, "New quote for X" those for X.
+  const draftKey = quoteDraftKey(
+    duplicatedFrom
+      ? { from: duplicatedFrom.id }
+      : customerName
+        ? { customer: prefilledCustomer ?? customerName }
+        : null
+  );
+
   return (
     <QuoteForm
+      key={draftKey}
       mode="create"
       initialValues={initialValues}
-      // Its own draft per source: opening Duplicate or "New quote for X"
-      // never overwrites a half-finished blank quote, or the reverse.
-      draftKey={quoteDraftKey(
-        duplicatedFrom
-          ? { from: duplicatedFrom.id }
-          : customerName
-            ? { customer: prefilledCustomer ?? customerName }
-            : null
-      )}
-      draftPrunePrefix={SEEDED_DRAFT_PREFIX}
-      draftPruneMaxAgeMs={SEEDED_DRAFT_MAX_AGE_MS}
+      draftKey={draftKey}
       today={today}
       branding={branding}
       duplicatedFrom={duplicatedFrom}

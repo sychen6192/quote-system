@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { collectProblems, expectNoProblems, settle } from "./helpers";
+import { collectProblems, draftBanner, expectNoProblems, settle } from "./helpers";
 
 /**
  * Regression tests for UI bugs found in review (Wave C). Each one creates the
@@ -68,24 +68,6 @@ test.describe("quote editor", () => {
     await page.waitForTimeout(2_000);
     expect(toasts.filter((text) => /session/i.test(text))).toEqual([]);
     await expect(page).toHaveURL(/\/en\/quotes\/\d+$/);
-  });
-
-  test("Duplicate and 'New quote for a customer' never overwrite an unsaved new quote", async ({ page }) => {
-    const draft = (key: string) =>
-      page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null")?.values?.companyName ?? null, key);
-
-    await page.goto("/en/quotes/new");
-    await page.locator('[name="companyName"]').fill("Half-done Customer");
-    await expect.poll(() => draft("qs:draft:new")).toBe("Half-done Customer");
-
-    await page.goto("/en/quotes/new?customer=Globex");
-    await page.locator('[name="title"]').fill("x");
-    await expect.poll(() => draft("qs:draft:new:customer:globex")).toBe("Globex");
-    expect(await draft("qs:draft:new")).toBe("Half-done Customer");
-
-    await page.goto("/en/quotes/new");
-    await page.getByRole("button", { name: "Restore draft" }).click();
-    await expect(page.locator('[name="companyName"]')).toHaveValue("Half-done Customer");
   });
 
   // Enter in the last price adds a row (the hint says so); an untouched row
@@ -249,21 +231,41 @@ test.describe("while the page is still loading", () => {
     }
   });
 
-  // Firefox does that to some of them when a page is loaded again.
-  test("fields that the browser fills in again do not replace the draft", async ({ page }) => {
+  // React puts the text it was sent into a text area once more as it takes over, and moves the cursor.
+  test("somebody types on in a text area, and nothing of it gets lost", async ({ page }) => {
+    const id = await createQuote(page, `E2E types on ${Date.now()}`);
+    const notes = page.locator('[name="notes"]');
+    await page.goto(`/en/quotes/${id}/edit`);
+    await notes.fill("As agreed yesterday");
+    await page.keyboard.press("Control+s");
+    await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
+    const { load, isReady } = await openSlowly(page, `/en/quotes/${id}/edit`);
+    await notes.click();
+    await notes.evaluate((area: HTMLTextAreaElement) => area.setSelectionRange(3, 9));
+    await page.keyboard.type("dis");
+    expect(await isReady()).toBe(false);
+    load();
+    await page.keyboard.type("cussed over the phone", { delay: 40 });
+    await expect(draftSaved(page)).toBeVisible();
+    await expect(notes).toHaveValue("As discussed over the phone yesterday");
+    await page.keyboard.press("Control+s");
+    await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
+    await expect(page.getByText("As discussed over the phone yesterday").filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("what was typed does not replace the draft", async ({ page }) => {
     page.on("dialog", (dialog) => void dialog.accept());
     await page.goto("/en/quotes/new");
     await page.locator('[name="companyName"]').fill("E2E kept draft");
     await expect(draftSaved(page)).toBeVisible();
     const { load, isReady } = await openSlowly(page, "/en/quotes/new");
-    await page.locator('[name="salesperson"]').fill("Filled in again");
+    await page.locator('[name="salesperson"]').fill("Typed early");
     expect(await isReady()).toBe(false);
     load();
-    const restore = page.getByRole("button", { name: "Restore draft" });
-    await expect(restore).toBeVisible();
-    await page.waitForTimeout(1_000);
-    await page.reload();
-    await restore.click();
+    await expect(draftSaved(page)).toBeVisible();
+    await page.goto("/en/quotes/new");
+    await expect(draftBanner(page)).toHaveCount(2);
+    await draftBanner(page).filter({ hasText: "E2E kept draft" }).getByRole("button", { name: "Restore draft" }).click();
     await expect(page.locator('[name="companyName"]')).toHaveValue("E2E kept draft");
   });
 

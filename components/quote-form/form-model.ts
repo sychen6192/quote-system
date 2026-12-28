@@ -3,6 +3,7 @@
 // directly and also importable from server pages.
 import { addDaysIso, daysUntil, isIsoDate } from "@/lib/dates";
 import { lenientNumber, toNumberOrNaN } from "@/lib/decimal-input";
+import { DRAFT_PREFIX } from "@/lib/form-drafts";
 import {
   calculateQuoteFinancials,
   toBasisPoints,
@@ -356,11 +357,7 @@ export function mapServerFieldErrors(
   return { fields, form };
 }
 
-export const NEW_QUOTE_DRAFT_KEY = "qs:draft:new";
-/** Drafts of a create form that started from something (Duplicate, a customer). */
-export const SEEDED_DRAFT_PREFIX = `${NEW_QUOTE_DRAFT_KEY}:`;
-/** Seeded drafts are dropped after this long (they pile up one per source). */
-export const SEEDED_DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const NEW_QUOTE_DRAFT_KEY = `${DRAFT_PREFIX}new`;
 
 export type QuoteDraftSource =
   | { id: number; updatedAt: Date | string | number | null | undefined }
@@ -368,16 +365,16 @@ export type QuoteDraftSource =
   | { customer: string };
 
 /**
- * localStorage key of the autosaved draft (spec §10). A blank new quote, a
- * duplicate of quote N and a new quote for customer X each get their own key,
- * so starting one never overwrites another's unsaved draft.
+ * What autosaved drafts are stored under (spec §10); each open form adds a
+ * part of its own (lib/form-drafts.ts). A blank new quote, a duplicate of
+ * quote N and a new quote for customer X only find their own.
  */
 export function quoteDraftKey(source?: QuoteDraftSource | null): string {
   if (!source) return NEW_QUOTE_DRAFT_KEY;
-  if ("from" in source) return `${SEEDED_DRAFT_PREFIX}from:${source.from}`;
+  if ("from" in source) return `${NEW_QUOTE_DRAFT_KEY}:from:${source.from}`;
   if ("customer" in source) {
     const name = source.customer.trim().toLowerCase();
-    return name ? `${SEEDED_DRAFT_PREFIX}customer:${encodeURIComponent(name)}` : NEW_QUOTE_DRAFT_KEY;
+    return name ? `${NEW_QUOTE_DRAFT_KEY}:customer:${encodeURIComponent(name)}` : NEW_QUOTE_DRAFT_KEY;
   }
   const edit = source;
   const stamp =
@@ -391,9 +388,14 @@ export function quoteDraftKey(source?: QuoteDraftSource | null): string {
   return `${quoteDraftPrefix(edit.id)}${stamp}`;
 }
 
+/** What to call an unfinished new quote: the customer, else what it is about; "" when nothing says. */
+export function nameOfDraft({ companyName, title, items }: QuoteFormValues): string {
+  return [companyName, title, items?.[0]?.productName].map((text) => text?.trim()).find(Boolean) ?? "";
+}
+
 /** Every draft of one saved quote, whatever its updatedAt. */
 export function quoteDraftPrefix(id: number): string {
-  return `qs:draft:edit:${id}:`;
+  return `${DRAFT_PREFIX}edit:${id}:`;
 }
 
 /**

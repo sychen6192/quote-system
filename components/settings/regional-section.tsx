@@ -78,7 +78,7 @@ export function RegionalSection() {
     [data.values.money, data.values.region, data.values.features]
   );
 
-  const { form, formRef, submit, saving, isDirty, discard, api } = useSettingsForm<RegionalForm, RegionalForm>({
+  const { form, formProps, saving, isDirty, discard, api } = useSettingsForm<RegionalForm, RegionalForm>({
     tab: "regional",
     schema,
     initial,
@@ -96,7 +96,7 @@ export function RegionalSection() {
       <SectionHeading id={headingId} title={t("title")} />
       <SectionFormProvider api={api}>
         <Form {...form}>
-          <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">
+          <form {...formProps} className="space-y-4">
             <SettingsCard title={t("moneyTitle")}>
               <MoneyFields />
             </SettingsCard>

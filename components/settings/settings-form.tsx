@@ -8,7 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
-  type BaseSyntheticEvent,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
@@ -223,8 +223,13 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
     [actionThrew, fail, form, keys, router, t]
   );
 
-  const submit = (event?: BaseSyntheticEvent) =>
-    form.handleSubmit(persist, revealFirstError)(event);
+  const formProps: ComponentProps<"form"> = {
+    ref: formRef,
+    onSubmit: (event) => form.handleSubmit(persist, revealFirstError)(event),
+    noValidate: true,
+    // Going back would fill text areas in again with what they had before, see useTypedEarly.
+    autoComplete: "off",
+  };
 
   const resetToFallback = useCallback(
     async (section: SettingsSection, name: string, fallback: FieldValue) => {
@@ -284,8 +289,7 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
 
   return {
     form,
-    formRef,
-    submit,
+    formProps,
     saving,
     isDirty,
     discard,

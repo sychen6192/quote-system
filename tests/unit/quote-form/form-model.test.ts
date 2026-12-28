@@ -6,6 +6,7 @@ import {
   isFormPath,
   mapServerFieldErrors,
   moneyBreakParts,
+  nameOfDraft,
   previewFieldToFormPath,
   quoteDraftKey,
   quoteDraftPrefix,
@@ -13,7 +14,6 @@ import {
   sectionStates,
   shiftValidUntil,
   trailingBlankItemIndexes,
-  SEEDED_DRAFT_PREFIX,
 } from "@/components/quote-form/form-model";
 import { quoteRecordValues } from "@/lib/quote-view";
 import { quoteFormSchema, type QuoteFormValues } from "@/lib/schemas/quote";
@@ -210,8 +210,7 @@ describe("draft keys", () => {
 });
 
 describe("draft keys of create forms", () => {
-  // A blank quote, a duplicate and a customer-prefilled quote must never
-  // autosave over each other's unsaved draft.
+  // Each offers what was typed into its like, not into another customer's quote.
   it("gives a blank form, a duplicate and a customer-prefilled form distinct keys", () => {
     const keys = [
       quoteDraftKey(),
@@ -231,12 +230,17 @@ describe("draft keys of create forms", () => {
     );
     expect(quoteDraftKey({ customer: "   " })).toBe(quoteDraftKey());
   });
+});
 
-  it("puts seeded drafts under their own prefix, never the blank draft or edit drafts", () => {
-    expect(quoteDraftKey({ from: 4 }).startsWith(SEEDED_DRAFT_PREFIX)).toBe(true);
-    expect(quoteDraftKey({ customer: "x" }).startsWith(SEEDED_DRAFT_PREFIX)).toBe(true);
-    expect(quoteDraftKey().startsWith(SEEDED_DRAFT_PREFIX)).toBe(false);
-    expect(quoteDraftKey({ id: 4, updatedAt: 1 }).startsWith(SEEDED_DRAFT_PREFIX)).toBe(false);
+describe("nameOfDraft", () => {
+  const values = { companyName: "", title: "", items: [emptyItem()] } as unknown as QuoteFormValues;
+  it("is the customer, else what the quote is about, else nothing", () => {
+    expect(nameOfDraft({ ...values, companyName: " Alpha Ltd ", title: "Kitchen" })).toBe("Alpha Ltd");
+    expect(nameOfDraft({ ...values, companyName: " ", title: "Kitchen" })).toBe("Kitchen");
+    expect(nameOfDraft({ ...values, items: [{ ...emptyItem(), productName: "Door" }] })).toBe("Door");
+    expect(nameOfDraft(values)).toBe("");
+    // As it was stored: nobody knows by which version.
+    expect(nameOfDraft({} as QuoteFormValues)).toBe("");
   });
 });
 

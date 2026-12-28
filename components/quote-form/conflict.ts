@@ -1,7 +1,7 @@
 // Pure helpers behind the editor's "changed elsewhere" flow (optimistic
 // concurrency, actions/update-quote.ts): what updateQuote is told about the
 // version, and how unsaved edits survive "Reload latest".
-import { draftDiffers, type StoredDraft } from "@/hooks/use-form-draft";
+import { draftDiffers, type FoundDraft } from "@/lib/form-drafts";
 import type { QuoteFormValues, QuoteItemFormValues } from "@/lib/schemas/quote";
 import {
   FORM_FIELDS,
@@ -28,9 +28,8 @@ export type HeldDraft<T> = {
   quoteId: number;
   /** The version the edits were made against. */
   fromVersion: number | null;
-  draft: StoredDraft<T>;
-  /** The new editor has them: the old one's own draft is no longer needed. */
-  onTaken?: () => void;
+  /** With the key of the old editor's own draft, which goes with them. */
+  draft: FoundDraft<T>;
 };
 
 export type DraftCarrier<T> = {
@@ -40,16 +39,16 @@ export type DraftCarrier<T> = {
    * The edits parked for this quote, once an editor for another (newer)
    * version of it mounts; null for the editor that parked them.
    */
-  peek(quoteId: number, version: number | null): StoredDraft<T> | null;
-  /** The new editor has stored them as its own draft. */
-  release(draft: StoredDraft<T>): void;
+  peek(quoteId: number, version: number | null): FoundDraft<T> | null;
+  /** The new editor has them. */
+  release(draft: FoundDraft<T>): void;
 };
 
 /**
  * Hands unsaved edits from the editor that hit a conflict to the one that
- * replaces it after the refresh. That one stores them under its own draft key
+ * replaces it after the refresh. That one stores them as a draft of its quote
  * and offers "Restore draft", so reloading never loses what was typed, also
- * where there is no storage to find the old version's draft in.
+ * where there is no storage to find the old editor's draft in.
  */
 export function createDraftCarrier<T>(): DraftCarrier<T> {
   let held: HeldDraft<T> | null = null;
@@ -61,9 +60,7 @@ export function createDraftCarrier<T>(): DraftCarrier<T> {
       return held && held.quoteId === quoteId && held.fromVersion !== version ? held.draft : null;
     },
     release(draft) {
-      if (held?.draft !== draft) return;
-      held.onTaken?.();
-      held = null;
+      if (held?.draft === draft) held = null;
     },
   };
 }

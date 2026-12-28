@@ -3,7 +3,7 @@ import auth from "../../messages/en/Auth.json";
 import common from "../../messages/en/Common.json";
 import form from "../../messages/en/QuoteForm.json";
 import actions from "../../messages/en/QuoteActions.json";
-import { createQuote, settle } from "./helpers";
+import { createQuote, draftBanner, fillItem, fillQuote, save, settle, toast } from "./helpers";
 
 /**
  * What a page does when the server has moved on without it: an answer that got
@@ -30,34 +30,6 @@ async function nextSave(page: Page, answer: Answer): Promise<void> {
     await route.abort("connectionreset");
   });
 }
-
-const save = (page: Page) =>
-  page.getByRole("button", { name: /^Save( changes| quote)?$/ }).filter({ visible: true }).first().click();
-const toast = (page: Page, text: string) => page.locator("[data-sonner-toast]").filter({ hasText: text });
-
-async function fillQuote(page: Page, company: string) {
-  await page.goto("/en/quotes/new");
-  await page.locator('[name="companyName"]').fill(company);
-  const salesperson = page.locator('[name="salesperson"]');
-  if ((await salesperson.inputValue()) === "") await salesperson.fill("E2E Sales");
-  await page.locator('[name="items.0.productName"]').fill("Leak probe");
-  await page.locator('[name="items.0.unitPrice"]').fill("100");
-}
-
-/** Types into a field of the first item, which is folded up on phones. */
-async function fillItem(page: Page, field: "unitPrice" | "quantity", value: string) {
-  const input = page.locator(`[name="items.0.${field}"]`);
-  const folded = page.getByRole("button", { name: /^Edit item 1/ });
-  await expect(input.or(folded).filter({ visible: true }).first()).toBeVisible();
-  // A tap before the page has hydrated does nothing: retry it.
-  await expect(async () => {
-    if (!(await input.isVisible())) await folded.click({ timeout: 1_000 });
-    await expect(input).toBeVisible({ timeout: 1_000 });
-  }).toPass();
-  await input.fill(value);
-}
-
-const draftBanner = (page: Page) => page.getByRole("region", { name: form.banners.draftTitle });
 
 async function expectDraft(page: Page, company: string) {
   await page.getByRole("button", { name: form.banners.restore }).click();

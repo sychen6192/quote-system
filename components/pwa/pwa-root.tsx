@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { isCustomerPage } from "@/components/app-shell/nav-config";
 import { useAppConfig } from "@/components/providers/app-config-provider";
-import { getDraftStorage } from "@/hooks/use-form-draft";
+import { getDraftStorage } from "@/lib/form-drafts";
 import { PWA_LOGOUT_EVENT, isLoginPath, themeColorFor } from "@/lib/pwa/platform";
 import { beginSignOut, settleSignOut } from "@/lib/pwa/sign-out";
 import { usePathname as useLocalePathname } from "@/navigation";
@@ -45,13 +45,16 @@ function getSessionStorage(): Storage | null {
   }
 }
 
+/** Whether the browser is going to ask: that is up to the forms with unsaved changes. */
+const asksBeforeLeaving = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
 // Shared devices: signing out drops the worker's caches and the quote
 // editor's autosaved drafts (lib/pwa/sign-out.ts).
 function useSignOutCleanup(pathname: string | null) {
   useEffect(() => {
     const onLogout = () => {
       void clearServiceWorkerCaches();
-      beginSignOut(getDraftStorage(), getSessionStorage());
+      beginSignOut(getDraftStorage(), getSessionStorage(), asksBeforeLeaving());
     };
     window.addEventListener(PWA_LOGOUT_EVENT, onLogout);
     return () => window.removeEventListener(PWA_LOGOUT_EVENT, onLogout);
@@ -59,7 +62,7 @@ function useSignOutCleanup(pathname: string | null) {
 
   useEffect(() => {
     if (!pathname) return;
-    settleSignOut(pathname, getDraftStorage(), getSessionStorage());
+    settleSignOut(window.location, getDraftStorage(), getSessionStorage());
     // Caches also when the session ended some other way (expiry, another
     // tab); drafts survive that, so unsaved work can be restored.
     if (isLoginPath(pathname)) void clearServiceWorkerCaches();

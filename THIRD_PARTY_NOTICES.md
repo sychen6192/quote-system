@@ -17,6 +17,7 @@ Some code is adapted from [Invoify](https://github.com/al1abb/invoify). Each ada
 - `hooks/use-fit-scale.ts`
 - `hooks/use-form-draft.ts`
 - `hooks/use-media-query.ts`
+- `lib/form-drafts.ts`
 - `lib/pdf/cache.ts`
 - `lib/server/rate-limit.ts`
 - `tests/e2e/helpers.ts`

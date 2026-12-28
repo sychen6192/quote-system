@@ -54,11 +54,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { ACTION_TOAST_DURATION_MS } from "@/components/ui/toast-layer";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { DRAFT_VERSION, useFormDraft, draftDiffers, type DraftStatusStore, type StoredDraft } from "@/hooks/use-form-draft";
+import { useFormDraft, type DraftStatusStore } from "@/hooks/use-form-draft";
 import { useHotkey } from "@/hooks/use-hotkey";
 import { useIsDesktop, usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { useTypedEarly } from "@/hooks/use-typed-early";
 import { isIsoDate } from "@/lib/dates";
+import { DRAFT_VERSION, draftDiffers, type FoundDraft, type StoredDraft } from "@/lib/form-drafts";
 import {
   quoteFormSchema,
   type QuoteFormData,
@@ -91,7 +92,9 @@ import {
   SECTION_IDS,
   collectErrorPaths,
   mapServerFieldErrors,
+  nameOfDraft,
   previewFieldToFormPath,
+  quoteDraftPrefix,
   sectionDomId,
   sectionForPath,
   shiftValidUntil,
@@ -122,12 +125,8 @@ export type QuoteFormProps = {
   quotationNumber?: string | null;
   status?: QuoteStatus;
   initialValues: QuoteFormValues;
-  /** localStorage key for the autosaved draft (quoteDraftKey) */
+  /** Of the autosaved drafts (quoteDraftKey); also this component's `key`, as another one is another form. */
   draftKey: string;
-  /** edit: drafts of older versions of this quote to delete (quoteDraftPrefix) */
-  draftPrunePrefix?: string;
-  /** Only prune drafts under draftPrunePrefix older than this (other sources' drafts). */
-  draftPruneMaxAgeMs?: number;
   /** YYYY-MM-DD in the business timezone */
   today: string;
   /** getDocumentBranding("html") for the live preview */
@@ -205,8 +204,11 @@ const draftCarrier = createDraftCarrier<QuoteFormValues>();
 const typedOnto = ({ base, values: typed }: StoredDraft<QuoteFormValues>, latest: QuoteFormValues) =>
   base ? ontoLatest({ base, typed, latest }) : null;
 
-const valuesToRestore = (draft: StoredDraft<QuoteFormValues>, latest: QuoteFormValues) =>
+const restoredOnto = (draft: StoredDraft<QuoteFormValues>, latest: QuoteFormValues) =>
   typedOnto(draft, latest)?.values ?? draft.values;
+
+/** The others on request: each takes a good part of a phone's screen. */
+const DRAFTS_SHOWN = 2;
 
 export function QuoteForm({
   mode,
@@ -216,8 +218,6 @@ export function QuoteForm({
   status = "draft",
   initialValues,
   draftKey,
-  draftPrunePrefix,
-  draftPruneMaxAgeMs,
   today,
   branding,
   duplicatedFrom = null,
@@ -258,6 +258,7 @@ export function QuoteForm({
   const [openSections, setOpenSections] = useState(ALL_OPEN);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [allDrafts, setAllDrafts] = useState(false);
   const [bodyKey, setBodyKey] = useState(0);
   const [saved, setSaved] = useState(false);
   const [conflict, setConflict] = useState(false);
@@ -285,10 +286,9 @@ export function QuoteForm({
     key: draftKey,
     subscribe,
     initialValues: defaults,
-    prunePrefix: draftPrunePrefix,
-    pruneMaxAgeMs: draftPruneMaxAgeMs,
-    seed,
-    ontoLatest: valuesToRestore,
+    versionsPrefix: mode === "edit" && quoteId !== null ? quoteDraftPrefix(quoteId) : undefined,
+    handedOver: seed,
+    onto: restoredOnto,
   });
   // Below the draft, which then has it too.
   useTypedEarly(
@@ -307,14 +307,14 @@ export function QuoteForm({
 
   useEffect(() => {
     if (!seed) return;
-    // The draft hook has stored it under this version's key.
+    // The draft hook has stored it as one of this quote's.
     draftCarrier.release(seed);
     toast.info(t("conflictDialog.reloaded"), { id: "quote-form-conflict" });
   }, [seed, t]);
 
   // A reload restores the scroll position, which can leave the restore
   // prompt above the fold (and the user typing into stale values).
-  const offerRestore = draft.restorable !== null;
+  const offerRestore = draft.restorable.length > 0;
   useEffect(() => {
     if (!offerRestore) return;
     const banners = bannersRef.current;
@@ -588,14 +588,13 @@ export function QuoteForm({
     router.push(leaveTo);
   };
 
-  const restoreDraft = () => {
-    const values = draft.restore();
-    if (!values) return;
+  const restoreDraft = (offered: FoundDraft<QuoteFormValues>) => {
+    const { values, isKept } = draft.restore(offered, form.getValues());
     form.reset(values, { keepDefaultValues: true });
     // Remount the sections so local UI state (description / discount
     // toggles) is re-derived from the restored values.
     setBodyKey((key) => key + 1);
-    toast.success(t("banners.restored"));
+    toast.success(t("banners.restored"), isKept ? { description: t("banners.restoredKept") } : undefined);
   };
 
   const reloadLatest = () => {
@@ -608,9 +607,14 @@ export function QuoteForm({
       draftCarrier.hold({
         quoteId: id,
         fromVersion,
-        // A new quote that turned out to be saved was typed into nothing.
-        draft: { version: DRAFT_VERSION, savedAt: Date.now(), values: form.getValues(), base: id === quoteId ? defaults : undefined },
-        onTaken: draft.clear,
+        draft: {
+          key: draft.key(),
+          version: DRAFT_VERSION,
+          savedAt: Date.now(),
+          values: form.getValues(),
+          // A new quote that turned out to be saved was typed into nothing.
+          base: id === quoteId ? defaults : undefined,
+        },
       });
     }
     if (id === quoteId) router.refresh();
@@ -637,6 +641,9 @@ export function QuoteForm({
   const savedStatus = mode === "edit" ? displayStatus(status, defaults.validUntil, today) : null;
 
   const showStatusNotice = savedStatus === "sent" || savedStatus === "expired";
+
+  const offeredDrafts = allDrafts ? draft.restorable : draft.restorable.slice(0, DRAFTS_SHOWN);
+  const moreDrafts = draft.restorable.length - offeredDrafts.length;
 
   const showPane = !previewHidden;
   const previewProps: Omit<QuotePreviewProps, "fit" | "className"> = {
@@ -709,19 +716,27 @@ export function QuoteForm({
             </div>
           </header>
 
-          {(draft.restorable || duplicatedFrom || prefilledCustomer || showStatusNotice) && (
+          {(offerRestore || duplicatedFrom || prefilledCustomer || showStatusNotice) && (
             <div ref={bannersRef} className="mt-4 space-y-3">
-              {draft.restorable && (
+              {offeredDrafts.map((offered) => (
                 <DraftRestoreBanner
-                  savedAt={draft.restorable.savedAt}
-                  outdated={draft.restorable.outdated}
-                  both={typedOnto(draft.restorable, defaults)?.both}
-                  onRestore={restoreDraft}
+                  key={offered.key}
+                  // A quote that is there already needs no introduction.
+                  name={mode === "create" ? nameOfDraft(offered.values) : ""}
+                  savedAt={offered.savedAt}
+                  outdated={offered.outdated}
+                  both={typedOnto(offered, defaults)?.both}
+                  onRestore={() => restoreDraft(offered)}
                   onDiscard={() => {
-                    draft.discard();
+                    draft.discard(offered);
                     toast(t("banners.discarded"));
                   }}
                 />
+              ))}
+              {moreDrafts > 0 && (
+                <Button type="button" variant="ghost" onClick={() => setAllDrafts(true)} className="h-11 sm:h-9">
+                  {t("banners.moreDrafts", { count: moreDrafts })}
+                </Button>
               )}
               {duplicatedFrom && (
                 <DuplicatedBanner
@@ -752,6 +767,8 @@ export function QuoteForm({
               ref={formRef}
               id={formId}
               noValidate
+              // What was typed comes back from the draft, see useTypedEarly.
+              autoComplete="off"
               aria-labelledby={titleId}
               onSubmit={submit}
               onKeyDown={onFormKeyDown}

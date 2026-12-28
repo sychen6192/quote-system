@@ -19,6 +19,8 @@
     "restore": "還原草稿",
     "discard": "捨棄",
     "restored": "已還原草稿",
+    "restoredKept": "剛才輸入的內容已另存為草稿。",
+    "moreDrafts": "顯示另外 {count} 份草稿",
     "discarded": "已捨棄草稿",
     "duplicated": "已從 <strong>{number}</strong> 複製，日期從今天起算。",
     "viewOriginal": "查看原報價單",

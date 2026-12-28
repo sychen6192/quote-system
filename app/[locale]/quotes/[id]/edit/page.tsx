@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { pagePath, requireSession } from "@/components/app-shell/require-session";
-import { quoteDraftKey, quoteDraftPrefix, quoteVersion } from "@/components/quote-form/form-model";
+import { quoteDraftKey, quoteVersion } from "@/components/quote-form/form-model";
 import { LockedQuote } from "@/components/quote-form/locked-quote";
 import { QuoteForm } from "@/components/quote-form/quote-form";
 import { isAuthenticated } from "@/lib/auth/guard";
@@ -70,7 +70,6 @@ export default async function EditQuotePage({ params }: { params: Params }) {
       // anything the form shows only conditionally (discount, fees…).
       initialValues={formValuesFromRecord(quote)}
       draftKey={draftKey}
-      draftPrunePrefix={quoteDraftPrefix(quote.id)}
       today={todayInTimeZone(settings.region.timezone)}
       branding={branding}
     />

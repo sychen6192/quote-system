@@ -64,7 +64,7 @@ export function EmailSection() {
   }, []);
 
   const schema = useMemo(() => emailFormSchema(data.secrets, String(m.smtpHost)), [data.secrets, m.smtpHost]);
-  const { form, formRef, submit, saving, isDirty, discard, api } = useSettingsForm<EmailForm, EmailOutput>({
+  const { form, formProps, saving, isDirty, discard, api } = useSettingsForm<EmailForm, EmailOutput>({
     tab: "email",
     schema,
     initial,
@@ -101,7 +101,7 @@ export function EmailSection() {
 
       <SectionFormProvider api={api}>
         <Form {...form}>
-          <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">
+          <form {...formProps} className="space-y-4">
             <MailTransportCard />
             <SettingsCard title={t("senderTitle")}>
               <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">

@@ -19,6 +19,8 @@
     "restore": "Restore draft",
     "discard": "Discard",
     "restored": "Draft restored",
+    "restoredKept": "What you had typed here is kept as another draft.",
+    "moreDrafts": "{count, plural, one {Show # more draft} other {Show # more drafts}}",
     "discarded": "Draft discarded",
     "duplicated": "Copied from <strong>{number}</strong>. Dates start from today.",
     "viewOriginal": "View original",

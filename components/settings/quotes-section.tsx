@@ -98,7 +98,7 @@ export function QuotesSection() {
     [q]
   );
 
-  const { form, formRef, submit, saving, isDirty, discard, api } = useSettingsForm<QuotesForm, QuotesOutput>({
+  const { form, formProps, saving, isDirty, discard, api } = useSettingsForm<QuotesForm, QuotesOutput>({
     tab: "quotes",
     schema,
     initial,
@@ -112,7 +112,7 @@ export function QuotesSection() {
       <SectionHeading id={headingId} title={t("title")} />
       <SectionFormProvider api={api}>
         <Form {...form}>
-          <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">
+          <form {...formProps} className="space-y-4">
             <SettingsCard title={t("numberingTitle")}>
               <NumberPatternField today={data.today} />
             </SettingsCard>

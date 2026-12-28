@@ -1,13 +1,17 @@
+import { createDraftStatusStore } from "@/hooks/use-form-draft";
 import {
-  createDraftStatusStore,
-  createDraftWriter,
+  DRAFT_MAX_AGE_MS,
+  createFormDrafts,
   draftDiffers,
+  hasTyped,
   pruneDrafts,
   readDraft,
   removeDraft,
   writeDraft,
   type DraftStorage,
-} from "@/hooks/use-form-draft";
+  type FormDraftsOptions,
+  type PageMemory,
+} from "@/lib/form-drafts";
 
 class MemoryStorage implements DraftStorage {
   map = new Map<string, string>();
@@ -63,7 +67,7 @@ describe("draft storage", () => {
     expect(readDraft(broken, "k")).toBeNull();
     expect(writeDraft(broken, "k", {}, 1)).toBe(false);
     expect(() => removeDraft(broken, "k")).not.toThrow();
-    expect(() => pruneDrafts(broken, "p", "k")).not.toThrow();
+    expect(() => pruneDrafts(broken)).not.toThrow();
   });
 
   it("ignores corrupt or foreign values", () => {
@@ -77,165 +81,331 @@ describe("draft storage", () => {
     }
   });
 
-  it("prunes other versions of the same record only", () => {
+  it("prunes old drafts, unless they are to be kept, and what cannot be read", () => {
     const storage = new MemoryStorage();
-    for (const key of [
-      "qs:draft:edit:7:100",
-      "qs:draft:edit:7:200",
-      "qs:draft:edit:70:100",
-      "qs:draft:new",
-    ]) {
-      storage.setItem(key, "{}");
-    }
-    pruneDrafts(storage, "qs:draft:edit:7:", "qs:draft:edit:7:200");
-    expect([...storage.map.keys()].sort()).toEqual(
-      ["qs:draft:edit:7:200", "qs:draft:edit:70:100", "qs:draft:new"].sort()
-    );
-  });
-});
-
-describe("pruneDrafts with an age limit", () => {
-  it("removes only drafts saved before the cut-off (and unreadable ones)", () => {
-    const storage = new MemoryStorage();
-    writeDraft(storage, "qs:draft:new:from:4", { a: 1 }, 100);
-    writeDraft(storage, "qs:draft:new:customer:globex", { a: 1 }, 5_000);
+    writeDraft(storage, "qs:draft:new", { a: 1 }, 100);
+    writeDraft(storage, "qs:draft:new:from:4#1", { a: 1 }, 100);
+    writeDraft(storage, "qs:draft:edit:7:0", { a: 1 }, 5_000);
     storage.setItem("qs:draft:new:from:9", "not json");
-    writeDraft(storage, "qs:draft:new", { a: 1 }, 1);
-    pruneDrafts(storage, "qs:draft:new:", "qs:draft:new:from:4", { savedBefore: 1_000 });
-    expect([...storage.map.keys()].sort()).toEqual(
-      ["qs:draft:new", "qs:draft:new:customer:globex", "qs:draft:new:from:4"].sort()
-    );
+    storage.setItem("theme", "dark");
+    pruneDrafts(storage, { savedBefore: 1_000, keep: (key) => key === "qs:draft:new" });
+    expect([...storage.map.keys()]).toEqual(["qs:draft:new", "qs:draft:edit:7:0", "theme"]);
+    pruneDrafts(storage);
+    expect([...storage.map.keys()]).toEqual(["theme"]);
   });
 });
 
-describe("createDraftWriter", () => {
-  // Opening Duplicate offers the older draft; saving the duplicate must not
-  // delete a draft this form never wrote.
-  it("clear() leaves a draft it did not write untouched", () => {
-    const storage = new MemoryStorage();
-    writeDraft(storage, "qs:draft:new", { companyName: "Half-done Customer" }, 1);
-    const writer = createDraftWriter("qs:draft:new", () => storage);
-    writer.clear();
-    expect(readDraft(storage, "qs:draft:new")?.values).toEqual({ companyName: "Half-done Customer" });
+type Quote = { customer?: string; title?: string; notes?: string; items?: { name: string; price?: number | string }[] };
+
+/** A browser: its storage, and what is open in it. Times are counted, not measured. */
+function browser(storage: DraftStorage = new MemoryStorage()) {
+  let now = 1_000;
+  const pages: { memory: PageMemory }[] = [];
+  /** Opens a form: in a new page, or in the same one when that is loaded again. */
+  const open = (options: Partial<FormDraftsOptions<Quote>> = {}, memory?: PageMemory) => {
+    let mine: string | undefined;
+    const page = memory ?? { get: () => mine, set: (key: string) => void (mine = key) };
+    pages.push({ memory: page });
+    const initial = options.initial ?? {};
+    const drafts = createFormDrafts<Quote>({ key: "qs:draft:new", initial, getStorage: () => storage, page, ...options });
+    const offered = drafts.offers();
+    drafts.begin(now);
+    let values = initial;
+    return {
+      drafts,
+      offered: offered.map((draft) => draft.values.customer ?? draft.values.title),
+      values: () => values,
+      type(change: Quote) {
+        values = { ...values, ...change };
+        return drafts.write(values, ++now);
+      },
+      restore(index = 0) {
+        const { values: next, isKept } = drafts.restore(offered[index], values, ++now);
+        values = next;
+        return isKept;
+      },
+      discard: (index = 0) => drafts.discard(offered[index]),
+      send: () => drafts.send(values, ++now),
+      reload: (again: Partial<FormDraftsOptions<Quote>> = options) => open(again, page),
+    };
+  };
+  return {
+    storage,
+    open,
+    later: (ms: number) => void (now += ms),
+    stored: () => {
+      const found: (string | undefined)[] = [];
+      for (let i = 0; i < storage.length!; i++) {
+        const { values } = readDraft<Quote>(storage, storage.key!(i)!) ?? {};
+        found.push(values?.customer ?? values?.title);
+      }
+      return found.sort();
+    },
+  };
+}
+
+describe("drafts of several forms", () => {
+  it("keeps an unfinished quote while another one is typed and saved", () => {
+    const { open, stored } = browser();
+    open().type({ customer: "Alpha", notes: "Twenty minutes of typing" });
+    const second = open();
+    expect(second.offered).toEqual(["Alpha"]);
+    second.type({ customer: "Beta" });
+    expect(stored()).toEqual(["Alpha", "Beta"]);
+    second.send();
+    second.drafts.clear();
+    const third = open();
+    expect(third.offered).toEqual(["Alpha"]);
+    third.restore();
+    expect(third.values()).toEqual({ customer: "Alpha", notes: "Twenty minutes of typing" });
   });
 
-  it("clear() removes the draft once this form has written it", () => {
-    const storage = new MemoryStorage();
-    const writer = createDraftWriter<{ a: number }>("k", () => storage);
-    expect(writer.write({ a: 1 }, 5)).toBe(true);
-    writer.clear();
-    expect(readDraft(storage, "k")).toBeNull();
+  it("keeps each of two that are open side by side, and knows its own after a reload", () => {
+    const { open, stored } = browser();
+    const [one, two] = [open(), open()];
+    one.type({ customer: "One" });
+    two.type({ customer: "Two" });
+    expect(open().offered).toEqual(["Two", "One"]);
+    // The newest first, but what was typed into this page before anything else.
+    const again = one.reload();
+    expect(again.offered).toEqual(["One", "Two"]);
+    again.restore();
+    again.drafts.clear();
+    expect(stored()).toEqual(["Two"]);
+    expect(two.reload().offered).toEqual(["Two"]);
   });
 
-  it("clear() removes a draft that was restored into this form", () => {
-    const storage = new MemoryStorage();
-    writeDraft(storage, "k", { a: 1 }, 1);
-    const writer = createDraftWriter("k", () => storage);
-    writer.adopt(readDraft(storage, "k")!);
-    writer.clear();
-    expect(readDraft(storage, "k")).toBeNull();
+  it("offers one that was left before the upgrade", () => {
+    const { storage, open, stored } = browser();
+    writeDraft(storage, "qs:draft:new", { customer: "From 1.0" }, 5);
+    const form = open();
+    expect(form.offered).toEqual(["From 1.0"]);
+    form.restore();
+    form.type({ title: "now" });
+    expect(stored()).toEqual(["From 1.0"]);
+    form.drafts.clear();
+    expect(stored()).toEqual([]);
   });
 
-  it("keeps the version that was typed into with the draft", () => {
-    const storage = new MemoryStorage();
-    createDraftWriter<{ a: number }>("k", () => storage, { a: 0 }).write({ a: 1 }, 5);
-    expect(readDraft(storage, "k")).toEqual({ version: 1, savedAt: 5, values: { a: 1 }, base: { a: 0 } });
+  it("leaves a form alone whose draft is restored in another tab meanwhile", () => {
+    const { open, stored } = browser();
+    const first = open();
+    first.type({ customer: "Alpha" });
+    const second = open();
+    first.type({ notes: "typed after that" });
+    second.restore();
+    second.type({ customer: "Beta" });
+    expect(stored()).toEqual(["Alpha", "Beta"]);
+    second.drafts.clear();
+    const third = open();
+    third.restore();
+    expect(third.values()).toEqual({ customer: "Alpha", notes: "typed after that" });
   });
 
-  it("a failed write does not take ownership", () => {
+  it("only offers what belongs there", () => {
+    const { storage, open } = browser();
+    for (const key of ["new#1", "new:from:4#1", "new:from:42#1", "new:customer:globex#1", "edit:7:100#1", "edit:70:100#1"]) {
+      writeDraft(storage, `qs:draft:${key}`, { title: key }, 5);
+    }
+    expect(open().offered).toEqual(["new#1"]);
+    expect(open({ key: "qs:draft:new:from:4" }).offered).toEqual(["new:from:4#1"]);
+    expect(open({ key: "qs:draft:new:customer:globex" }).offered).toEqual(["new:customer:globex#1"]);
+    expect(open({ key: "qs:draft:edit:7:200", versionsPrefix: "qs:draft:edit:7:" }).offered).toEqual(["edit:7:100#1"]);
+  });
+
+  it("discards just the one that was offered, and not when it was gone on with elsewhere", () => {
+    const { open, stored } = browser();
+    const alpha = open();
+    alpha.type({ customer: "Alpha" });
+    open().type({ customer: "Beta" });
+    const form = open();
+    expect(form.offered).toEqual(["Beta", "Alpha"]);
+    form.discard(0);
+    expect(stored()).toEqual(["Alpha"]);
+    alpha.type({ notes: "more" });
+    form.discard(1);
+    expect(stored()).toEqual(["Alpha"]);
+  });
+
+  it("stores nothing when nothing was typed, and deletes what says nothing new", () => {
+    const { storage, open, stored } = browser();
+    const form = open({ initial: { notes: "Default notes" } });
+    expect(form.type({ customer: "A" })).toBe("saved");
+    expect(form.type({ customer: "" })).toBe("unchanged");
+    expect(stored()).toEqual([]);
+    // Saved after all, though the answer got lost: another change would make it look unsaved.
+    writeDraft(storage, "qs:draft:edit:7:100#1", { title: "Typed" }, 5);
+    expect(open({ key: "qs:draft:edit:7:200", versionsPrefix: "qs:draft:edit:7:", initial: { title: "Typed " } }).offered).toEqual([]);
+    expect(stored()).toEqual([]);
+  });
+
+  it("deletes drafts nobody has come back to for 30 days, but not the ones of this form", () => {
+    const { open, stored, later } = browser();
+    open({ key: "qs:draft:new:from:4" }).type({ customer: "Old copy" });
+    open().type({ customer: "Old quote" });
+    later(DRAFT_MAX_AGE_MS + 10);
+    expect(open().offered).toEqual(["Old quote"]);
+    expect(stored()).toEqual(["Old quote"]);
+  });
+
+  it("does without storage, and reports what could not be stored", () => {
+    const { open } = browser(undefined);
+    const form = open({ getStorage: () => null });
+    expect(form.type({ customer: "A" })).toBe("failed");
+    expect(form.offered).toEqual([]);
+    const small = new MemoryStorage();
+    small.quota = 5;
+    expect(open({ getStorage: () => small }).type({ customer: "A" })).toBe("failed");
+  });
+});
+
+describe("restoring a draft into a form that was typed into", () => {
+  it("keeps what would be lost as a draft of its own", () => {
+    const { open, stored } = browser();
+    open().type({ customer: "Alpha", notes: "agreed" });
+    const form = open();
+    form.type({ customer: "Beta" });
+    expect(form.restore()).toBe(true);
+    expect(form.values()).toEqual({ customer: "Alpha", notes: "agreed" });
+    expect(stored()).toEqual(["Alpha", "Beta"]);
+    form.drafts.clear();
+    expect(open().offered).toEqual(["Beta"]);
+  });
+
+  it("does not lose it either when storage is full", () => {
     const storage = new MemoryStorage();
-    writeDraft(storage, "k", { a: "older" }, 1);
-    storage.quota = 5;
-    const writer = createDraftWriter("k", () => storage);
-    expect(writer.write({ a: "newer and too long" }, 2)).toBe(false);
-    writer.clear();
-    expect(readDraft(storage, "k")).not.toBeNull();
+    const { open, stored } = browser(storage);
+    open().type({ customer: "Alpha" });
+    const form = open();
+    storage.quota = 1;
+    form.restore();
+    expect(form.values()).toEqual({ customer: "Alpha" });
+    // What was offered stays where it is.
+    expect(stored()).toEqual(["Alpha"]);
+  });
+
+  it("makes no fuss about the first letters of the same", () => {
+    const { open, stored } = browser();
+    open().type({ customer: "Alpha Ltd", items: [{ name: "Screws", price: "1200" }] });
+    const form = open();
+    form.type({ customer: "al", items: [{ name: "Scr", price: "12" }] });
+    expect(form.restore()).toBe(false);
+    expect(form.values().customer).toBe("Alpha Ltd");
+    expect(stored()).toEqual(["Alpha Ltd"]);
+  });
+});
+
+describe("hasTyped", () => {
+  const start = { title: "", terms: "Net 30", items: [{ name: "", quantity: 1 }] };
+  it("is about what was changed only", () => {
+    expect(hasTyped({ title: "x" }, start, start)).toBe(true);
+    expect(hasTyped({ ...start, title: "Kitchen" }, { ...start, title: "Kit" }, start)).toBe(true);
+    expect(hasTyped({ ...start, title: "Kitchen" }, { ...start, title: "Bath" }, start)).toBe(false);
+    expect(hasTyped({ ...start, title: "Kitchen" }, { ...start, terms: "Net 60" }, start)).toBe(false);
+    expect(hasTyped(start, { ...start, items: [{ name: "", quantity: "1.0" }] }, start)).toBe(true);
+    expect(hasTyped({ ...start, items: [] }, { ...start, items: [{ name: "Door", quantity: 1 }] }, start)).toBe(false);
+    expect(hasTyped(start, { ...start, items: [...start.items, { name: "Door", quantity: 1 }] }, start)).toBe(false);
+    // Taking something out is a change as well.
+    expect(hasTyped({ ...start, title: "x" }, { ...start, terms: "" }, start)).toBe(false);
+    expect(hasTyped({ ...start, terms: "" }, { ...start, terms: "" }, start)).toBe(true);
+    expect(hasTyped({ ...start, title: "x" }, { ...start, items: [] }, start)).toBe(false);
   });
 });
 
 // The answer to a save can get lost, and the page be loaded again: the key tells the server that it is still
 // the same record.
-describe("createDraftWriter: send()", () => {
+describe("the key that a new record is sent with", () => {
   const KEY = /^[0-9a-f]{32}$/;
 
-  it("uses one key until the record is saved, whatever is changed in between", () => {
-    const storage = new MemoryStorage();
-    const writer = createDraftWriter<{ a: number }>("k", () => storage);
-    writer.write({ a: 1 }, 1);
-    expect(readDraft(storage, "k")?.sentAs).toBeUndefined();
-    const key = writer.send({ a: 1 }, 2);
+  it("is one until the record is saved, whatever is changed in between", () => {
+    const { open, storage, stored } = browser();
+    const form = open();
+    form.type({ title: "a" });
+    const sentAs = () => readDraft(storage, form.drafts.key())?.sentAs;
+    expect(sentAs()).toBeUndefined();
+    const key = form.send();
     expect(key).toMatch(KEY);
-    expect(readDraft(storage, "k")).toEqual({ version: 1, savedAt: 2, values: { a: 1 }, sentAs: key });
-    writer.write({ a: 2 }, 3);
-    expect(readDraft(storage, "k")).toEqual({ version: 1, savedAt: 3, values: { a: 2 }, sentAs: key });
-    expect(writer.send({ a: 2 }, 4)).toBe(key);
-    writer.clear();
-    expect(readDraft(storage, "k")).toBeNull();
+    expect(sentAs()).toBe(key);
+    form.type({ title: "b" });
+    expect(sentAs()).toBe(key);
+    expect(form.send()).toBe(key);
+    form.drafts.clear();
+    expect(stored()).toEqual([]);
   });
 
-  it("goes on with the key of the draft that was restored", () => {
-    const storage = new MemoryStorage();
-    const key = createDraftWriter<{ a: number }>("k", () => storage).send({ a: 1 }, 1);
-    const reloaded = createDraftWriter<{ a: number }>("k", () => storage);
-    reloaded.adopt(readDraft<{ a: number }>(storage, "k")!);
-    expect(reloaded.send({ a: 2 }, 2)).toBe(key);
+  it("goes with the draft that is restored", () => {
+    const { open } = browser();
+    const form = open();
+    form.type({ title: "a" });
+    const key = form.send();
+    const again = form.reload();
+    again.restore();
+    again.type({ title: "b" });
+    expect(again.send()).toBe(key);
+    // A form that did not restore it is about something else.
+    const other = open();
+    other.type({ title: "a" });
+    expect(other.send()).not.toBe(key);
   });
 
   // A copy of a quote was saved as it is, but the answer got lost. The same copy again may be the page loaded
   // again, and with something changed it is one for another customer.
-  it("goes on with the key of a draft that the form starts like, until something is changed", () => {
-    const storage = new MemoryStorage();
-    const writer = () => createDraftWriter<{ a: number }>("k", () => storage);
-    const key = writer().send({ a: 1 }, 1);
-    const adopting = () => {
-      const adopted = writer();
-      adopted.adopt(readDraft<{ a: number }>(storage, "k")!, { untilChanged: true });
-      return adopted;
-    };
-    expect(adopting().send({ a: 1 }, 2)).toBe(key);
+  it("stays for a form that was sent as it started, when its page is loaded again", () => {
+    const { open } = browser();
+    const form = open({ initial: { title: "copy" } });
+    const key = form.send();
+    const again = form.reload();
+    expect(again.offered).toEqual([]);
+    again.type({ title: "copy, changed" });
+    expect(again.send()).toBe(key);
+  });
 
-    const changed = adopting();
-    changed.write({ a: 2 }, 3);
-    expect(readDraft(storage, "k")?.sentAs).toBeUndefined();
-    changed.write({ a: 1 }, 4);
-    expect(readDraft(storage, "k")?.sentAs).toBe(key);
-    const second = changed.send({ a: 2 }, 5);
+  it("goes for the same started anew, unless something is changed", () => {
+    const { open, stored } = browser();
+    const copy = { initial: { title: "copy" } };
+    const key = open(copy).send();
+
+    const changed = open(copy);
+    expect(changed.offered).toEqual([]);
+    changed.type({ title: "copy" });
+    changed.type({ title: "copy for another" });
+    const second = changed.send();
     expect(second).toMatch(KEY);
     expect(second).not.toBe(key);
     // From here on it was sent by this form.
-    expect(changed.send({ a: 3 }, 6)).toBe(second);
-    changed.clear();
-    expect(readDraft(storage, "k")).toBeNull();
+    changed.type({ title: "copy" });
+    expect(changed.send()).toBe(second);
+    changed.drafts.clear();
+
+    // Whether the first one got through is still not known.
+    const unchanged = open(copy);
+    expect(unchanged.offered).toEqual([]);
+    unchanged.type({ title: "copy for another" });
+    unchanged.type({ title: "copy" });
+    expect(unchanged.send()).toBe(key);
+    // Now it is: one more copy is one more quote.
+    unchanged.drafts.clear();
+    expect(stored()).toEqual([]);
+    expect(open(copy).send()).not.toBe(key);
   });
 
-  it("takes a new key for another record, also after a draft that was never sent was restored", () => {
-    const storage = new MemoryStorage();
-    const writer = createDraftWriter<{ a: number }>("k", () => storage);
-    const first = writer.send({ a: 1 }, 1);
-    writer.startOver();
-    const second = writer.send({ a: 1 }, 2);
+  it("is another one for another record", () => {
+    const { open } = browser();
+    const form = open();
+    form.type({ title: "a" });
+    const first = form.send();
+    form.drafts.startOver();
+    const second = form.send();
     expect(second).toMatch(KEY);
     expect(second).not.toBe(first);
-    expect(readDraft(storage, "k")?.sentAs).toBe(second);
-    writer.adopt({ version: 1, savedAt: 1, values: { a: 3 } });
-    expect([first, second]).not.toContain(writer.send({ a: 3 }, 3));
-  });
-
-  it("leaves a draft that was merely offered", () => {
-    const storage = new MemoryStorage();
-    writeDraft(storage, "k", { a: "half-done" }, 1);
-    const writer = createDraftWriter("k", () => storage);
-    const key = writer.send({ a: "a duplicate, saved as it is" }, 2);
-    writer.clear();
-    expect(readDraft(storage, "k")?.values).toEqual({ a: "half-done" });
-    expect(writer.send({ a: "a duplicate, saved as it is" }, 3)).toBe(key);
   });
 
   it("does without storage", () => {
-    const writer = createDraftWriter("k", () => null);
-    const key = writer.send({ a: 1 }, 1);
+    const form = browser().open({ getStorage: () => null });
+    const key = form.send();
     expect(key).toMatch(KEY);
-    expect(writer.send({ a: 2 }, 2)).toBe(key);
+    form.type({ title: "b" });
+    expect(form.send()).toBe(key);
   });
 });
 
