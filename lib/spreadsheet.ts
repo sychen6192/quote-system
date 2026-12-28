@@ -58,7 +58,6 @@ function detectDelimiter(text: string): string {
  */
 function readQuoted(text: string, start: number, delimiter: string): { value: string; end: number } | null {
   const ends = (char: string | undefined) => char === undefined || char === delimiter || char === "\n" || char === "\r";
-  if (text[start + 1] === delimiter) return null;
   let value = "";
   for (let i = start + 1; i < text.length; i++) {
     if (text[i] !== '"') {
@@ -67,7 +66,8 @@ function readQuoted(text: string, start: number, delimiter: string): { value: st
       value += '"';
       i++;
     } else {
-      const twoCells = ends(value[0]) && value.endsWith(delimiter);
+      // From one such cell to the next, or to the inches of another: ",35⏎螺帽," or ",20,1/2"
+      const twoCells = ends(value[0]) && (value.endsWith(delimiter) || (value[0] === delimiter && /\d$/.test(value)));
       return ends(text[i + 1]) && !twoCells ? { value, end: i + 1 } : null;
     }
   }

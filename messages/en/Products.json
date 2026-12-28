@@ -99,6 +99,7 @@
     },
     "problems": {
       "missingName": "No name",
+      "notAProduct": "A total or tax, not a product",
       "nameTooLong": "The name is longer than 200 characters",
       "descriptionTooLong": "The description is longer than 2,000 characters",
       "unitTooLong": "The unit “{value}” is longer than 20 characters",

@@ -73,6 +73,8 @@ describe("parseText", () => {
     expect(cells('螺絲\t包\n螺帽\t"\n墊片\t"\n')).toEqual([["螺絲", "包"], ["螺帽", '"'], ["墊片", '"']]);
     expect(cells('螺帽,",5\n1/2" 水管,包,3')).toEqual([["螺帽", '"', "5"], ['1/2" 水管', "包", "3"]]);
     expect(cells('螺絲,"","\n兩行\n",""""')).toEqual([["螺絲", "", "\n兩行\n", '"']]);
+    // A cell that starts with what separates them is one of its own.
+    expect(cells('螺絲,35,",黑色"\n螺帽,20,",白色"')).toEqual([["螺絲", "35", ",黑色"], ["螺帽", "20", ",白色"]]);
   });
 
   it.each([
