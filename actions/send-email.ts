@@ -29,6 +29,7 @@ import { getDocumentBranding, getSettings } from "@/services/settings";
 import {
   authorize,
   conflict,
+  internalError,
   notFound,
   rateLimited,
   validationError,
@@ -40,8 +41,7 @@ export type SendEmailResult =
   | { success: true; refused: string[] }
   | ActionFailure
   | { success: false; code: "MAIL_DISABLED" | "NO_RECIPIENT"; message: string }
-  /** `reason` is null when the message could not even be built. */
-  | { success: false; code: "SEND_FAILED"; reason: MailFailureReason | null; message: string };
+  | { success: false; code: "SEND_FAILED"; reason: MailFailureReason; message: string };
 
 const emailAddress = z
   .string({ error: "invalidEmail" })
@@ -170,6 +170,6 @@ export async function sendQuoteEmail(input: unknown): Promise<SendEmailResult> {
     return { success: true, refused };
   } catch (error) {
     console.error("sendQuoteEmail failed:", error);
-    return { success: false, code: "SEND_FAILED", reason: null, message: "The email could not be sent" };
+    return internalError("The email could not be sent");
   }
 }

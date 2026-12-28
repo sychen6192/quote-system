@@ -300,9 +300,9 @@ describe("sendQuoteEmail", () => {
     expect(mockTransaction).not.toHaveBeenCalled();
   });
 
-  it("maps a thrown error (e.g. PDF rendering) to SEND_FAILED", async () => {
+  it("maps a thrown error (e.g. PDF rendering) to INTERNAL", async () => {
     (renderToBuffer as jest.Mock).mockRejectedValue(new Error("font missing"));
-    await expect(sendQuoteEmail({ id: 5 })).resolves.toMatchObject({ code: "SEND_FAILED", reason: null });
+    await expect(sendQuoteEmail({ id: 5 })).resolves.toMatchObject({ success: false, code: "INTERNAL" });
   });
 
   it("still reports success when recording the send fails", async () => {

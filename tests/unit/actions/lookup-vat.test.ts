@@ -40,11 +40,15 @@ function mockFetchOnce(value: unknown, ok = true) {
 }
 
 describe("lookupVatNumber", () => {
-  it("returns UNAUTHORIZED before anything else", async () => {
-    mockAuth.mockRejectedValueOnce(new Error("UNAUTHENTICATED"));
+  it.each([
+    ["UNAUTHENTICATED", "UNAUTHORIZED"],
+    ["connect ECONNREFUSED", "ERROR"],
+  ])("does nothing for a caller it does not know (%s)", async (message, code) => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    mockAuth.mockRejectedValueOnce(new Error(message));
     const spy = jest.fn();
     global.fetch = spy as unknown as typeof fetch;
-    expect(await lookupVatNumber("22099131")).toEqual({ success: false, code: "UNAUTHORIZED" });
+    expect(await lookupVatNumber("22099131")).toEqual({ success: false, code });
     expect(spy).not.toHaveBeenCalled();
   });
 

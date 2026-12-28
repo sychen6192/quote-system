@@ -27,7 +27,7 @@ export function useSession(beforeReload?: () => void): Session {
       console.error(error);
       const reason = await thrownReason(error);
       if (reason === "expired") return sessionExpired();
-      if (reason === "unreachable") return void toast.error(t("unreachable"), { id: "session" });
+      if (reason !== "outdated") return void toast.error(t(reason), { id: "session" });
       beforeReload?.();
       toast.info(t("updated"), { id: "session" });
       reloadSoon();

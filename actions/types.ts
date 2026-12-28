@@ -124,7 +124,9 @@ async function authorizeWith(check: () => Promise<Viewer>): Promise<Authorized> 
   } catch (error) {
     if (isUnauthenticatedError(error)) return { viewer: null, denied: unauthorized() };
     if (isForbiddenError(error)) return { viewer: null, denied: forbidden() };
-    throw error;
+    // The database is away: nobody has to sign in again for that.
+    console.error("Could not check who is calling:", error);
+    return { viewer: null, denied: internalError("Could not check who is calling") };
   }
 }
 

@@ -138,7 +138,7 @@ export function SendEmailDialog({
         );
         return;
       case "SEND_FAILED":
-        toast.error(result.reason ? tMail(result.reason) : t("errors.sendFailed"), actionable);
+        toast.error(tMail(result.reason), actionable);
         return;
       case "INTERNAL":
         toast.error(t("errors.sendFailed"), actionable);

@@ -60,7 +60,7 @@
     "retry": "重試",
     "errors": {
       "rateLimited": "短時間內寄出太多封信，請於 {minutes} 分鐘後再試。",
-      "sendFailed": "信件寄送失敗，請確認寄信設定後再試一次。",
+      "sendFailed": "信件寄送失敗，請再試一次。",
       "noRecipient": "請輸入收件人的 Email。",
       "mailDisabled": "尚未設定寄信功能。",
       "notFound": "此報價單已不存在。",

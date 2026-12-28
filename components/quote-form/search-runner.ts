@@ -75,7 +75,7 @@ export function createSearchRunner<T>(initial: SearchRunnerOptions<T>): SearchRu
         if (!isCurrent(mine)) return;
         const reason = await (options.whyThrown ?? thrownReason)(error);
         if (!isCurrent(mine)) return;
-        if (reason !== "unreachable") options.onSessionError(error);
+        if (reason === "expired" || reason === "outdated") options.onSessionError(error);
         else options.onUpdate({ status: (options.isOffline ?? browserIsOffline)() ? "offline" : "error" });
       }
     },

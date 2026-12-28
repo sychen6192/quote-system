@@ -82,9 +82,10 @@ describe("createQuote", () => {
       expect(mockTransaction).not.toHaveBeenCalled();
     });
 
-    it("rethrows unexpected guard errors", async () => {
-      mockAuth.mockRejectedValueOnce(new Error("cookies() outside a request"));
-      await expect(createQuote(validInput())).rejects.toThrow("cookies()");
+    it("asks nobody to sign in again because the database is away", async () => {
+      mockAuth.mockRejectedValueOnce(new Error("connect ECONNREFUSED"));
+      await expect(createQuote(validInput())).resolves.toMatchObject({ success: false, code: "INTERNAL" });
+      expect(mockTransaction).not.toHaveBeenCalled();
     });
   });
 

@@ -18,6 +18,7 @@
   "loading": "Loading…",
   "sessionExpired": "Your session has expired. Taking you to the sign-in page…",
   "unreachable": "Couldn't reach the server. Check your connection and try again.",
+  "failed": "Something went wrong. Please try again.",
   "updated": "The app has been updated. Reloading…",
   "downloadFailed": "Couldn't download the file. Please try again.",
   "pagination": {

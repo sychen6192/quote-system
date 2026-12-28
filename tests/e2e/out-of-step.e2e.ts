@@ -10,7 +10,7 @@ import { createQuote, settle } from "./helpers";
  * lost, a session or an app version that has gone, a status that has changed.
  */
 
-type Answer = "lost" | "unknown action";
+type Answer = "lost" | "refused" | "unknown action";
 
 /** The next save on this page goes wrong in this way; everything else is left alone. */
 async function nextSave(page: Page, answer: Answer): Promise<void> {
@@ -20,6 +20,8 @@ async function nextSave(page: Page, answer: Answer): Promise<void> {
     // Suggestion searches go to the same address.
     if (done || request.method() !== "POST" || !request.postData()?.includes('"salesperson"')) return route.fallback();
     done = true;
+    // By a reverse proxy, or a server in trouble.
+    if (answer === "refused") return route.fulfill({ status: 403, contentType: "text/html", body: "<h1>Forbidden</h1>" });
     if (answer === "unknown action") {
       return route.continue({ headers: { ...request.headers(), "next-action": "40" + "0".repeat(40) } });
     }
@@ -75,6 +77,22 @@ test.describe("saving a quote", () => {
     await save(page);
     await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
     await expect(page.getByText("Second edition").filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("that is refused on its way: the page stays, and saving again works", async ({ page }, testInfo) => {
+    const company = `E2E refused ${testInfo.project.name} ${Date.now()}`;
+    await nextSave(page, "refused");
+    await fillQuote(page, company);
+    let reloaded = false;
+    page.on("domcontentloaded", () => (reloaded = true));
+    await save(page);
+    await expect(toast(page, common.failed)).toBeVisible();
+    // A reload would follow 1.2 s after its message.
+    await page.waitForTimeout(1_500);
+    expect(reloaded).toBe(false);
+    await expect(page.locator('[name="companyName"]')).toHaveValue(company);
+    await save(page);
+    await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
   });
 
   // [id, title] of the quotes of this customer, the newest first

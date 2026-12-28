@@ -79,10 +79,11 @@ describe("createSearchRunner", () => {
   });
 
   it.each([
-    [true, "offline"],
-    [false, "error"],
-  ])("leaves the page alone when the server cannot be reached (offline: %s)", async (offline, status) => {
-    const { runner, pending, updates, onSessionError } = setup({ thrown: "unreachable", offline });
+    ["unreachable", true, "offline"],
+    ["unreachable", false, "error"],
+    ["failed", false, "error"],
+  ] as const)("leaves the page alone when the server is %s (offline: %s)", async (thrown, offline, status) => {
+    const { runner, pending, updates, onSessionError } = setup({ thrown, offline });
     const run = runner.run("abc");
     pending[0].reject(new TypeError("Failed to fetch"));
     await run;

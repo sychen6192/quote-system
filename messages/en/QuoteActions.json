@@ -60,7 +60,7 @@
     "retry": "Retry",
     "errors": {
       "rateLimited": "Too many emails in a short time. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
-      "sendFailed": "The email couldn't be sent. Check the email settings, then try again.",
+      "sendFailed": "The email couldn't be sent. Please try again.",
       "noRecipient": "Add the recipient's email address.",
       "mailDisabled": "Email sending isn't set up.",
       "notFound": "This quote no longer exists.",
