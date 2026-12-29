@@ -128,6 +128,33 @@ Keep `APP_BIND=0.0.0.0` (the default) or `127.0.0.1`; Tailscale connects to the 
 
    They hold no quotes or customer data (the app keeps them public even with `APP_PASSWORD` set), and the more specific paths take precedence over the hostname-wide application. Any other login in front of the app (basic auth on a reverse proxy, Authelia, Authentik) needs the same exception.
 
+   To send customers a link to their quote, let the paths in [Customer links](customer-links.md#behind-another-login) through as well.
+
+## Your own reverse proxy
+
+If a web server on the machine handles HTTPS already, let it pass requests on to port 3000, and set `APP_BIND=127.0.0.1` in `.env`. The app has to know which address people opened, so the host name and the protocol must come along. For nginx:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name quote.example.com;
+    ssl_certificate     /etc/ssl/quote.example.com.pem;
+    ssl_certificate_key /etc/ssl/quote.example.com.key;
+
+    # Logos and price lists; nginx takes no more than 1 MB by itself
+    client_max_body_size 2m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;                   # another port than 443: $host:$server_port
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
+
+On a NAS, see the [NAS guide](nas.md). The bundle's Caddy is not needed then.
+
 ## Installing the app
 
 Open the HTTPS address, sign in, then:
@@ -144,4 +171,5 @@ The installed app opens in its own window, keeps you signed in for 30 days and s
 - **"Your connection is not private" after moving the server.** The certificate is issued for `SITE_ADDRESS`; open exactly that address, or change `SITE_ADDRESS` and run `docker compose up -d`.
 - **Caddy does not start.** `docker compose logs caddy`. "address already in use" means another program owns port 80 or 443: set `HTTP_PORT` and `HTTPS_PORT`.
 - **"Unknown host".** Sign-in is off and `APP_HOSTS` is set, but the address you opened is not in it. Add that host name to `APP_HOSTS` (comma-separated; also any name a reverse proxy sends in `X-Forwarded-Host`) and run `docker compose up -d`.
+- **You cannot sign in or save behind your own reverse proxy.** It has to pass on the host name; see [Your own reverse proxy](#your-own-reverse-proxy). A customer link that starts with `http://` means that `X-Forwarded-Proto` is missing.
 - **Sign-in loops behind your own reverse proxy.** The app marks its session cookie `Secure` when the proxy sends `X-Forwarded-Proto: https`. If the proxy sends that header while the browser actually uses `http://`, the browser drops the cookie. Send the header only for HTTPS traffic, as the bundled Caddy does.

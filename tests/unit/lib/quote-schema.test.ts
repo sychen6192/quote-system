@@ -65,6 +65,16 @@ describe("quoteFormSchema", () => {
     });
   });
 
+  // Saved with a key while the field still has the focus.
+  it("reads numbers the way they are typed", () => {
+    const items = [{ productName: "Widget", quantity: "１２", unitPrice: "1,250.50" }];
+    expect(quoteFormSchema.parse(valid({ items, taxRate: "7,5", otherFees: " 80 " }))).toMatchObject({
+      items: [{ quantity: 12, unitPrice: 1250.5 }],
+      taxRate: 7.5,
+      otherFees: 80,
+    });
+  });
+
   it.each<[string, Partial<QuoteFormValues>, string]>([
     ["companyName", { companyName: "" }, "required"],
     ["companyName", { companyName: "   " }, "required"],

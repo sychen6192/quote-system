@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   LOCALES,
   collectProblems,
+  createQuote,
   expectNoHorizontalOverflow,
   expectNoProblems,
   settle,
@@ -16,6 +17,7 @@ const PAGES = [
   { name: "dashboard", path: "" },
   { name: "quotes", path: "/quotes" },
   { name: "customers", path: "/customers" },
+  { name: "price list", path: "/products" },
   { name: "settings", path: "/settings" },
   { name: "new quote", path: "/quotes/new" },
 ] as const;
@@ -245,9 +247,10 @@ test.describe("quotes", () => {
 
     await page.goto("/en/quotes/new");
     await page.locator('[name="items.0.productName"]').click();
-    const list = page.getByRole("listbox", { name: "Recently used items" });
-    await expect(list.getByRole("option").first()).toContainText(item);
-    await list.getByRole("option").first().click();
+    // First of the past items; a price list would be listed before them.
+    const option = page.getByRole("option").filter({ hasText: item });
+    await expect(option).toBeVisible();
+    await option.click();
 
     await expect(page.locator('[name="items.0.productName"]')).toHaveValue(item);
     await expect(page.locator('[name="items.0.unit"]')).toHaveValue("hr");
@@ -420,23 +423,6 @@ test.describe("sign-in", () => {
     await context.close();
   });
 });
-
-/** Creates a quote through the editor and returns its id (the page ends on the quote). */
-async function createQuote(page: Page, company: string): Promise<number> {
-  await page.goto("/en/quotes/new");
-  await page.locator('[name="companyName"]').fill(company);
-  const salesperson = page.locator('[name="salesperson"]');
-  if ((await salesperson.inputValue()) === "") await salesperson.fill("E2E Sales");
-  await page.locator('[name="items.0.productName"]').fill("Leak probe");
-  await page.locator('[name="items.0.unitPrice"]').fill("100");
-  await page
-    .getByRole("button", { name: /^(Save quote|Save)$/ })
-    .filter({ visible: true })
-    .first()
-    .click();
-  await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
-  return Number(new URL(page.url()).pathname.split("/").pop());
-}
 
 /** Saves the bank account number on the Settings page; returns a function that puts the old one back. */
 async function setBankAccountNumber(page: Page, value: string): Promise<() => Promise<void>> {

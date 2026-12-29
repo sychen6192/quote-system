@@ -1,14 +1,12 @@
 jest.mock("@/db", () => ({ db: { transaction: jest.fn() } }));
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 
 import { revalidatePath } from "next/cache";
 import { setQuoteStatus } from "@/actions/quote-status";
 import { db } from "@/db";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { createTxMock } from "./helpers";
 
 const mockTransaction = db.transaction as jest.Mock;
@@ -16,8 +14,10 @@ const mockAuth = assertAuthenticated as jest.Mock;
 
 let txMock: ReturnType<typeof createTxMock>;
 
-function useTx(current: string | null | undefined) {
-  txMock = createTxMock({ select: [current === undefined ? [] : [{ status: current }]] });
+function useTx(current: string | null | undefined, signer?: string | null) {
+  txMock = createTxMock({
+    select: [current === undefined ? [] : [{ status: current }], signer === undefined ? [] : [{ name: signer }]],
+  });
   mockTransaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(txMock.tx));
 }
 
@@ -25,7 +25,7 @@ const lastSet = () => txMock.argsOf("update", "set")[0] as Record<string, unknow
 const lastEvent = () => txMock.argsOf("insert", "values")[0];
 
 beforeEach(() => {
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   jest.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -61,7 +61,7 @@ describe("setQuoteStatus", () => {
     expect(set).toMatchObject({ status: "sent", decidedAt: null });
     expect(set?.sentAt).toBeInstanceOf(Date);
     expect(set?.updatedAt).toBeInstanceOf(Date);
-    expect(lastEvent()).toEqual({ quoteId: 5, type: "status_changed", data: { from: "draft", to: "sent" } });
+    expect(lastEvent()).toMatchObject({ quoteId: 5, type: "status_changed", data: { from: "draft", to: "sent" } });
     expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
   });
 
@@ -84,12 +84,51 @@ describe("setQuoteStatus", () => {
     expect(lastEvent()).toMatchObject({ data: { from: "draft", to: "accepted" } });
   });
 
-  it("setting the current status again is a successful no-op", async () => {
+  it("withdraws what the customer answered online", async () => {
+    useTx("rejected");
+    await setQuoteStatus(5, "sent");
+    expect(txMock.argsOf("update", "set")[1]).toEqual({ withdrawnAt: expect.any(Date) });
+  });
+
+  it("asks before it voids what the customer signed", async () => {
+    useTx("accepted", "林佳蓉");
+    await expect(setQuoteStatus(5, "draft")).resolves.toMatchObject({ success: false, code: "SIGNED", signer: "林佳蓉" });
+    expect(txMock.calls.filter((c) => c.op !== "select")).toHaveLength(0);
+    expect(revalidatePath).not.toHaveBeenCalled();
+
+    // Whatever a client sends as options, only an explicit yes counts.
+    useTx("accepted", "林佳蓉");
+    await expect(setQuoteStatus(5, "draft", { voidSignature: "yes" } as never)).resolves.toMatchObject({ code: "SIGNED" });
+
+    useTx("accepted", "林佳蓉");
+    await expect(setQuoteStatus(5, "draft", { voidSignature: true })).resolves.toEqual({ success: true, id: 5 });
+    expect(txMock.argsOf("update", "set")[1]).toEqual({ withdrawnAt: expect.any(Date) });
+  });
+
+  it("setting the current status again changes nothing, but brings the page up to date", async () => {
     useTx("sent");
-    await expect(setQuoteStatus(5, "sent")).resolves.toEqual({ success: true, id: 5 });
+    await expect(setQuoteStatus(5, "sent", { from: "draft" })).resolves.toEqual({ success: true, id: 5 });
     expect(txMock.calls.filter((c) => c.op === "update")).toHaveLength(0);
     expect(txMock.calls.filter((c) => c.op === "insert")).toHaveLength(0);
-    expect(revalidatePath).not.toHaveBeenCalled();
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
+  });
+
+  it("does not override what the page did not know: the customer declined meanwhile", async () => {
+    useTx("rejected");
+    await expect(setQuoteStatus(5, "accepted", { from: "sent" })).resolves.toMatchObject({ success: false, code: "CONFLICT" });
+    expect(txMock.calls.filter((c) => c.op !== "select")).toHaveLength(0);
+    expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
+
+    useTx("sent");
+    await expect(setQuoteStatus(5, "accepted", { from: "sent" })).resolves.toEqual({ success: true, id: 5 });
+    await expect(setQuoteStatus(5, "accepted", { from: "expired" as never })).resolves.toMatchObject({
+      fieldErrors: { from: ["invalidStatus"] },
+    });
+  });
+
+  it("names who signed also to a page that did not know", async () => {
+    useTx("accepted", "林佳蓉");
+    await expect(setQuoteStatus(5, "rejected", { from: "sent" })).resolves.toMatchObject({ code: "SIGNED", signer: "林佳蓉" });
   });
 
   it("returns a generic INTERNAL error", async () => {

@@ -1,0 +1,60 @@
+{
+  "title": "Quotation {number}",
+  "description": "View the quotation, sign it online or download the PDF.",
+  "total": "Total",
+  "validUntil": "Valid until {date}",
+  "daysLeft": "{days, plural, =0 {last day} one {# day left} other {# days left}}",
+  "downloadPdf": "Download PDF",
+  "contact": "Contact us",
+  "optional": "optional",
+  "cancel": "Cancel",
+  "accepted": "Accepted",
+  "declined": "Declined",
+  "recorded": "The time, your IP address and your browser are recorded with your answer.",
+  "expired": {
+    "title": "This quotation expired on {date}",
+    "hint": "Please contact us for a new one."
+  },
+  "gone": {
+    "title": "This link no longer works",
+    "description": "Please ask the person who sent it for a new one."
+  },
+  "draft": {
+    "title": "This quotation is being updated",
+    "description": "Once it is ready, you can view it at this same link."
+  },
+  "staff": {
+    "note": "This is what your customer sees. Accepting on this device is recorded as signed in person.",
+    "noteAnswered": "This is what your customer sees.",
+    "back": "Back to the quote"
+  },
+  "accept": {
+    "open": "Accept",
+    "title": "Accept this quotation",
+    "description": "Quotation {number}, total {total}",
+    "name": "Your name",
+    "signature": "Signature",
+    "signHere": "Sign here",
+    "clear": "Clear",
+    "agreement": "By choosing Accept, you agree to the contents and terms of this quotation.",
+    "submit": "Accept",
+    "done": "Accepted. Thank you!"
+  },
+  "decline": {
+    "open": "Decline",
+    "title": "Decline this quotation",
+    "description": "Quotation {number}",
+    "comment": "Reason",
+    "submit": "Decline",
+    "done": "We have been notified. Thank you."
+  },
+  "errors": {
+    "changed": "The quotation has just been updated. Please check it again before answering.",
+    "answered": "This quotation has already been answered.",
+    "expired": "This quotation has expired. Please contact us.",
+    "unavailable": "This quotation cannot be answered right now. Please contact us.",
+    "rateLimited": "Too many attempts. Please try again later.",
+    "invalid": "Please check your name and signature, then try again.",
+    "failed": "Could not be sent. Please check your connection and try again."
+  }
+}

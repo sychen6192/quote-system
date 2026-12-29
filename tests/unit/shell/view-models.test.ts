@@ -73,6 +73,7 @@ describe("quote row view", () => {
     salesperson: "李佳穎",
     issuedDate: "2026-10-09",
     validUntil: "2026-10-12",
+    currency: null,
     totalAmount: 31216500,
     status: "sent",
     displayStatus: "sent" as const,
@@ -104,6 +105,11 @@ describe("quote row view", () => {
       urgency: "soon",
     });
     expect(view.total).toBe(new Intl.NumberFormat("zh-TW", { style: "currency", currency: "TWD", maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(312165));
+  });
+
+  it("shows the total in the quote's own currency", () => {
+    const view = toQuoteRowView({ ...row, currency: "USD" }, { today: "2026-10-09", money, locale: "en" });
+    expect(view.total).toBe("US$312,165.00");
   });
 
   it("has no days-left for decided quotes and tolerates missing parts", () => {

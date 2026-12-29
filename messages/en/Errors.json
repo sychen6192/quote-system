@@ -10,5 +10,15 @@
     "reference": "Error reference: {digest}"
   },
   "backToDashboard": "Back to dashboard",
-  "goToQuotes": "Go to quotes"
+  "goToQuotes": "Go to quotes",
+  "mail": {
+    "auth": "The mail server refused the user name and password, or the API key.",
+    "connection": "Can't reach the mail server. Check its name, port and encryption.",
+    "tls": "The encrypted connection failed. Check that the encryption matches the port.",
+    "sender": "The mail server doesn't allow sending from this sender address.",
+    "recipient": "The mail server refused the recipient's address. Check it for typos.",
+    "quota": "The mail server's sending limit was reached. Try again later.",
+    "tooLarge": "The attachment is too large for the mail server.",
+    "rejected": "The mail server refused this message."
+  }
 }

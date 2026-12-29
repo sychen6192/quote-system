@@ -1,7 +1,7 @@
+import { isSupportedCurrency } from "@/lib/currencies";
 import {
   isBrandingKind,
   isSettingsSection,
-  isSupportedCurrency,
   isSupportedLocale,
   isSupportedTimeZone,
   parseSettingsLayer,

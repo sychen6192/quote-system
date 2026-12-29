@@ -1,14 +1,12 @@
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
 jest.mock("next/headers", () => ({ headers: jest.fn() }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/services/settings", () => ({ getSettings: jest.fn() }));
 
 import { headers } from "next/headers";
 import { lookupVatNumber } from "@/actions/lookup-vat";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { getSettings } from "@/services/settings";
 import { testSettings } from "./helpers";
 
@@ -24,7 +22,7 @@ function enableLookup(enabled = true) {
 beforeEach(() => {
   ip += 1;
   (headers as jest.Mock).mockResolvedValue(new Headers({ "x-forwarded-for": `10.1.0.${ip}` }));
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   enableLookup(false);
   jest.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -42,11 +40,15 @@ function mockFetchOnce(value: unknown, ok = true) {
 }
 
 describe("lookupVatNumber", () => {
-  it("returns UNAUTHORIZED before anything else", async () => {
-    mockAuth.mockRejectedValueOnce(new Error("UNAUTHENTICATED"));
+  it.each([
+    ["UNAUTHENTICATED", "UNAUTHORIZED"],
+    ["connect ECONNREFUSED", "ERROR"],
+  ])("does nothing for a caller it does not know (%s)", async (message, code) => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    mockAuth.mockRejectedValueOnce(new Error(message));
     const spy = jest.fn();
     global.fetch = spy as unknown as typeof fetch;
-    expect(await lookupVatNumber("22099131")).toEqual({ success: false, code: "UNAUTHORIZED" });
+    expect(await lookupVatNumber("22099131")).toEqual({ success: false, code });
     expect(spy).not.toHaveBeenCalled();
   });
 

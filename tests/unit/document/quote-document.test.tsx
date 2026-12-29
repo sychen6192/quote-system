@@ -32,13 +32,13 @@ const view = quoteViewFromForm(
     ],
     notes: "備註",
   },
-  { today: "2026-10-09", quotationNumber: "QT-1" }
+  { today: "2026-10-09", currency: "TWD", quotationNumber: "QT-1" }
 );
 
-const html = (interactive: boolean) =>
+const html = (interactive: boolean, shown = view) =>
   renderToStaticMarkup(
     <QuoteDocument
-      view={view}
+      view={shown}
       branding={branding}
       labels={pdfDocumentLabels("zh-TW")}
       locale="zh-TW"
@@ -60,6 +60,26 @@ describe("QuoteDocument", () => {
     expect(out).not.toContain("{rate}");
     // only when there is a contact person
     expect(out).not.toContain("聯絡人");
+  });
+
+  it("shows what the customer signed, and leaves an empty box until they do", () => {
+    const signed = {
+      name: "林佳蓉 <b>",
+      at: "2026-10-09T03:05:00.000Z",
+      signature: { strokes: [[0, 0, 300, 90]] },
+    };
+    expect(html(false)).not.toContain("<path");
+    expect(html(false)).toContain(pdfDocumentLabels("zh-TW").signatureDate);
+
+    const drawn = html(false, { ...view, acceptance: signed });
+    expect(drawn).toContain('d="M0 0L300 90"');
+    expect(drawn).toContain("林佳蓉 &lt;b&gt;");
+    expect(drawn).toContain("2026/10/09 11:05"); // Taipei
+    expect(drawn).not.toContain(pdfDocumentLabels("zh-TW").signatureDate);
+
+    const typed = html(false, { ...view, acceptance: { ...signed, signature: null } });
+    expect(typed).toContain("林佳蓉 &lt;b&gt;");
+    expect(typed).not.toContain("<path");
   });
 
   it("is not interactive on the detail page", () => {

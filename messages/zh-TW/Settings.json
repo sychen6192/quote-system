@@ -18,7 +18,8 @@
     "payment": "付款資訊",
     "email": "電子郵件",
     "regional": "地區與幣別",
-    "about": "關於"
+    "about": "關於",
+    "users": "使用者"
   },
   "guard": {
     "title": "要儲存變更嗎？",
@@ -183,7 +184,10 @@
     "showAmountInWords": "顯示中文大寫金額",
     "showAmountInWordsHint": "例如：<b>{example}</b>",
     "footerText": "頁尾文字",
-    "footerTextPlaceholder": "例如：感謝您的支持與愛護！"
+    "footerTextPlaceholder": "例如：感謝您的支持與愛護！",
+    "linksTitle": "客戶連結",
+    "publicUrl": "對外網址",
+    "publicUrlHint": "客戶用來開啟連結的網址。留空則使用您開啟本系統的網址。"
   },
   "payment": {
     "title": "付款資訊",
@@ -205,7 +209,6 @@
     "senderTitle": "寄件者",
     "senderName": "寄件者名稱",
     "senderEmail": "寄件者信箱",
-    "senderEmailHint": "須為已驗證網域的信箱。",
     "replyTo": "回覆信箱",
     "ccEmails": "固定副本",
     "ccEmailsHint": "最多 {max} 個",
@@ -214,7 +217,50 @@
     "ccFullPlaceholder": "已達上限",
     "ccInvalid": "信箱格式不正確：{value}",
     "ccFull": "最多只能新增 {max} 個信箱。",
-    "ccRemove": "移除 {email}"
+    "ccRemove": "移除 {email}",
+    "transportTitle": "寄信方式",
+    "transport": {
+      "none": "不寄信",
+      "smtp": "信箱（SMTP）",
+      "resend": "Resend"
+    },
+    "gmailPreset": "使用 Gmail 設定",
+    "smtpHost": "寄件伺服器",
+    "smtpPort": "連接埠",
+    "smtpSecurity": "加密方式",
+    "security": {
+      "starttls": "STARTTLS（587）",
+      "tls": "SSL／TLS（465）",
+      "none": "不加密（僅限區域網路）"
+    },
+    "smtpUser": "帳號",
+    "smtpPassword": "密碼",
+    "gmailHint": "Gmail 要用 16 碼的「應用程式密碼」，不是登入密碼。",
+    "gmailLink": "建立應用程式密碼",
+    "resendApiKey": "API 金鑰",
+    "secret": {
+      "saved": "已儲存，留空則不變更",
+      "env": "使用 .env 的設定",
+      "unreadable": "AUTH_SECRET 已變更，請重新輸入。",
+      "unavailable": "請先在 .env 設定 AUTH_SECRET，才能在這裡儲存。",
+      "forget": "移除",
+      "forgotten": "已移除"
+    },
+    "statusIncomplete": "寄信設定尚未完成",
+    "senderHint": {
+      "smtp": "留空則使用上方的帳號。",
+      "resend": "須為 Resend 上已驗證網域的信箱。"
+    },
+    "test": {
+      "title": "寄送測試信",
+      "to": "收件信箱",
+      "submit": "寄出測試信",
+      "sending": "寄送中…",
+      "saveFirst": "請先儲存變更。",
+      "sent": "測試信已寄出，請到 {email} 收信確認。",
+      "serverSaid": "伺服器回應：{detail}",
+      "rateLimited": "測試太多次了，請於 {minutes} 分鐘後再試。"
+    }
   },
   "regional": {
     "title": "地區與幣別",
@@ -225,7 +271,6 @@
     "currencyOtherPlaceholder": "例如：CHF",
     "localeOtherPlaceholder": "例如：de-CH",
     "sample": "範例",
-    "currencyWarning": "既有報價單的金額不會換算。",
     "timeTitle": "日期與時間",
     "timezone": "時區",
     "timezonePlaceholder": "選擇時區",
@@ -234,7 +279,8 @@
     "timezoneEmpty": "找不到符合的時區。",
     "taiwanTitle": "臺灣在地功能",
     "vatLookup": "統一編號查詢",
-    "vatLookupHint": "輸入統一編號即可帶入公司名稱與地址。"
+    "vatLookupHint": "輸入統一編號即可帶入公司名稱與地址。",
+    "currencyHint": "新報價單預設使用，每張也可以另外選。"
   },
   "about": {
     "title": "關於",
@@ -252,5 +298,67 @@
     "installNeedsHttps": "需要 https:// 網址才能安裝。",
     "dataTitle": "資料管理",
     "export": "匯出報價單（CSV）"
+  },
+  "users": {
+    "title": "使用者",
+    "introPassword": "現在大家共用一組密碼。改用個人帳號後，每個人用自己的電子郵件登入，操作紀錄也會留下是誰做的；共用密碼就不能再登入。",
+    "introOff": "現在只要連得上這個系統就能使用。改用個人帳號後，每個人用自己的電子郵件登入，操作紀錄也會留下是誰做的。",
+    "start": "改用個人帳號",
+    "needsAuthSecret": "請先在 .env 設定 AUTH_SECRET 並重新啟動。",
+    "name": "姓名",
+    "email": "電子郵件",
+    "password": "密碼",
+    "role": "權限",
+    "roles": {
+      "admin": "管理員",
+      "member": "成員"
+    },
+    "roleHints": {
+      "admin": "可以使用全部功能，包括設定與使用者",
+      "member": "可以處理報價單與客戶，不能更改設定與價目表"
+    },
+    "first": {
+      "title": "建立您的帳號",
+      "description": "您會成為管理員，接著就能新增其他人。",
+      "submit": "建立並登入",
+      "done": "帳號已建立，接著可以新增其他使用者。"
+    },
+    "add": "新增使用者",
+    "addTitle": "新增使用者",
+    "addSubmit": "新增",
+    "edit": "編輯",
+    "editTitle": "編輯使用者",
+    "save": "儲存",
+    "you": "您",
+    "invited": "尚未設定密碼",
+    "inactive": "已停用",
+    "lastSignIn": "最近登入：{date}",
+    "menu": "{name}：更多操作",
+    "inviteLink": "產生新的邀請連結",
+    "resetLink": "產生重設密碼的連結",
+    "deactivate": "停用",
+    "activate": "恢復使用",
+    "delete": "刪除",
+    "deleteTitle": "要刪除{name}的帳號嗎？",
+    "deleteDescription": "對方會立刻登出，無法再登入。報價單與操作紀錄都會保留。",
+    "link": {
+      "title": "把連結傳給{name}",
+      "sentTitle": "已寄給{name}",
+      "description": "對方打開後設定密碼就能登入。連結只能使用一次，{date} 前有效。",
+      "notSent": "信沒有寄出，請自己把連結傳給對方。",
+      "label": "連結",
+      "copy": "複製",
+      "copied": "已複製連結",
+      "done": "完成"
+    },
+    "toast": {
+      "saved": "已儲存",
+      "linkCancelled": "已儲存，先前寄出的連結已失效",
+      "deactivated": "{name}已停用",
+      "activated": "{name}可以登入了",
+      "deleted": "{name}的帳號已刪除",
+      "failed": "沒有完成，請再試一次。",
+      "forbidden": "只有管理員可以這麼做。"
+    }
   }
 }

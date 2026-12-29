@@ -3,7 +3,7 @@
 import { useRef, useState, type ComponentProps, type MouseEvent } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { reloadForSignIn } from "./session";
+import { useSession } from "./session";
 import { downloadFile, saveBlob } from "./download";
 
 export type DownloadLinkProps = Omit<ComponentProps<"a">, "href" | "download"> & {
@@ -23,6 +23,7 @@ export type DownloadLinkProps = Omit<ComponentProps<"a">, "href" | "download"> &
  */
 export function DownloadLink({ href, filename, onClick, onSaved, children, ...props }: DownloadLinkProps) {
   const t = useTranslations("Common");
+  const { sessionExpired } = useSession();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
 
@@ -49,7 +50,7 @@ export function DownloadLink({ href, filename, onClick, onSaved, children, ...pr
         filename
       );
       if (outcome === "saved") onSaved?.();
-      else if (outcome === "unauthorized") reloadForSignIn(t("sessionExpired"));
+      else if (outcome === "unauthorized") sessionExpired();
       else toast.error(t("downloadFailed"));
     } finally {
       busyRef.current = false;

@@ -1,6 +1,8 @@
 // Contract for runtime settings (spec §6). Implemented by services/settings.ts.
 // Client components must only ever see PublicAppConfig.
 
+import type { MailTransport, SmtpSecurity } from "./schema";
+
 export type BrandingKind = "logo" | "stamp" | "icon";
 
 export type EffectiveSettings = {
@@ -29,8 +31,11 @@ export type EffectiveSettings = {
     defaultNotes: string;
     defaultTerms: string;
     defaultSalesperson: string;
-    showAmountInWords: boolean;
+    /** null: not chosen, so only quotes in TWD show it */
+    showAmountInWords: boolean | null;
     footerText: string;
+    /** origin of the customers' links, e.g. https://quote.example.com; "" = whatever staff use */
+    publicUrl: string;
   };
   money: {
     currency: string;
@@ -40,16 +45,19 @@ export type EffectiveSettings = {
   appearance: { brandColor: string };
   region: { timezone: string };
   mail: {
+    /** a way to send is chosen and everything it needs is there */
     enabled: boolean;
-    /** Resend API key from env only. NEVER send to the client. */
+    transport: MailTransport;
+    /** Resend API key. NEVER send to the client. */
     apiKey: string;
+    /** The password: NEVER send to the client. */
+    smtp: { host: string; port: number; security: SmtpSecurity; user: string; password: string };
     senderName: string;
     senderEmail: string;
     ccEmails: string[];
     replyTo: string;
   };
   features: { twVatLookup: boolean };
-  auth: { enabled: boolean };
   /** Changes whenever settings or branding assets change (cache busting). */
   version: string;
 };
@@ -66,11 +74,12 @@ export type PublicAppConfig = {
   defaultTaxRate: number;
   validityDays: number;
   defaultSalesperson: string;
-  showAmountInWords: boolean;
+  showAmountInWords: boolean | null;
   timezone: string;
   brandColor: string;
   twVatLookup: boolean;
   mailEnabled: boolean;
+  /** people sign in, with a shared password or with their own account */
   authEnabled: boolean;
   /** e.g. /api/branding/logo?v=<version> */
   logoUrl: string;
@@ -87,10 +96,11 @@ export type DocumentBranding = {
   /** null when no stamp is configured */
   stampSrc: string | null;
   brandColor: string;
+  /** the configured currency; a quote may be in another (lib/money quoteMoney) */
   currency: string;
   currencyLocale: string;
   fractionDigits: number;
-  showAmountInWords: boolean;
+  showAmountInWords: boolean | null;
   footerText: string;
   timezone: string;
 };

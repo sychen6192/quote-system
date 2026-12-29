@@ -18,8 +18,21 @@ describe("isPublicPath", () => {
     "/api/branding/logo",
     "/api/branding/icon",
     "/api/branding-icon",
+    "/api/auth/setup",
     "/en/login",
     "/zh-TW/login",
+    // One-time links; next-intl adds a missing locale.
+    "/en/forgot-password",
+    "/zh-TW/forgot-password",
+    "/zh-TW/join/abc_DEF-123",
+    "/join/abc_DEF-123",
+    // A quote's customer page and what it loads.
+    "/zh-TW/q/abc_DEF-123",
+    "/q/abc_DEF-123",
+    "/api/q/abc_DEF-123/answer",
+    "/api/q/abc_DEF-123/pdf",
+    "/api/q/abc_DEF-123/stamp",
+    "/api/q/abc_DEF-123/view",
   ])("%s is public", (p) => expect(isPublicPath(p)).toBe(true));
 
   // The company seal authenticates documents: only signed-in views need it
@@ -46,6 +59,22 @@ describe("isPublicPath", () => {
     "/api/quotes/1/pdf",
     "/api/export/quotes",
     "/API/health",
+    "/forgot-password",
+    "/en/forgot-password/",
+    "/en/forgot-password/x",
+    "/en/join",
+    "/en/join/",
+    "/en/join/abc/extra",
+    "/fr/join/abc",
+    "/en/q",
+    "/en/q/abc/extra",
+    "/en/quotes/1",
+    "/api/q",
+    "/api/q/abc",
+    "/api/q/abc/other",
+    "/api/q/a/b/pdf",
+    "/en/account",
+    "/en/settings",
   ])("%s is private", (p) => expect(isPublicPath(p)).toBe(false));
 });
 

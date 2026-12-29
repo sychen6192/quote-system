@@ -31,7 +31,7 @@ const input = {
   iconDataUri: "data:image/png;base64,AAAA",
   primary: {
     light: { background: "hsl(224 76% 48%)", foreground: "hsl(0 0% 100%)" },
-    dark: { background: "hsl(217 91% 62%)", foreground: "hsl(222 47% 7%)" },
+    dark: { background: "hsl(217 91% 64%)", foreground: "hsl(222 47% 7%)" },
   },
 };
 
@@ -83,7 +83,7 @@ describe("renderOfflinePage", () => {
     expect(html).toContain("prefers-color-scheme:dark");
     expect(html).toContain(":root.dark{");
     expect(html).toContain("--primary:hsl(224 76% 48%)");
-    expect(html).toContain("--primary:hsl(217 91% 62%)");
+    expect(html).toContain("--primary:hsl(217 91% 64%)");
   });
 
   it("omits the icon when there is none", () => {

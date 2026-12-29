@@ -41,6 +41,7 @@ export function QuoteCards({
                     {row.number}
                   </Link>
                   <StatusBadge status={row.status} />
+                  {row.viewed ? <span className="text-xs text-muted-foreground">{t("viewed")}</span> : null}
                 </div>
                 <p className="truncate text-base font-semibold leading-snug text-foreground">
                   {name}

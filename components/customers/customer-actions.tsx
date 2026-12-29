@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { copyWithToast } from "./copy";
+import { copyWithToast } from "@/components/app-shell/copy-text";
 
 const ITEM = "min-h-10 cursor-pointer gap-2.5 md:min-h-8";
 

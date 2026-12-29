@@ -1,4 +1,8 @@
+jest.mock("@/db", () => jest.requireActual("../../helpers/accounts-db").accountsDbMock());
+jest.mock("@/services/users", () => ({}));
+
 import { NextRequest } from "next/server";
+import { forgetAccounts } from "@/lib/auth/accounts";
 import { createDeviceToken, verifyDeviceToken, verifySessionToken } from "@/lib/auth/session";
 
 const ORIGINAL = { ...process.env };
@@ -52,6 +56,7 @@ async function fillOverallCap(login: LoginRoute) {
 }
 
 beforeEach(() => {
+  forgetAccounts(false);
   process.env.APP_PASSWORD = "s3cret";
   process.env.AUTH_SECRET = "0123456789abcdef0123456789abcdef";
 });
@@ -93,10 +98,13 @@ describe("POST /api/auth/login", () => {
     expect(setCookie(res)).toMatch(/Secure/i);
   });
 
-  it("rejects cross-origin posts with 403 and no cookie", async () => {
+  it("sends a post from another address back without a cookie, with what to look at", async () => {
     const { login } = loadRoutes();
-    const res = await login.POST(post("/api/auth/login", { password: "s3cret" }, { origin: "https://evil.example" }));
-    expect(res.status).toBe(403);
+    const res = await login.POST(
+      post("/api/auth/login", { password: "s3cret", locale: "en" }, { origin: "https://evil.example" })
+    );
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/en/login?error=proxy&next=%2Fen");
     expect(setCookie(res)).toBe("");
   });
 

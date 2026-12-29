@@ -29,6 +29,8 @@ Later refinements (2026-12), ideas only from AGPL projects, no code: the dashboa
 
 Public share/accept links, quote → invoice conversion, multi-currency per quote, multiple users/roles, SMTP (Resend only), offline *editing*.
 
+> **2026-12-28:** customer links, a currency per quote, users with roles and SMTP have been built since, with a price list; see [Commercial readiness](2026-12-28-commercial-readiness-design.md), which replaces what this document says about them.
+
 ## 1. URL map
 
 | Path | Notes |

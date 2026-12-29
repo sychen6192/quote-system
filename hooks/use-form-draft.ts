@@ -1,182 +1,15 @@
 // Adapted from Invoify (https://github.com/al1abb/invoify), MIT License, Copyright (c) 2023 Ali Abbasov.
 //
 // Draft autosave for long forms: the latest values are parked and written to
-// localStorage on a trailing debounce, and flushed when the page is hidden
-// (pagehide / visibilitychange — not `unload`, which mobile Safari ignores)
-// or the form unmounts. A draft is a convenience, never a guarantee: every
-// storage call is wrapped, and a failed write reports "error", not "saved".
+// localStorage (lib/form-drafts.ts) on a trailing debounce, and flushed when a
+// field or the page is left (pagehide / visibilitychange — not `unload`, which
+// mobile Safari ignores) or the form unmounts. A failed write reports "error",
+// not "saved".
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { useDebouncedCallback } from "@/hooks/use-debounced-value"
 import { useMounted } from "@/hooks/use-mounted"
-
-export const DRAFT_VERSION = 1
-
-export type StoredDraft<T> = { version: typeof DRAFT_VERSION; savedAt: number; values: T }
-
-export type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem"> &
-  Partial<Pick<Storage, "key" | "length">>
-
-/** window.localStorage, or null where it is unavailable (SSR, blocked cookies). */
-export function getDraftStorage(): DraftStorage | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage
-  } catch {
-    return null
-  }
-}
-
-export function readDraft<T>(storage: DraftStorage | null, key: string): StoredDraft<T> | null {
-  if (!storage) return null
-  try {
-    const raw = storage.getItem(key)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<StoredDraft<T>> | null
-    if (
-      !parsed ||
-      parsed.version !== DRAFT_VERSION ||
-      typeof parsed.savedAt !== "number" ||
-      !Number.isFinite(parsed.savedAt) ||
-      typeof parsed.values !== "object" ||
-      parsed.values === null
-    ) {
-      return null
-    }
-    return parsed as StoredDraft<T>
-  } catch {
-    return null
-  }
-}
-
-/** false on quota errors, disabled storage or unserialisable values. */
-export function writeDraft<T>(
-  storage: DraftStorage | null,
-  key: string,
-  values: T,
-  savedAt: number
-): boolean {
-  if (!storage) return false
-  try {
-    const draft: StoredDraft<T> = { version: DRAFT_VERSION, savedAt, values }
-    storage.setItem(key, JSON.stringify(draft))
-    return true
-  } catch {
-    return false
-  }
-}
-
-export function removeDraft(storage: DraftStorage | null, key: string): void {
-  try {
-    storage?.removeItem(key)
-  } catch {
-    // Nothing useful to do; the draft simply stays.
-  }
-}
-
-/**
- * Removes every key starting with `prefix` except `keep` (stale edit drafts).
- * With `savedBefore`, only drafts saved before that time (and unreadable
- * ones) go: newer drafts of other sources are kept.
- */
-export function pruneDrafts(
-  storage: DraftStorage | null,
-  prefix: string,
-  keep: string,
-  { savedBefore }: { savedBefore?: number } = {}
-): void {
-  if (!storage || typeof storage.key !== "function") return
-  try {
-    const stale: string[] = []
-    const length = storage.length ?? 0
-    for (let i = 0; i < length; i++) {
-      const key = storage.key(i)
-      if (!key || !key.startsWith(prefix) || key === keep) continue
-      if (savedBefore !== undefined) {
-        const draft = readDraft(storage, key)
-        if (draft && draft.savedAt >= savedBefore) continue
-      }
-      stale.push(key)
-    }
-    stale.forEach((key) => removeDraft(storage, key))
-  } catch {
-    // Enumeration can throw when storage is blocked mid-session.
-  }
-}
-
-/**
- * What a form offers to restore on mount: the draft stored under its key, or
- * a seed handed over in memory (edits carried across "Reload latest"),
- * whichever is newer.
- */
-export function draftToOffer<T>(
-  stored: StoredDraft<T> | null,
-  seed: StoredDraft<T> | null | undefined
-): StoredDraft<T> | null {
-  if (!seed) return stored
-  if (!stored) return seed
-  return seed.savedAt > stored.savedAt ? seed : stored
-}
-
-export type DraftWriter<T> = {
-  /** writeDraft under this form's key; a successful write makes the draft this form's. */
-  write(values: T, savedAt: number): boolean
-  /** The stored draft was restored into this form: it is this form's now. */
-  adopt(): void
-  /**
-   * Removes the stored draft only if it is this form's. A draft that was
-   * merely offered (a different, half-finished quote) survives a save.
-   */
-  clear(): void
-}
-
-export function createDraftWriter<T>(
-  key: string,
-  getStorage: () => DraftStorage | null = getDraftStorage
-): DraftWriter<T> {
-  let owns = false
-  return {
-    write(values, savedAt) {
-      const ok = writeDraft(getStorage(), key, values, savedAt)
-      if (ok) owns = true
-      return ok
-    },
-    adopt() {
-      owns = true
-    },
-    clear() {
-      if (owns) removeDraft(getStorage(), key)
-    },
-  }
-}
-
-function normalize(value: unknown): unknown {
-  if (value === null || value === undefined) return ""
-  if (typeof value === "number") return Number.isFinite(value) ? String(value) : ""
-  if (typeof value === "string") return value.trim()
-  if (typeof value === "boolean") return value
-  if (Array.isArray(value)) return value.map(normalize)
-  if (typeof value === "object") {
-    const out: Record<string, unknown> = {}
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-      const child = normalize((value as Record<string, unknown>)[key])
-      if (child !== "") out[key] = child
-    }
-    return out
-  }
-  return ""
-}
-
-/**
- * Comparable form snapshot: key order, number-vs-string inputs ("1" and 1),
- * surrounding whitespace and empty-vs-missing fields don't count as changes.
- */
-export function draftFingerprint(values: unknown): string {
-  return JSON.stringify(normalize(values))
-}
-
-export function draftDiffers(a: unknown, b: unknown): boolean {
-  return draftFingerprint(a) !== draftFingerprint(b)
-}
+import { createFormDrafts, type FormDrafts, type FormDraftsOptions, type FoundDraft } from "@/lib/form-drafts"
 
 export type DraftStatus = "idle" | "pending" | "saved" | "error"
 export type DraftStatusSnapshot = { status: DraftStatus; savedAt: number | null }
@@ -214,136 +47,126 @@ export function useDraftStatus(store: DraftStatusStore): DraftStatusSnapshot {
   return useSyncExternalStore(store.subscribe, store.get, () => IDLE)
 }
 
-export type UseFormDraftOptions<T> = {
-  /** localStorage key, e.g. qs:draft:new */
-  key: string
+export type UseFormDraftOptions<T> = Pick<FormDraftsOptions<T>, "key" | "versionsPrefix" | "handedOver" | "onto"> & {
   /** Calls back with the latest values on every change; returns an unsubscribe. Must be stable. */
   subscribe: (onChange: (values: T) => void) => () => void
   /** What the form started from: a stored draft equal to it is not offered for restore. */
   initialValues: T
   debounceMs?: number
-  /** Drafts with this prefix other than `key` are deleted on mount (older versions of the same record). */
-  prunePrefix?: string
-  /** Only prune drafts under `prunePrefix` older than this (other records' drafts). */
-  pruneMaxAgeMs?: number
-  /**
-   * A draft to offer as if it were stored under `key` (see draftToOffer). It
-   * is written there on mount, so it survives a reload. Must be stable.
-   */
-  seed?: StoredDraft<T> | null
 }
 
-export type UseFormDraftResult<T> = {
+export type UseFormDraftResult<T> = Pick<FormDrafts<T>, "key" | "startOver"> & {
   statusStore: DraftStatusStore
-  /** A draft found on mount that differs from the initial values, until restored or discarded. */
-  restorable: StoredDraft<T> | null
-  /** Returns the draft's values (the caller resets the form with them). */
-  restore(): T | null
-  discard(): void
-  /**
-   * After a successful save: stop autosaving and drop the draft, if it is
-   * this form's (written or restored here; an unrelated draft that was only
-   * offered stays).
-   */
+  /** The drafts found on mount (see FormDrafts.offers), until one is restored; without those that were discarded. */
+  restorable: FoundDraft<T>[]
+  /** The caller resets the form with these values. */
+  restore(draft: FoundDraft<T>, current: T): { values: T; isKept: boolean }
+  discard(draft: FoundDraft<T>): void
+  /** After a successful save: stop autosaving and delete this form's draft. */
   clear(): void
   /** Write any pending change now (before a reload). */
   flush(): void
+  /** See {@link FormDrafts}. */
+  send(values: T): string
 }
 
+/** The options are those of the first render: give the form a `key` where they can change. */
 export function useFormDraft<T>({
-  key,
   subscribe,
   initialValues,
   debounceMs = 600,
-  prunePrefix,
-  pruneMaxAgeMs,
-  seed = null,
+  ...options
 }: UseFormDraftOptions<T>): UseFormDraftResult<T> {
   const [statusStore] = useState(createDraftStatusStore)
+  const [drafts] = useState(() => createFormDrafts<T>({ ...options, initial: initialValues }))
   const pendingRef = useRef<{ values: T } | null>(null)
   const stoppedRef = useRef(false)
-  const writer = useMemo(() => createDraftWriter<T>(key), [key])
-  const [decided, setDecided] = useState(false)
 
-  // Read once after hydration, before any autosave can overwrite it; the
-  // server render and the hydration pass both see "no draft".
+  // Read once after hydration, before anything is tidied up; the server
+  // render and the hydration pass both see none.
   const mounted = useMounted()
-  const found = useMemo(
-    () => (mounted ? draftToOffer(readDraft<T>(getDraftStorage(), key), seed) : null),
-    [mounted, key, seed]
-  )
-  const [initialFingerprint] = useState(() => draftFingerprint(initialValues))
-  const restorable =
-    !decided && found && draftFingerprint(found.values) !== initialFingerprint ? found : null
+  const found = useMemo(() => (mounted ? drafts.offers() : []), [mounted, drafts])
+  const [left, setLeft] = useState<FoundDraft<T>[] | null>(null)
+  const restorable = left ?? found
+  useEffect(() => {
+    if (mounted) drafts.begin(Date.now())
+  }, [mounted, drafts])
 
   const flush = useCallback(() => {
     const pending = pendingRef.current
     if (!pending || stoppedRef.current) return
     pendingRef.current = null
     const savedAt = Date.now()
-    const ok = writer.write(pending.values, savedAt)
-    statusStore.set(ok ? { status: "saved", savedAt } : { status: "error", savedAt: null })
-  }, [writer, statusStore])
+    const result = drafts.write(pending.values, savedAt)
+    statusStore.set(
+      result === "saved" ? { status: "saved", savedAt } : result === "failed" ? { status: "error", savedAt: null } : IDLE
+    )
+  }, [drafts, statusStore])
 
   const schedule = useDebouncedCallback(flush, debounceMs)
 
-  // A seed lives only in memory until it is stored as this form's draft.
-  useEffect(() => {
-    if (seed && found === seed) writeDraft(getDraftStorage(), key, seed.values, seed.savedAt)
-  }, [seed, found, key])
-
-  useEffect(() => {
-    if (!prunePrefix) return
-    const savedBefore = pruneMaxAgeMs === undefined ? undefined : Date.now() - pruneMaxAgeMs
-    pruneDrafts(getDraftStorage(), prunePrefix, key, { savedBefore })
-  }, [prunePrefix, pruneMaxAgeMs, key])
-
-  useEffect(() => {
+  // In time for what useTypedEarly hands to the form.
+  useLayoutEffect(() => {
     const unsubscribe = subscribe((values) => {
       if (stoppedRef.current) return
       pendingRef.current = { values }
       statusStore.set({ status: "pending", savedAt: statusStore.get().savedAt })
       schedule()
     })
-    const onPageHide = () => flush()
     const onVisibility = () => {
       if (document.visibilityState === "hidden") flush()
     }
-    window.addEventListener("pagehide", onPageHide)
+    window.addEventListener("pagehide", flush)
+    // Whatever is clicked next may replace the form with one that looks for drafts.
+    window.addEventListener("focusout", flush)
     document.addEventListener("visibilitychange", onVisibility)
     return () => {
       unsubscribe()
-      window.removeEventListener("pagehide", onPageHide)
+      window.removeEventListener("pagehide", flush)
+      window.removeEventListener("focusout", flush)
       document.removeEventListener("visibilitychange", onVisibility)
       schedule.cancel()
       flush()
     }
   }, [subscribe, schedule, flush, statusStore])
 
-  const restore = useCallback((): T | null => {
-    setDecided(true)
-    if (found) writer.adopt()
-    return found ? found.values : null
-  }, [found, writer])
+  const restore = useCallback(
+    (draft: FoundDraft<T>, current: T) => {
+      schedule.cancel()
+      pendingRef.current = null
+      setLeft([])
+      return drafts.restore(draft, current, Date.now())
+    },
+    [drafts, schedule]
+  )
 
-  const discard = useCallback(() => {
-    setDecided(true)
-    const storage = getDraftStorage()
-    // Only the draft that was offered: edits made since then are newer.
-    if (found && readDraft(storage, key)?.savedAt === found.savedAt) removeDraft(storage, key)
-  }, [found, key])
+  const discard = useCallback(
+    (draft: FoundDraft<T>) => {
+      setLeft(restorable.filter((other) => other !== draft))
+      drafts.discard(draft)
+    },
+    [drafts, restorable]
+  )
 
   const clear = useCallback(() => {
     stoppedRef.current = true
     pendingRef.current = null
     schedule.cancel()
-    writer.clear()
+    drafts.clear()
     statusStore.set(IDLE)
-  }, [writer, schedule, statusStore])
+  }, [drafts, schedule, statusStore])
+
+  const send = useCallback(
+    (values: T) => {
+      flush()
+      return drafts.send(values, Date.now())
+    },
+    [drafts, flush]
+  )
 
   return useMemo(
-    () => ({ statusStore, restorable, restore, discard, clear, flush }),
-    [statusStore, restorable, restore, discard, clear, flush]
+    () => ({ statusStore, restorable, restore, discard, clear, flush, send, key: drafts.key, startOver: drafts.startOver }),
+    [statusStore, restorable, restore, discard, clear, flush, send, drafts]
   )
 }
 

@@ -21,7 +21,8 @@
 
 type Env = Record<string, string | undefined>;
 
-const PRIVATE_SUFFIXES = [".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".localhost"];
+/** Names that only resolve on a local network. */
+export const PRIVATE_SUFFIXES = [".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".localhost"];
 
 function cleanEnv(raw: string | undefined): string {
   const v = (raw ?? "").trim();

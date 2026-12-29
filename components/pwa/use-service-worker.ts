@@ -77,7 +77,7 @@ export async function clearServiceWorkerCaches(): Promise<void> {
  * user picks "Reload" in the toast (other tabs, possibly with unsaved forms,
  * are never reloaded behind their back).
  */
-export function useServiceWorker(): void {
+export function useServiceWorker({ enabled = true }: { enabled?: boolean } = {}): void {
   const t = useTranslations("Pwa.update");
   const tRef = useRef(t);
   useEffect(() => {
@@ -85,6 +85,7 @@ export function useServiceWorker(): void {
   });
 
   useEffect(() => {
+    if (!enabled) return;
     const supported = "serviceWorker" in navigator;
     const register = shouldRegisterServiceWorker({
       nodeEnv: process.env.NODE_ENV,
@@ -143,12 +144,16 @@ export function useServiceWorker(): void {
     };
 
     const watch = (reg: ServiceWorkerRegistration) => {
-      // No controller = first install: nothing to update from.
-      if (reg.waiting && container.controller) showUpdateToast(reg);
+      // No active worker = first install: nothing to update from. The controller
+      // cannot tell alone: in Firefox the new worker can take this page over
+      // before the page hears that it was found.
+      const replaces = () => reg.active !== null && container.controller !== null;
+      if (reg.waiting && replaces()) showUpdateToast(reg);
       reg.addEventListener("updatefound", () => {
         const installing = reg.installing;
+        if (!replaces()) return;
         installing?.addEventListener("statechange", () => {
-          if (installing.state === "installed" && container.controller) showUpdateToast(reg);
+          if (installing.state === "installed") showUpdateToast(reg);
         });
       });
     };
@@ -202,5 +207,5 @@ export function useServiceWorker(): void {
       window.removeEventListener("load", start);
       window.clearInterval(interval);
     };
-  }, []);
+  }, [enabled]);
 }

@@ -8,7 +8,10 @@ import type {
   SettingsLayer,
   SettingsSection,
 } from "@/lib/settings/schema";
+import type { SecretName, SecretState } from "@/lib/settings/secrets";
 import type { BrandingKind } from "@/lib/settings/types";
+import type { AuthMode } from "@/lib/auth/accounts";
+import type { UserListItem } from "@/services/users";
 
 export const SETTINGS_TABS = [
   "company",
@@ -17,6 +20,7 @@ export const SETTINGS_TABS = [
   "payment",
   "email",
   "regional",
+  "users",
   "about",
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
@@ -149,7 +153,17 @@ export type SettingsPageData = {
   /** effective company name (sender-name placeholder, previews) */
   companyName: string;
   mailEnabled: boolean;
-  authEnabled: boolean;
+  /** where the mail credentials come from; never the credentials */
+  secrets: Record<SecretName, SecretState>;
+  /** AUTH_SECRET is set, so the page can save credentials */
+  canStoreSecrets: boolean;
+  /** who a test email goes to unless changed */
+  testRecipient: string;
+  authMode: AuthMode;
+  /** empty until there are accounts */
+  users: UserListItem[];
+  /** the account looking at the page, if any */
+  viewerId: number | null;
   appVersion: string;
   /** YYYY-MM-DD in the business time zone */
   today: string;

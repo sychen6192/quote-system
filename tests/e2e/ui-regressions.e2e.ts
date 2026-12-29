@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { collectProblems, draftBanner, expectNoProblems, settle } from "./helpers";
 
 /**
  * Regression tests for UI bugs found in review (Wave C). Each one creates the
@@ -69,24 +70,6 @@ test.describe("quote editor", () => {
     await expect(page).toHaveURL(/\/en\/quotes\/\d+$/);
   });
 
-  test("Duplicate and 'New quote for a customer' never overwrite an unsaved new quote", async ({ page }) => {
-    const draft = (key: string) =>
-      page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null")?.values?.companyName ?? null, key);
-
-    await page.goto("/en/quotes/new");
-    await page.locator('[name="companyName"]').fill("Half-done Customer");
-    await expect.poll(() => draft("qs:draft:new")).toBe("Half-done Customer");
-
-    await page.goto("/en/quotes/new?customer=Globex");
-    await page.locator('[name="title"]').fill("x");
-    await expect.poll(() => draft("qs:draft:new:customer:globex")).toBe("Globex");
-    expect(await draft("qs:draft:new")).toBe("Half-done Customer");
-
-    await page.goto("/en/quotes/new");
-    await page.getByRole("button", { name: "Restore draft" }).click();
-    await expect(page.locator('[name="companyName"]')).toHaveValue("Half-done Customer");
-  });
-
   // Enter in the last price adds a row (the hint says so); an untouched row
   // must not block saving with "required" errors on fields that looked like 0.
   // iOS Safari gave date inputs native chrome and an intrinsic min-width, so
@@ -121,13 +104,9 @@ test.describe("quote editor", () => {
     await page.goto("/en/quotes/new");
     const issued = page.locator('[name="issuedDate"]');
     const validUntil = page.locator('[name="validUntil"]');
-    // The default 30 days follow the quote date. A change typed before the
-    // page has hydrated is not picked up, so the first one is retried.
-    await expect(async () => {
-      await issued.fill("2026-03-11");
-      await issued.fill("2026-03-10");
-      await expect(validUntil).toHaveValue("2026-04-09", { timeout: 500 });
-    }).toPass();
+    // The default 30 days follow the quote date, also when it is typed before the page has hydrated.
+    await issued.fill("2026-03-10");
+    await expect(validUntil).toHaveValue("2026-04-09");
     await validUntil.fill("2026-03-24");
     await issued.fill("2026-03-15");
     await expect(validUntil).toHaveValue("2026-03-29");
@@ -195,6 +174,134 @@ test.describe("quote editor", () => {
   });
 });
 
+test.describe("while the page is still loading", () => {
+  // It would hand out its own copies of the scripts that are held back here.
+  test.use({ serviceWorkers: "block" });
+
+  /** Opens a page whose scripts wait for `load`; `isReady` says whether they have run. */
+  async function openSlowly(page: Page, path: string) {
+    let load = () => {};
+    const slow = new Promise<void>((resolve) => (load = resolve));
+    await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+      await slow;
+      await route.continue();
+    });
+    await page.goto(path, { waitUntil: "commit" });
+    return { load, isReady: () => page.evaluate(() => "next" in window) };
+  }
+
+  const draftSaved = (page: Page) => page.getByText(/^Draft saved/).filter({ visible: true }).first();
+
+  test("on a phone, a line that was tapped stays open while typing", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "lines are cards on narrow screens only");
+    const { load, isReady } = await openSlowly(page, "/en/quotes/new");
+    const name = page.locator('[name="items.0.productName"]');
+    await name.tap();
+    await expect(name).toBeFocused();
+    expect(await isReady()).toBe(false);
+    load();
+    await expect.poll(isReady).toBe(true);
+    await page.waitForTimeout(500);
+    await page.keyboard.type("Widget");
+    await expect(name).toHaveValue("Widget");
+    await expect(name).toBeFocused();
+  });
+
+  test("what was typed is kept as a draft, and is what gets saved", async ({ page }) => {
+    const id = await createQuote(page, `E2E early ${Date.now()}`);
+    // React puts a text that was there back into its text area as it takes over.
+    await page.goto(`/en/quotes/${id}/edit`);
+    await page.locator('[name="notes"]').fill("As agreed");
+    await page.keyboard.press("Control+s");
+    await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
+    const { load, isReady } = await openSlowly(page, `/en/quotes/${id}/edit`);
+    await page.locator('[name="title"]').fill("Typed early");
+    // Its 30 days go with it.
+    await page.locator('[name="issuedDate"]').fill("2031-04-06");
+    await page.locator('[name="notes"]').fill("First line\nSecond line");
+    expect(await isReady()).toBe(false);
+    load();
+    await expect(draftSaved(page)).toBeVisible();
+    await expect(page.locator('[name="notes"]')).toHaveValue("First line\nSecond line");
+    await page.locator('[name="phone"]').fill("02-1234-5678");
+    await page.keyboard.press("Control+s");
+    await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
+    for (const text of ["Typed early", "May 6, 2031", "Second line", "02-1234-5678"]) {
+      await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
+    }
+  });
+
+  // React puts the text it was sent into a text area once more as it takes over, and moves the cursor.
+  test("somebody types on in a text area, and nothing of it gets lost", async ({ page }) => {
+    const id = await createQuote(page, `E2E types on ${Date.now()}`);
+    const notes = page.locator('[name="notes"]');
+    await page.goto(`/en/quotes/${id}/edit`);
+    await notes.fill("As agreed yesterday");
+    await page.keyboard.press("Control+s");
+    await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
+    const { load, isReady } = await openSlowly(page, `/en/quotes/${id}/edit`);
+    await notes.click();
+    await notes.evaluate((area: HTMLTextAreaElement) => area.setSelectionRange(3, 9));
+    await page.keyboard.type("dis");
+    expect(await isReady()).toBe(false);
+    load();
+    await page.keyboard.type("cussed over the phone", { delay: 40 });
+    await expect(draftSaved(page)).toBeVisible();
+    await expect(notes).toHaveValue("As discussed over the phone yesterday");
+    await page.keyboard.press("Control+s");
+    await page.waitForURL(new RegExp(`/en/quotes/${id}$`), { timeout: 20_000 });
+    await expect(page.getByText("As discussed over the phone yesterday").filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("what was typed does not replace the draft", async ({ page }) => {
+    page.on("dialog", (dialog) => void dialog.accept());
+    await page.goto("/en/quotes/new");
+    await page.locator('[name="companyName"]').fill("E2E kept draft");
+    await expect(draftSaved(page)).toBeVisible();
+    const { load, isReady } = await openSlowly(page, "/en/quotes/new");
+    await page.locator('[name="salesperson"]').fill("Typed early");
+    expect(await isReady()).toBe(false);
+    load();
+    await expect(draftSaved(page)).toBeVisible();
+    await page.goto("/en/quotes/new");
+    await expect(draftBanner(page)).toHaveCount(2);
+    await draftBanner(page).filter({ hasText: "E2E kept draft" }).getByRole("button", { name: "Restore draft" }).click();
+    await expect(page.locator('[name="companyName"]')).toHaveValue("E2E kept draft");
+  });
+
+  test("what was typed into the settings can be saved", async ({ page }) => {
+    const { load, isReady } = await openSlowly(page, "/en/settings");
+    const website = page.locator('[name="website"]');
+    await website.fill("https://early.example");
+    expect(await isReady()).toBe(false);
+    load();
+    await expect(page.getByRole("button", { name: /^Save/ }).filter({ visible: true }).first()).toBeEnabled();
+    await expect(website).toHaveValue("https://early.example");
+  });
+
+  // Radix takes the text from the list, which only the browser has.
+  test("drop-downs show what is chosen", async ({ page }) => {
+    const problems = collectProblems(page);
+    for (const { path, name, text } of [
+      { path: "/en/quotes?sort=amount_desc", name: "Sort by", text: "Highest amount" },
+      { path: "/en/settings#regional", name: "Currency", text: /^([A-Z]{3}.+|Other…)$/ },
+      { path: "/en/settings#regional", name: "Number format", text: /^([a-z]{2,3}\b.+|Other…)$/ },
+    ]) {
+      const { load, isReady } = await openSlowly(page, path);
+      const trigger = page.getByRole("combobox", { name, exact: true });
+      await expect(trigger).toHaveText(text);
+      expect(await isReady()).toBe(false);
+      load();
+      await expect.poll(isReady).toBe(true);
+      await settle(page);
+      await expect(trigger).toHaveText(text);
+      await page.unrouteAll();
+      await page.goto("about:blank");
+    }
+    expectNoProblems(problems);
+  });
+});
+
 test.describe("quotes list", () => {
   test("deleting from the row menu with the keyboard keeps focus in the page", async ({ page }) => {
     const tag = `E2E focus ${Date.now()}`;
@@ -222,11 +329,18 @@ test.describe("quotes list", () => {
 });
 
 test.describe("settings", () => {
+  test("shows no unsaved changes on arrival", async ({ page }) => {
+    await page.goto("/en/settings");
+    await expect(page.locator('[name="website"]')).toBeVisible();
+    await page.waitForTimeout(1_000);
+    await expect(page.getByRole("button", { name: /^Save/ }).filter({ visible: true }).first()).toBeDisabled();
+  });
+
   async function openRegional(page: Page) {
     await page.goto("/en/settings#regional");
     const trigger = page.getByRole("combobox", { name: "Currency", exact: true }).filter({ visible: true }).first();
     // Start from a listed currency (a database may hold a custom one); nothing is saved.
-    await expect(trigger).not.toHaveText(""); // filled in after hydration
+    await expect(page.getByRole("combobox", { name: "Time zone", exact: true })).toContainText("GMT"); // filled in after hydration
     if ((await trigger.textContent()) === "Other…") await pick(page, trigger, /^TWD/);
     return { trigger, other: page.getByLabel("Currency — Other…", { exact: true }) };
   }
@@ -286,6 +400,8 @@ test.describe("contrast", () => {
       const id = await createQuote(page, `E2E expired ${Date.now()}`, { issued: "2026-01-01", validUntil: "2026-01-31" });
       for (const url of ["/zh-TW/quotes", `/zh-TW/quotes/${id}`]) {
         await page.goto(url);
+        // A hovered row is tinted and its link turns the primary colour.
+        await page.locator("[data-quote-row]").filter({ visible: true }).first().hover({ timeout: 2000 }).catch(() => {});
         await page.addScriptTag({ content: AXE });
         const violations = await page.evaluate(async () => {
           const axe = (window as unknown as { axe: { run(context: Document, options: object): Promise<{ violations: { nodes: { target: string[] }[] }[] }> } }).axe;

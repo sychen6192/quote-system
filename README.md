@@ -12,21 +12,25 @@
 
 - **Quotes that look professional.** Live A4 preview while you type (click any part to edit it), line items with descriptions, units and decimal quantities, taxable and tax-exempt lines, discount as amount or percentage, other fees, amount in words (新台幣壹萬貳仟元整).
 - **PDF in two languages.** Server-rendered A4 PDF with embedded Noto Sans TC, so Chinese prints correctly everywhere. Download, print, or share it from your phone.
-- **Email it.** Send the quote with its PDF attached through [Resend](https://resend.com), with editable recipient, CC and message.
+- **Email it.** Send the quote with its PDF attached from your own mailbox (any SMTP server, Gmail included) or through [Resend](https://resend.com), with editable recipient, CC and message. Set it up and send a test from the Settings page.
+- **Let customers accept online.** Send a link, by email or chat: your customer reads the quote on their phone, signs with a finger or declines, and the quote is marked accepted or rejected with their signature in the PDF. You see when they opened it, and an accepted quote is locked, so it stays what was agreed.
 - **Know where you stand.** The dashboard leads with what was accepted this month over a 12-month trend, with open pipeline, acceptance rate, drafts and expired quotes beside it and the quotes expiring in the next 7 days; status lifecycle (draft, sent, accepted, rejected, expired) with an activity log. A sent quote's main button marks it accepted, the quote list changes any status, and a quote is marked sent in one tap after downloading or sharing its PDF.
-- **Fast entry.** Pick a recent customer or item from a list (or search all of them) to fill in their details, last payment terms and prices; the salesperson is remembered per device; duplicate a quote, payment-term and validity presets (valid-until follows when the quote date moves), draft autosave with restore, Ctrl/⌘+S to save. Optional Taiwan 統一編號 lookup.
+- **A price list you can import.** Paste your list from Excel or open the file, with or without tax in its prices; a preview shows what is new and what changes before it is saved. Units and prices then fill in when you quote a product.
+- **A currency per quote.** Quote one customer in NT$ and the next in US dollars or yen; totals on the dashboard, in lists and in the CSV keep the currencies apart.
+- **Fast entry.** Pick a customer you quoted before, or an item from the price list or an earlier quote, to fill in details, last payment terms and prices; the salesperson is remembered per device; duplicate a quote, payment-term and validity presets (valid-until follows when the quote date moves), draft autosave with restore, Ctrl/⌘+S to save. Optional Taiwan 統一編號 lookup.
 - **Customer directory** with quote counts, accepted totals and one-tap "new quote for this customer"; a customer opens their quotes, with what they add up to.
 - **Set up in the app.** Company details, logo, company stamp, app icon, brand colour, quote numbering (`QT-{YYYY}{MM}{DD}-{SEQ:3}`, ROC years supported), default tax, terms, bank details, email sender, currency and time zone, all on the Settings page.
 - **Installable app (PWA).** Add it to your phone's home screen or your computer's dock; it opens in its own window and shows a friendly offline page when the network is gone.
 - **Built for phones and desktops.** Bottom tab bar and sticky action bars on phones, where the lines of a quote fold to one row each; keyboard shortcuts on desktop; light and dark themes; English and Traditional Chinese.
-- **Safe to run yourself.** Optional password sign-in, automatic database migrations, CSV export, scheduled backups, a multi-arch Docker image (amd64 and arm64) that runs as a non-root user.
+- **One password or a user account each.** Start with a shared password; when more people join, give everyone their own sign-in (administrators and members), and the activity log of a quote names who did what.
+- **Safe to run yourself.** Automatic database migrations, CSV export, scheduled backups, a multi-arch Docker image (amd64 and arm64) that runs as a non-root user.
 
 <p align="center">
-  <img src="docs/images/quote-editor.png" alt="Quote editor with a live A4 preview next to the form" width="860">
+  <img src="docs/images/quote-editor.png" alt="Quote editor: a product picked from the price list, with a live A4 preview next to the form" width="860">
 </p>
 
 <p align="center">
-  <img src="docs/images/mobile.png" alt="On a phone: the dashboard, the quote list in the dark theme, and a quote with its PDF preview" width="860">
+  <img src="docs/images/mobile.png" alt="On a phone: the dashboard, the quote list in the dark theme, and a customer signing a quote" width="860">
 </p>
 
 ## Install in 5 minutes
@@ -50,7 +54,7 @@ The installer:
 
 Open the address it prints (for example `http://192.168.1.20:3000`) and sign in.
 
-Options are environment variables, for example `QUOTE_DIR=/opt/quote-system QUOTE_VERSION=1.0.0 APP_PORT=8080 sh install.sh`. `APP_PASSWORD=` (empty) turns sign-in off. `COMPOSE_PROFILES=https` also starts Caddy for HTTPS (see below). Running the installer again upgrades to the latest release and keeps your `.env` and data. Whenever the `https` profile is on (in `COMPOSE_PROFILES`, or Caddy started by hand) and `APP_BIND` is empty, it sets `APP_BIND=127.0.0.1`, so only Caddy is reachable from other machines; an `APP_BIND` you set yourself is kept.
+Options are environment variables, for example `QUOTE_DIR=/opt/quote-system QUOTE_VERSION=1.1.0 APP_PORT=8080 sh install.sh`. `APP_PASSWORD=` (empty) turns sign-in off. `COMPOSE_PROFILES=https` also starts Caddy for HTTPS (see below). Running the installer again upgrades to the latest release and keeps your `.env` and data. Whenever the `https` profile is on (in `COMPOSE_PROFILES`, or Caddy started by hand) and `APP_BIND` is empty, it sets `APP_BIND=127.0.0.1`, so only Caddy is reachable from other machines; an `APP_BIND` you set yourself is kept.
 
 ### By hand with Docker Compose
 
@@ -88,8 +92,9 @@ Open **Settings** (the dashboard shows a checklist until this is done):
 | Branding | Logo and company stamp (PNG or JPEG, up to 1 MB), app icon, brand colour |
 | Quotes | Number pattern, validity days, default tax rate, default notes and terms, salesperson, amount in words, PDF footer |
 | Payment | Bank name, bank code, account name and number (printed on quotes) |
-| Email | Sender name and address, CC, reply-to (the Resend API key itself stays in `.env`) |
+| Email | How mail is sent (your mailbox over SMTP, or Resend), sender name and address, CC, reply-to, and a test email ([guide](docs/deploy/email.md)) |
 | Regional | Currency, money format, time zone, Taiwan 統編 lookup |
+| Users | Optional: a user account for each person instead of the shared password ([guide](docs/deploy/users.md)) |
 | About | Version, email and sign-in status, install the app, CSV export |
 
 Everything saved here is stored in the database, takes precedence over `.env`, and is included in database backups.
@@ -101,6 +106,8 @@ Browsers only install web apps from a secure address: `https://…`, or `http://
 1. **Caddy with its own certificate authority (home or office network).** In `.env` set `SITE_ADDRESS` to the server's IP or a name such as `quote.local`, and `APP_BIND=127.0.0.1`. Then run `docker compose --profile https up -d` and open `https://<SITE_ADDRESS>`. Each device must trust Caddy's root certificate once (iPhone, iPad, Android, Windows and macOS steps are in the [HTTPS guide](docs/deploy/https.md)).
 2. **A real domain.** Point a DNS record such as `quote.example.com` at the server, make ports 80 and 443 reachable from the internet, set `SITE_ADDRESS=quote.example.com` and `APP_BIND=127.0.0.1`, and run `docker compose --profile https up -d`. Caddy gets and renews a free certificate. Keep `APP_PASSWORD` set.
 3. **Tailscale or Cloudflare Tunnel (no open ports).** `tailscale serve --bg 3000` gives you `https://<machine>.<tailnet>.ts.net` with a valid certificate on every device in your tailnet; a Cloudflare Tunnel publishes the app on your domain, and Cloudflare Access can add a login in front of it.
+
+If a web server of your own handles HTTPS already, see [Your own reverse proxy](docs/deploy/https.md#your-own-reverse-proxy).
 
 Then install it:
 
@@ -120,13 +127,14 @@ Set values on the Settings page where you can; environment variables in `.env` p
 |---|---|---|
 | `DATABASE_URL` | set by `docker-compose.yml` | PostgreSQL connection string (required when running without the bundle) |
 | `POSTGRES_PASSWORD` | none, required | Database password for the bundled PostgreSQL (letters and digits). Only used when the database is first created |
-| `APP_PASSWORD` | empty (sign-in off) | Shared sign-in password. Changing it signs everyone out |
-| `AUTH_SECRET` | derived from `APP_PASSWORD`, with a warning | Random string of at least 32 characters that signs session cookies |
+| `APP_PASSWORD` | empty (sign-in off) | Shared sign-in password. Changing it signs everyone out. Opens nothing once there are user accounts |
+| `AUTH_SECRET` | derived from `APP_PASSWORD`, with a warning | Random string of at least 32 characters that signs session cookies. Required for user accounts, customer links and saving a mail password in the app |
 | `APP_HOSTS` | empty (any host name) | Only used with sign-in off. Empty, the app answers under any name and logs a warning, once per start, the first time it is reached under a name that is not local. Set it to the names you use, comma-separated (`quote.example.com`, `*.example.com`), and every other name gets "Unknown host" (HTTP 421), which protects against DNS rebinding. IP addresses, `localhost`, single-label names, names ending in `.local`, `.lan`, `.home`, `.home.arpa`, `.internal`, `.localdomain` or `.localhost`, and `SITE_ADDRESS` always work; `*` allows every name and silences the warning |
 | `TRUST_PROXY_HOPS` | `1` | Reverse proxies in front of the app that each append to `X-Forwarded-For`. Only tells clients apart for the sign-in, email and VAT-number lookup rate limits; set `2` for e.g. Cloudflare in front of a NAS reverse proxy |
 | `APP_NAME` | company name, then "Quote System" | Name of the installed app |
 | `APP_TIMEZONE` | `TZ`, then `Asia/Taipei` | IANA time zone that decides "today" for dates, numbering and expiry |
-| `RESEND_API_KEY` | empty (email off) | [Resend](https://resend.com) API key. Only read from the environment |
+| `SMTP_PASSWORD` | empty | Password for `SMTP_USER`, only used with the server in `SMTP_HOST`. Never sent to a browser. A password saved on the Settings page wins; that one is stored encrypted with `AUTH_SECRET` |
+| `RESEND_API_KEY` | empty | [Resend](https://resend.com) API key, handled the same way |
 | `DB_POOL_MAX` | `10` | Database connections per app instance (1-100) |
 | `SKIP_DB_MIGRATIONS` | `false` | `true` skips the automatic migrations on start (run `npm run db:migrate` yourself) |
 | `PWA_DISABLE_SW` | `false` | Emergency switch: `true` makes the service worker clear its caches and uninstall itself on every device |
@@ -145,11 +153,16 @@ Set values on the Settings page where you can; environment variables in `.env` p
 | `QUOTE_VALIDITY_DAYS` | `30` | Days a new quote stays valid (1-365) |
 | `DEFAULT_TAX_RATE` | `5` | Tax rate (%) for new quotes (0-100) |
 | `DEFAULT_NOTES`, `DEFAULT_TERMS` | empty | Notes and terms for new quotes (`\n` for line breaks) |
-| `CURRENCY` | `TWD` | ISO 4217 currency code |
+| `CURRENCY` | `TWD` | ISO 4217 code of the currency new quotes start with |
 | `CURRENCY_LOCALE` | `zh-TW` | Locale for formatting money, independent of the UI language |
+| `APP_URL` | the address you open the app at | Address your customers can open, used in the links you send them, e.g. `https://quote.example.com` |
 | `BRAND_COLOR` | `#1D4ED8` | Brand colour (`#RRGGBB`) for buttons, PDF accent and the installed app |
 | `MAIL_SENDER_NAME` | company name | Email sender name |
-| `MAIL_SENDER_EMAIL` | `onboarding@resend.dev` (testing only) | Sender address on a domain verified in Resend |
+| `SMTP_HOST` | empty | Mail server, e.g. `smtp.gmail.com`. Setting it turns on sending through SMTP |
+| `SMTP_PORT` | `587` | Its port. `465` implies `tls`, `25` implies `none` |
+| `SMTP_SECURITY` | `starttls` | `starttls`, `tls` or `none` (local network only) |
+| `SMTP_USER` | empty (no sign-in) | User name for the mail server |
+| `MAIL_SENDER_EMAIL` | SMTP: `SMTP_USER`, then the company email. Resend: `onboarding@resend.dev` (testing only) | Sender address. With Resend it must be on a verified domain |
 | `MAIL_CC_EMAILS` | none | Comma-separated CC addresses |
 | `MAIL_REPLY_TO` | sender | Reply-to address |
 | `TW_VAT_LOOKUP` | `false` | `true` shows the 統編 lookup button (public GCIS open data) |
@@ -158,7 +171,7 @@ Set values on the Settings page where you can; environment variables in `.env` p
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `QUOTE_VERSION` | the release you installed | Image tag: `1.0.0`, `1.0`, `1` or `latest` |
+| `QUOTE_VERSION` | the release you installed | Image tag: `1.1.0`, `1.1`, `1` or `latest` |
 | `QUOTE_IMAGE` | `ghcr.io/sychen6192/quote-system` | Image repository (for mirrors or your own builds) |
 | `APP_PORT` / `APP_BIND` | `3000` / `0.0.0.0` (empty) | Host port and address of the app. Use `APP_BIND=127.0.0.1` behind Caddy (the installer sets it while `APP_BIND` is empty) |
 | `SITE_ADDRESS` | `localhost` | Domain, IP or local name Caddy serves (https profile) |
@@ -171,19 +184,22 @@ Set values on the Settings page where you can; environment variables in `.env` p
 
 Write `KEY=value` without quotes; the one exception is an `APP_PASSWORD` with characters other than letters, digits and `. _ ~ ! @ % ^ * + = : , -`, which goes in single quotes (see [Install](#by-hand-with-docker-compose)). Branding images can still be mounted the old way, as `branding/logo.png`, `branding/stamp.png` and `branding/icon.png` next to `docker-compose.yml`; uploads on the Settings page take precedence.
 
-## Password protection
+## Sign-in
 
 Sign-in is on when `APP_PASSWORD` is set (the installer sets a random one). Everyone shares that password; a session lasts 30 days.
 
-- Change the password in `.env` and run `docker compose up -d`: everyone is signed out. Use letters, digits and `. _ ~ ! @ % ^ * + = : , -`, or put the whole password in single quotes.
+With more than one or two people, switch to **user accounts** under Settings → Users: everyone gets their own email address and password, members cannot change settings, and somebody who leaves can be shut out alone. Accounts replace the shared password. See [User accounts](docs/deploy/users.md), also for getting back in when no administrator can sign in.
+
+- Change the shared password in `.env` and run `docker compose up -d`: everyone is signed out. Use letters, digits and `. _ ~ ! @ % ^ * + = : , -`, or put the whole password in single quotes.
 - Wrong passwords are throttled. The counts are kept in memory (a restart clears them); a successful sign-in resets the count of that browser or address and does not count toward the shared limit.
   - A browser that has signed in here before keeps a device cookie (`qs_device`, 400 days, sent only to the sign-in API) and is limited on its own: after 5 wrong passwords it waits up to 15 minutes. The limits below never apply to it, so wrong guesses from elsewhere cannot lock it out. Changing `APP_PASSWORD` or `AUTH_SECRET` forgets every device.
   - Any other browser: after 5 wrong passwords from one client address, sign-in pauses for up to 15 minutes for that address. On top of that, all such browsers together get at most 30 failed attempts a minute, because a client that talks to the app directly can make up its address. While that shared limit is reached, browsers that never signed in here wait up to a minute; browsers that have, and everyone already signed in, are not affected.
+  - With user accounts, a known browser only counts as known for the account it signed in with, and all other browsers together get 10 wrong passwords per account in 15 minutes.
   - The client address is the `X-Forwarded-For` entry written by the nearest proxy (the bundled Caddy sets it). If several proxies in front of the app each add one, set `TRUST_PROXY_HOPS` to their number.
 - Session cookies are `HttpOnly` and `SameSite=Lax`, and `Secure` when the request came over HTTPS (Caddy tells the app).
-- `/api/health` and the app's icons and manifest stay public so health checks and installs work.
+- `/api/health` and the app's icons and manifest stay public so health checks and installs work, and so does the page behind each [customer link](docs/deploy/customer-links.md) you create.
 
-Without a password, anyone who can reach the port can read and change your quotes, so keep the one the installer set. Never expose an instance without `APP_PASSWORD` to the internet, and prefer HTTPS when you do. If you turn sign-in off on a trusted network and reach the app by a domain name (a NAS reverse proxy, Tailscale's `*.ts.net`, a tunnel), also list those names in `APP_HOSTS`: every other name is then refused with "Unknown host", so a web page cannot reach the app through DNS rebinding. Without `APP_HOSTS` the app answers under any name and logs a warning the first time it is reached under one that is not local (an IP address, `localhost`, a single-label or `.local`-style name, or `SITE_ADDRESS`). Docker publishes ports past host firewalls such as ufw, so use `APP_BIND=127.0.0.1` when only Caddy should be reachable.
+Without a sign-in, anyone who can reach the port can read and change your quotes, so keep the password the installer set. Never expose an instance without `APP_PASSWORD` or user accounts to the internet, and prefer HTTPS when you do. If you turn sign-in off on a trusted network and reach the app by a domain name (a NAS reverse proxy, Tailscale's `*.ts.net`, a tunnel), also list those names in `APP_HOSTS`: every other name is then refused with "Unknown host", so a web page cannot reach the app through DNS rebinding. Without `APP_HOSTS` the app answers under any name and logs a warning the first time it is reached under one that is not local (an IP address, `localhost`, a single-label or `.local`-style name, or `SITE_ADDRESS`). Docker publishes ports past host firewalls such as ufw, so use `APP_BIND=127.0.0.1` when only Caddy should be reachable.
 
 ## Backup and restore
 
@@ -221,7 +237,7 @@ sh install.sh
 
 It downloads the new bundle, moves `QUOTE_VERSION` in `.env` to the newest release, keeps `.env` and your data, and saves a copy of any `docker-compose.yml` you changed (keep local changes in `docker-compose.override.yml`).
 
-By hand: `.env` pins the release you installed (`QUOTE_VERSION=1.0.0`), so `docker compose pull` alone changes nothing. Set `QUOTE_VERSION` to the new release (or to `1` to follow every 1.x release), then:
+By hand: `.env` pins the release you installed (`QUOTE_VERSION=1.1.0`), so `docker compose pull` alone changes nothing. Set `QUOTE_VERSION` to the new release (or to `1` to follow every 1.x release), then:
 
 ```sh
 cd ~/quote-system
@@ -299,10 +315,11 @@ flowchart TB
   end
   Caddy --> Proxy
   Browser -->|"HTTP (LAN)"| Proxy
-  Resend["Resend API<br/>(email)"]
-  DB[("PostgreSQL 16<br/>quotes, settings, images")]
+  Customer["Your customer's browser<br/>(a customer link, no account)"] -->|HTTPS| Caddy
+  Mail["Your mail server (SMTP)<br/>or Resend"]
+  DB[("PostgreSQL 16<br/>quotes, price list, settings, images")]
   PDF["A4 PDF<br/>(react-pdf, Noto Sans TC)"]
-  Pages -.-> Resend
+  Pages -.-> Mail
   Services -->|Drizzle ORM| DB
   Routes -.-> PDF
 ```
@@ -315,7 +332,7 @@ flowchart TB
 - **Docker**: standalone output, built on the build machine's architecture and copied into `node:22-alpine` for amd64 and arm64; runs as `node`, health check on `/api/health`.
 
 ```
-actions/       Server Actions (quotes, status, email, settings)
+actions/       Server Actions (quotes, status, email, customer links, price list, users, settings)
 app/           Pages, route handlers, PWA routes
 components/    UI (shadcn/ui primitives in components/ui)
 db/            Drizzle schema and client
@@ -330,11 +347,7 @@ tests/         Jest unit tests (tests/unit) and Playwright smoke tests (tests/e2
 
 ## Roadmap
 
-- Public share links where customers can view and accept a quote
 - Convert an accepted quote into an invoice
-- A different currency per quote
-- Multiple users with roles
-- SMTP as an alternative to Resend
 - Creating and editing quotes while offline
 - More languages
 

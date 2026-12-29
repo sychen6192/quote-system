@@ -20,13 +20,18 @@ function etagMatches(header: string | null, etag: string): boolean {
     .some((tag) => tag === "*" || tag === etag);
 }
 
-export async function brandingResponse(req: Request, kind: string): Promise<Response> {
+/** @param authorized the caller has checked that this request may see the company seal */
+export async function brandingResponse(
+  req: Request,
+  kind: string,
+  { authorized = false }: { authorized?: boolean } = {}
+): Promise<Response> {
   if (!isBrandingKind(kind)) return new Response(null, { status: 404, headers: NO_STORE });
 
-  // The company seal (印章) is only shown inside the app and in PDFs; a
-  // public copy would make forging documents easy.
+  // The company seal (印章) is only shown inside the app, on a quote's
+  // customer page and in PDFs; a public copy would make forging documents easy.
   const isPrivate = kind === "stamp";
-  if (isPrivate && !(await isAuthenticated())) {
+  if (isPrivate && !authorized && !(await isAuthenticated())) {
     return new Response(null, { status: 401, headers: NO_STORE });
   }
 

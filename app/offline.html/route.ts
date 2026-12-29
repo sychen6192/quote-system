@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 // globals.css :root / .dark --primary and --primary-foreground (default brand).
 const DEFAULT_PRIMARY = {
   light: { background: "224 76% 48%", foreground: "0 0% 100%" },
-  dark: { background: "217 91% 62%", foreground: "222 47% 7%" },
+  dark: { background: "217 91% 64%", foreground: "222 47% 7%" },
 };
 
 const hsl = (token: string) => `hsl(${token})`;

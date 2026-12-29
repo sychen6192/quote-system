@@ -4,22 +4,25 @@ import { revalidatePath } from "next/cache";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { customers, quotationItems, quotations } from "@/db/schema";
-import { minorUnitStep } from "@/lib/money";
 import { quoteRecordValues } from "@/lib/quote-view";
 import { quoteFormSchema, quoteIdSchema, toFieldErrors } from "@/lib/schemas/quote";
+import { normalizeStatus } from "@/lib/status";
+import { alreadySaved } from "@/services/already-saved";
 import { recordQuoteEvent } from "@/services/events";
 import { getSettings } from "@/services/settings";
 import {
+  authorize,
   conflict,
   internalError,
+  locked,
   notFound,
-  requireAuth,
   validationError,
   type ActionResult,
   type QuoteVersion,
 } from "./types";
 
 class QuoteNotFound extends Error {}
+class QuoteLocked extends Error {}
 class QuoteConflict extends Error {}
 
 /**
@@ -44,13 +47,15 @@ function expectedVersion(raw: unknown): number | null | undefined {
  * is skipped ("save anyway"). Both sides come from the same drizzle mapping
  * (millisecond precision), so they compare exactly. The type is for callers:
  * a Server Action receives whatever the client sends, so it is checked again.
+ *
+ * An accepted quote is LOCKED either way: it says what the customer agreed to.
  */
 export async function updateQuote(
   id: unknown,
   data: unknown,
   expectedUpdatedAt?: QuoteVersion
 ): Promise<ActionResult> {
-  const denied = await requireAuth();
+  const { viewer, denied } = await authorize();
   if (denied) return denied;
 
   const idResult = quoteIdSchema.safeParse(id);
@@ -63,26 +68,23 @@ export async function updateQuote(
   const parsed = quoteFormSchema.safeParse(data);
   if (!parsed.success) return validationError(toFieldErrors(parsed.error));
 
-  let step: number;
+  let configured: string;
   try {
-    step = minorUnitStep((await getSettings()).money.fractionDigits);
+    configured = (await getSettings()).money.currency;
   } catch (error) {
     console.error("updateQuote: could not load settings:", error);
     return internalError("Failed to update quote");
   }
-  // Stored totals are whole displayed units (e.g. NT$), like the document.
-  const values = quoteRecordValues(parsed.data, { minorUnitStep: step });
 
   try {
     await db.transaction(async (tx) => {
-      const [existing] = await tx
-        .select({ id: quotations.id, customerId: quotations.customerId, updatedAt: quotations.updatedAt })
-        .from(quotations)
-        .where(eq(quotations.id, quoteId))
-        .for("update");
+      const [existing] = await tx.select().from(quotations).where(eq(quotations.id, quoteId)).for("update");
       if (!existing) throw new QuoteNotFound();
-      if (expected !== undefined && (existing.updatedAt?.getTime() ?? null) !== expected) {
-        throw new QuoteConflict();
+      const values = quoteRecordValues(parsed.data, { currency: existing.currency || configured });
+      const accepted = normalizeStatus(existing.status) === "accepted";
+      if (accepted || (expected !== undefined && (existing.updatedAt?.getTime() ?? null) !== expected)) {
+        if (await alreadySaved(tx, existing, values)) return;
+        throw accepted ? new QuoteLocked() : new QuoteConflict();
       }
 
       // The bill-to row is this quote's own snapshot. Legacy rows may lack one
@@ -115,10 +117,11 @@ export async function updateQuote(
         .insert(quotationItems)
         .values(values.items.map((item) => ({ ...item, quotationId: quoteId })));
 
-      await recordQuoteEvent(tx, quoteId, "updated");
+      await recordQuoteEvent(tx, viewer, quoteId, "updated");
     });
   } catch (error) {
     if (error instanceof QuoteNotFound) return notFound(`Quote ${quoteId}`);
+    if (error instanceof QuoteLocked) return locked(quoteId);
     if (error instanceof QuoteConflict) return conflict(`Quote ${quoteId} was changed by someone else`);
     console.error("updateQuote transaction failed:", error);
     return internalError("Failed to update quote");

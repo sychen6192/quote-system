@@ -43,6 +43,16 @@ export function safeNextPath(raw: unknown, fallback = `/${DEFAULT_LOCALE}`): str
   }
 }
 
+/** Where a one-time link for choosing a password leads. */
+export function joinPath(locale: AppLocale, token: string): string {
+  return `/${locale}/join/${encodeURIComponent(token)}`;
+}
+
+/** Where people ask for a link to choose a new password; `result` is what came of it. */
+export function forgotPath(locale: AppLocale, result: Record<string, string>): string {
+  return `/${locale}/forgot-password?${new URLSearchParams(result).toString()}`;
+}
+
 export function loginPath(locale: AppLocale, next?: string | null): string {
   const base = `/${locale}/login`;
   return next ? `${base}?next=${encodeURIComponent(next)}` : base;

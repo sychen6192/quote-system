@@ -27,16 +27,14 @@
     --accent: 214 100% 97%;
     --accent-foreground: 226 71% 40%;
     /* Status colours are dark enough for text on white and on their own /10
-       tint (>= 4.5:1), and for white text on the solid fill. */
-    --destructive: 0 72% 46%;
+       tint (>= 4.5:1), over --ground too, and for white text on the solid fill. */
+    --destructive: 0 72% 43%;
     --destructive-foreground: 0 0% 100%;
     --success: 142 72% 26%;
     --success-foreground: 0 0% 100%;
-    /* 32%, not 35%: the expired badge sits on its tint over --ground too
-       (4.9:1 there; 35% was 4.3:1). */
     --warning: 25 90% 32%;
     --warning-foreground: 0 0% 100%;
-    --info: 201 96% 32%;
+    --info: 201 96% 31%;
     --info-foreground: 0 0% 100%;
     --border: 220 13% 91%;
     --input: 220 13% 91%;
@@ -62,8 +60,9 @@
     --card-foreground: 210 40% 96%;
     --popover: 221 39% 16%;
     --popover-foreground: 210 40% 96%;
-    --primary: 217 91% 62%;
-    /* White on this blue is 3.4:1; dark text is 5.7:1. */
+    /* 4.7:1 on a hovered table row (--muted/40 over the card), where links turn this colour. */
+    --primary: 217 91% 64%;
+    /* White on this blue is 3.2:1; dark text is 6.1:1. */
     --primary-foreground: 222 47% 7%;
     --secondary: 217 33% 20%;
     --secondary-foreground: 210 40% 96%;
@@ -84,9 +83,9 @@
     --info-foreground: 204 80% 12%;
     --border: 217 33% 23%;
     --input: 217 33% 23%;
-    --ring: 217 91% 62%;
+    --ring: 217 91% 64%;
     --shadow-color: 0 0% 0%;
-    --chart-1: 217 91% 62%;
+    --chart-1: 217 91% 64%;
     --chart-2: 199 89% 55%;
     --chart-3: 27 96% 61%;
     --chart-4: 160 84% 45%;
@@ -192,6 +191,14 @@
    has no height, so it never blocks the page. (Outside @layer: not purged.) */
 [data-sonner-toaster] {
   pointer-events: auto;
+}
+
+/* Sonner's own light text colours miss 4.5:1 on their backgrounds (warning: 3.1:1). */
+html [data-sonner-toaster][data-sonner-theme="light"] {
+  --success-text: hsl(140 100% 22%);
+  --info-text: hsl(210 92% 38%);
+  --warning-text: hsl(31 92% 30%);
+  --error-text: hsl(360 100% 40%);
 }
 
 @layer utilities {

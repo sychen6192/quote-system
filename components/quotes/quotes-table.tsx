@@ -85,6 +85,9 @@ export function QuotesTable({ rows }: { rows: QuoteRowView[] }) {
                 </TableCell>
                 <TableCell className="py-3">
                   <StatusBadge status={row.status} />
+                  {row.viewed ? (
+                    <div className="mt-1 whitespace-nowrap text-xs text-muted-foreground">{t("viewed")}</div>
+                  ) : null}
                 </TableCell>
                 <TableCell className="money whitespace-nowrap py-3 text-right font-semibold text-foreground">
                   {row.total}

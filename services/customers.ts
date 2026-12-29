@@ -3,8 +3,11 @@ import { db } from "@/db";
 import { customers, quotations } from "@/db/schema";
 import { sql, type SQL } from "drizzle-orm";
 import { toIsoDate } from "@/lib/dates";
+import type { CurrencyAmount } from "@/lib/money";
 import { normalizeSearchQuery } from "@/lib/search-query";
+import { sortAmounts } from "@/services/quote-currency";
 import { escapeLike, paginate, rowsOf } from "@/services/quotes";
+import { getSettings } from "@/services/settings";
 
 // Customers are a per-quote bill-to snapshot (one row per quote). Everything
 // here groups rows by lower(btrim(company_name)) and shows the newest row.
@@ -16,17 +19,18 @@ export type CustomerOption = {
   phone: string | null;
   vatNumber: string | null;
   address: string | null;
-  /** payment terms and delivery method of the customer's last quote */
+  /** payment terms, delivery method and currency of the customer's last quote */
   paymentMethod: string | null;
   shippingMethod: string | null;
+  currency: string | null;
 };
 
 export type CustomerDirectoryEntry = CustomerOption & {
   /** normalised company name: the directory's identity */
   key: string;
   quoteCount: number;
-  /** sum of accepted quotes' totals, cents */
-  acceptedTotal: number;
+  /** what the accepted quotes add up to */
+  acceptedTotals: CurrencyAmount[];
   lastIssuedDate: string | null;
   /** newest quote of this customer */
   lastQuoteId: number | null;
@@ -57,7 +61,17 @@ function toOption(row: Record<string, unknown>): CustomerOption {
     address: str(row.address),
     paymentMethod: str(row.payment_method),
     shippingMethod: str(row.shipping_method),
+    currency: str(row.currency),
   };
+}
+
+/** The jsonb list of {currency, amount} built in getCustomerDirectory. */
+function toAmounts(value: unknown): CurrencyAmount[] {
+  if (!Array.isArray(value)) return [];
+  return (value as { currency?: unknown; amount?: unknown }[]).map((entry) => ({
+    currency: str(entry.currency) ?? "",
+    amount: num(entry.amount),
+  }));
 }
 
 /** `q` must already be normalised (normalizeSearchQuery). */
@@ -65,11 +79,11 @@ function likePattern(q: string): string {
   return `%${escapeLike(q)}%`;
 }
 
-// Payment terms and delivery method of the quote a customer snapshot (c)
-// belongs to; no row when no quote uses the snapshot any more.
+// Payment terms, delivery method and currency of the quote a customer snapshot
+// (c) belongs to; no row when no quote uses the snapshot any more.
 const quoteTerms = sql`
   lateral (
-    select q.payment_method, q.shipping_method
+    select q.payment_method, q.shipping_method, q.currency
     from ${quotations} q
     where q.customer_id = c.id
     order by q.id desc
@@ -82,7 +96,7 @@ function latestPerCompany(match: SQL | undefined): SQL {
     select distinct on (lower(btrim(c.company_name)))
       lower(btrim(c.company_name)) as key,
       c.id, c.company_name, c.contact_person, c.email, c.phone, c.vat_number, c.address,
-      terms.payment_method, terms.shipping_method
+      terms.payment_method, terms.shipping_method, terms.currency
     from ${customers} c
     cross join ${quoteTerms}
     where btrim(c.company_name) <> ''
@@ -127,23 +141,36 @@ export async function getCustomerDirectory({
     return { data: [], metadata: { total, page: current, pageSize: size, totalPages } };
   }
 
+  const { currency } = (await getSettings()).money;
   const rows = rowsOf(
     await db.execute(sql`
       with stats as (
         select lower(btrim(c.company_name)) as key,
           count(*) as quote_count,
-          coalesce(sum(q.total_amount) filter (where q.status = 'accepted'), 0) as accepted_total,
           max(q.issued_date) as last_issued_date,
           (array_agg(q.id order by q.issued_date desc nulls last, q.id desc))[1] as last_quote_id
         from ${customers} c
         join ${quotations} q on q.customer_id = c.id
         where btrim(c.company_name) <> ''
         group by 1
+      ), accepted as (
+        select key, jsonb_agg(jsonb_build_object('currency', currency, 'amount', amount)) as totals
+        from (
+          select lower(btrim(c.company_name)) as key,
+            coalesce(q.currency, ${currency}) as currency,
+            sum(q.total_amount) as amount
+          from ${customers} c
+          join ${quotations} q on q.customer_id = c.id
+          where q.status = 'accepted' and q.total_amount <> 0
+          group by 1, 2
+        ) by_currency
+        group by key
       )
-      select latest.*, stats.quote_count, stats.accepted_total,
+      select latest.*, stats.quote_count, accepted.totals as accepted_totals,
         stats.last_issued_date, stats.last_quote_id
       from ${latest}
       join stats on stats.key = latest.key
+      left join accepted on accepted.key = latest.key
       ${filter}
       order by stats.last_issued_date desc nulls last, latest.id desc
       limit ${size} offset ${offset}`)
@@ -154,7 +181,7 @@ export async function getCustomerDirectory({
       ...toOption(row),
       key: str(row.key) ?? "",
       quoteCount: num(row.quote_count),
-      acceptedTotal: num(row.accepted_total),
+      acceptedTotals: sortAmounts(toAmounts(row.accepted_totals), currency),
       lastIssuedDate: toIsoDate(str(row.last_issued_date)),
       lastQuoteId: row.last_quote_id == null ? null : num(row.last_quote_id),
     })),
@@ -199,7 +226,7 @@ export async function getLatestCustomerByName(name: string): Promise<CustomerOpt
   const rows = rowsOf(
     await db.execute(sql`
       select c.company_name, c.contact_person, c.email, c.phone, c.vat_number, c.address,
-        terms.payment_method, terms.shipping_method
+        terms.payment_method, terms.shipping_method, terms.currency
       from ${customers} c
       left join ${quoteTerms} on true
       where lower(btrim(c.company_name)) = lower(btrim(${trimmed}))

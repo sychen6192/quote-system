@@ -71,6 +71,10 @@ COPY --from=builder /app/branding-defaults ./branding-defaults
 COPY --from=builder /app/drizzle ./drizzle
 COPY --from=builder /app/assets ./assets
 COPY --from=builder /app/LICENSE /app/THIRD_PARTY_NOTICES.md /app/THIRD_PARTY_LICENSES.txt ./
+# The way back in when no administrator can sign in (docs/deploy/users.md).
+# server.js has its own bundled copy of the database driver.
+COPY --from=builder /app/scripts/password-link.mjs ./
+COPY --from=builder /app/node_modules/postgres ./node_modules/postgres
 COPY --from=builder --chown=node:node /writable/cache ./.next/cache
 COPY --from=builder --chown=node:node /writable/branding ./branding
 

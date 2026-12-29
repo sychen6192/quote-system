@@ -9,7 +9,7 @@
     "quotes": "報價單",
     "new": "新增",
     "customers": "客戶",
-    "settings": "設定"
+    "more": "更多"
   },
   "mainNavigation": "主選單",
   "home": "{name} 首頁",
@@ -22,5 +22,8 @@
     "light": "淺色",
     "dark": "深色",
     "system": "跟隨系統"
-  }
+  },
+  "account": "我的帳號",
+  "userMenu": "{name}：帳號選單",
+  "products": "價目表"
 }

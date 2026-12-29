@@ -1,0 +1,22 @@
+{
+  "title": "我的帳號",
+  "profileTitle": "個人資料",
+  "name": "姓名",
+  "email": "電子郵件",
+  "role": "權限",
+  "save": "儲存",
+  "passwordTitle": "變更密碼",
+  "currentPassword": "目前的密碼",
+  "newPassword": "新密碼",
+  "changePassword": "變更密碼",
+  "devicesTitle": "其他裝置",
+  "devicesHint": "手機遺失或用過公用電腦時，可以讓其他裝置全部登出。",
+  "signOutOthers": "登出其他裝置",
+  "toast": {
+    "saved": "已儲存",
+    "passwordChanged": "密碼已變更，其他裝置都已登出。",
+    "othersSignedOut": "其他裝置都已登出。",
+    "rateLimited": "嘗試次數過多，請於 {minutes} 分鐘後再試。",
+    "failed": "沒有完成，請再試一次。"
+  }
+}

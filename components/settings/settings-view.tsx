@@ -24,7 +24,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { reloadForSignIn } from "@/components/app-shell/session";
+import { useSession } from "@/components/app-shell/session";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import {
@@ -42,6 +42,7 @@ import { QuotesSection } from "./quotes-section";
 import { PaymentSection } from "./payment-section";
 import { EmailSection } from "./email-section";
 import { RegionalSection } from "./regional-section";
+import { UsersSection } from "./users-section";
 import { AboutSection } from "./about-section";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -84,7 +85,6 @@ function leavingHref(event: globalThis.MouseEvent): string | null {
 
 export function SettingsView({ data }: { data: SettingsPageData }) {
   const t = useTranslations("Settings");
-  const tCommon = useTranslations("Common");
   const router = useRouter();
   const reducedMotion = usePrefersReducedMotion();
   const [active, setActive] = useState<SettingsTab>(DEFAULT_TAB);
@@ -281,14 +281,15 @@ export function SettingsView({ data }: { data: SettingsPageData }) {
     return () => window.removeEventListener("resize", updateStripEdges);
   }, [updateStripEdges]);
 
-  const sessionExpired = useCallback(() => {
-    allowLeave.current = true;
-    reloadForSignIn(tCommon("sessionExpired"));
-  }, [tCommon]);
+  const session = useSession(
+    useCallback(() => {
+      allowLeave.current = true;
+    }, [])
+  );
 
   const context = useMemo<SettingsContextValue>(
-    () => ({ data, register, setDirty, goTo, sessionExpired }),
-    [data, register, setDirty, goTo, sessionExpired]
+    () => ({ data, register, setDirty, goTo, ...session }),
+    [data, register, setDirty, goTo, session]
   );
 
   const onNavClick = (event: MouseEvent<HTMLAnchorElement>, tab: SettingsTab) => {
@@ -391,6 +392,7 @@ export function SettingsView({ data }: { data: SettingsPageData }) {
               {tab === "payment" ? <PaymentSection /> : null}
               {tab === "email" ? <EmailSection /> : null}
               {tab === "regional" ? <RegionalSection /> : null}
+              {tab === "users" ? <UsersSection /> : null}
               {tab === "about" ? <AboutSection /> : null}
             </div>
           ))}

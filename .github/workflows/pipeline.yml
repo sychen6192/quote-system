@@ -249,12 +249,13 @@ jobs:
           range="${prev:+$prev..}${GITHUB_REF_NAME}"
           commits() { git log --no-merges --format='- %s (%h)' "$range" | grep -E "^- $1(\(|:|!)" || echo "- (none)"; }
           {
-            # The CHANGELOG section for this version, when there is one.
+            # The CHANGELOG section for this version, when there is one. Its links
+            # start at the repository's root; on a release page they would lead nowhere.
             awk -v v="$version" '
               index($0, "## [" v "]") == 1 { on = 1; next }
               on && /^## \[/ { exit }
               on { print }
-            ' CHANGELOG.md
+            ' CHANGELOG.md | sed -E "s#\]\((docs/[^)]*)\)#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/\1)#g"
             echo
             echo "## Install"
             echo '```sh'

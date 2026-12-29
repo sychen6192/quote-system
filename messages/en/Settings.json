@@ -2,7 +2,7 @@
   "title": "Settings",
   "sectionsLabel": "Settings sections",
   "storeUnavailable": "Couldn't load your saved settings. Reload in a moment before making changes.",
-  "unsaved": "Unsaved changes",
+  "unsaved": "Unsaved",
   "unsavedTab": "(unsaved changes)",
   "allSaved": "All changes saved",
   "discard": "Discard",
@@ -18,7 +18,8 @@
     "payment": "Payment",
     "email": "Email",
     "regional": "Regional",
-    "about": "About"
+    "about": "About",
+    "users": "Users"
   },
   "guard": {
     "title": "Save your changes?",
@@ -183,7 +184,10 @@
     "showAmountInWords": "Show the total in words",
     "showAmountInWordsHint": "e.g. <b>{example}</b>",
     "footerText": "Footer",
-    "footerTextPlaceholder": "e.g. Thank you for your business!"
+    "footerTextPlaceholder": "e.g. Thank you for your business!",
+    "linksTitle": "Customer links",
+    "publicUrl": "Public address",
+    "publicUrlHint": "Where customers open their links. Leave empty to use the address you open the app at."
   },
   "payment": {
     "title": "Payment",
@@ -205,7 +209,6 @@
     "senderTitle": "Sender",
     "senderName": "Sender name",
     "senderEmail": "Sender email",
-    "senderEmailHint": "Must be on a verified domain.",
     "replyTo": "Reply-to",
     "ccEmails": "Always CC",
     "ccEmailsHint": "Up to {max}",
@@ -214,7 +217,50 @@
     "ccFullPlaceholder": "Limit reached",
     "ccInvalid": "Not a valid email address: {value}",
     "ccFull": "You can add up to {max} addresses.",
-    "ccRemove": "Remove {email}"
+    "ccRemove": "Remove {email}",
+    "transportTitle": "How mail is sent",
+    "transport": {
+      "none": "Off",
+      "smtp": "Mailbox (SMTP)",
+      "resend": "Resend"
+    },
+    "gmailPreset": "Use Gmail settings",
+    "smtpHost": "Mail server",
+    "smtpPort": "Port",
+    "smtpSecurity": "Encryption",
+    "security": {
+      "starttls": "STARTTLS (587)",
+      "tls": "SSL/TLS (465)",
+      "none": "None (local network only)"
+    },
+    "smtpUser": "User name",
+    "smtpPassword": "Password",
+    "gmailHint": "Gmail needs a 16-character app password, not your sign-in password.",
+    "gmailLink": "Create an app password",
+    "resendApiKey": "API key",
+    "secret": {
+      "saved": "Saved. Leave blank to keep it",
+      "env": "Using the value from .env",
+      "unreadable": "AUTH_SECRET has changed. Please enter it again.",
+      "unavailable": "Set AUTH_SECRET in .env before saving it here.",
+      "forget": "Remove",
+      "forgotten": "Removed"
+    },
+    "statusIncomplete": "Email setup isn't finished",
+    "senderHint": {
+      "smtp": "Leave blank to use the user name above.",
+      "resend": "Must be on a domain verified in Resend."
+    },
+    "test": {
+      "title": "Send a test",
+      "to": "Send to",
+      "submit": "Send test email",
+      "sending": "Sending…",
+      "saveFirst": "Save your changes first.",
+      "sent": "Test email sent. Check the inbox of {email}.",
+      "serverSaid": "The server said: {detail}",
+      "rateLimited": "Too many tests. Try again in {minutes, plural, one {# minute} other {# minutes}}."
+    }
   },
   "regional": {
     "title": "Regional",
@@ -225,7 +271,6 @@
     "currencyOtherPlaceholder": "e.g. CHF",
     "localeOtherPlaceholder": "e.g. de-CH",
     "sample": "Example",
-    "currencyWarning": "Existing amounts aren't converted.",
     "timeTitle": "Date and time",
     "timezone": "Time zone",
     "timezonePlaceholder": "Choose a time zone",
@@ -234,7 +279,8 @@
     "timezoneEmpty": "No matching time zone.",
     "taiwanTitle": "Taiwan",
     "vatLookup": "Unified Business Number lookup",
-    "vatLookupHint": "Fills in the company name and address from the VAT number."
+    "vatLookupHint": "Fills in the company name and address from the VAT number.",
+    "currencyHint": "New quotes start with it. Each quote can use another."
   },
   "about": {
     "title": "About",
@@ -252,5 +298,67 @@
     "installNeedsHttps": "Installing needs an https:// address.",
     "dataTitle": "Your data",
     "export": "Export quotes (CSV)"
+  },
+  "users": {
+    "title": "Users",
+    "introPassword": "Everyone shares one password today. With user accounts, people sign in with their own email address and the activity log shows who did what. The shared password stops working.",
+    "introOff": "Anyone who can reach this system can use it today. With user accounts, people sign in with their own email address and the activity log shows who did what.",
+    "start": "Set up user accounts",
+    "needsAuthSecret": "Set AUTH_SECRET in .env and restart first.",
+    "name": "Name",
+    "email": "Email",
+    "password": "Password",
+    "role": "Role",
+    "roles": {
+      "admin": "Administrator",
+      "member": "Member"
+    },
+    "roleHints": {
+      "admin": "Can do everything, including settings and users",
+      "member": "Works with quotations and customers, cannot change settings or the price list"
+    },
+    "first": {
+      "title": "Create your account",
+      "description": "You become an administrator and can add everyone else next.",
+      "submit": "Create and sign in",
+      "done": "Your account is ready. You can add everyone else now."
+    },
+    "add": "Add user",
+    "addTitle": "Add a user",
+    "addSubmit": "Add",
+    "edit": "Edit",
+    "editTitle": "Edit user",
+    "save": "Save",
+    "you": "You",
+    "invited": "Has not joined yet",
+    "inactive": "Deactivated",
+    "lastSignIn": "Last signed in: {date}",
+    "menu": "More actions: {name}",
+    "inviteLink": "New invitation link",
+    "resetLink": "Password reset link",
+    "deactivate": "Deactivate",
+    "activate": "Activate",
+    "delete": "Delete",
+    "deleteTitle": "Delete {name}’s account?",
+    "deleteDescription": "They are signed out at once and cannot sign in again. Quotations and the activity log stay.",
+    "link": {
+      "title": "Send {name} this link",
+      "sentTitle": "Sent to {name}",
+      "description": "They open it, choose a password and are signed in. It works once, until {date}.",
+      "notSent": "The email could not be sent, so pass the link on yourself.",
+      "label": "Link",
+      "copy": "Copy",
+      "copied": "Link copied",
+      "done": "Done"
+    },
+    "toast": {
+      "saved": "Saved",
+      "linkCancelled": "Saved. The earlier link no longer works.",
+      "deactivated": "{name} can no longer sign in",
+      "activated": "{name} can sign in again",
+      "deleted": "{name}’s account was deleted",
+      "failed": "That did not work. Please try again.",
+      "forbidden": "Only administrators can do this."
+    }
   }
 }

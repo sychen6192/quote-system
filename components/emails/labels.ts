@@ -17,9 +17,12 @@ export function quoteEmailLabels(lang: AppLocale): QuoteEmailLabels {
   return EMAIL_MESSAGES[lang] ?? EMAIL_MESSAGES[DEFAULT_LOCALE];
 }
 
-/** "報價單 QT-20261009-001 — 艾克米科技" / "Quotation QT-20261009-001 from Acme" (no line breaks). */
+/** A subject can never carry a line break (header injection). */
+export function singleLine(text: string): string {
+  return text.replace(/[\r\n]+/g, " ").trim();
+}
+
+/** "報價單 QT-20261009-001 — 艾克米科技" / "Quotation QT-20261009-001 from Acme". */
 export function quoteEmailSubject(lang: AppLocale, quotationNumber: string, company: string): string {
-  return fillLabel(quoteEmailLabels(lang).subject, { number: quotationNumber, company })
-    .replace(/[\r\n]+/g, " ")
-    .trim();
+  return singleLine(fillLabel(quoteEmailLabels(lang).subject, { number: quotationNumber, company }));
 }

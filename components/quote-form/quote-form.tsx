@@ -28,6 +28,7 @@ import {
 import { createQuote } from "@/actions/create-quote";
 import type { ActionFailure, ActionResult } from "@/actions/types";
 import { updateQuote } from "@/actions/update-quote";
+import { useSession } from "@/components/app-shell/session";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -53,10 +54,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { ACTION_TOAST_DURATION_MS } from "@/components/ui/toast-layer";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { DRAFT_VERSION, useFormDraft, draftDiffers, type DraftStatusStore } from "@/hooks/use-form-draft";
+import { useFormDraft, type DraftStatusStore } from "@/hooks/use-form-draft";
 import { useHotkey } from "@/hooks/use-hotkey";
 import { useIsDesktop, usePrefersReducedMotion } from "@/hooks/use-media-query";
+import { useTypedEarly } from "@/hooks/use-typed-early";
 import { isIsoDate } from "@/lib/dates";
+import { DRAFT_VERSION, draftDiffers, type FoundDraft, type StoredDraft } from "@/lib/form-drafts";
 import {
   quoteFormSchema,
   type QuoteFormData,
@@ -73,7 +76,8 @@ import {
   DuplicatedBanner,
   StatusNoticeBanner,
 } from "./banners";
-import { createDraftCarrier, expectedVersionArg } from "./conflict";
+import { createDraftCarrier, expectedVersionArg, ontoLatest } from "./conflict";
+import { CurrencySelect } from "./currency-select";
 import { CustomerSection } from "./customer-section";
 import { DetailsSection } from "./details-section";
 import {
@@ -88,13 +92,16 @@ import {
   SECTION_IDS,
   collectErrorPaths,
   mapServerFieldErrors,
+  nameOfDraft,
   previewFieldToFormPath,
+  quoteDraftPrefix,
   sectionDomId,
   sectionForPath,
+  shiftValidUntil,
   type SectionId,
 } from "./form-model";
 import { ItemsSection } from "./items-section";
-import { lastSalespersonCookie } from "./last-salesperson";
+import { rememberSalesperson } from "./last-salesperson";
 import type { QuotePreviewProps } from "./quote-preview";
 import { SectionCard } from "./section-card";
 import { SectionIndex } from "./section-index";
@@ -118,12 +125,8 @@ export type QuoteFormProps = {
   quotationNumber?: string | null;
   status?: QuoteStatus;
   initialValues: QuoteFormValues;
-  /** localStorage key for the autosaved draft (quoteDraftKey) */
+  /** Of the autosaved drafts (quoteDraftKey); also this component's `key`, as another one is another form. */
   draftKey: string;
-  /** edit: drafts of older versions of this quote to delete (quoteDraftPrefix) */
-  draftPrunePrefix?: string;
-  /** Only prune drafts under draftPrunePrefix older than this (other sources' drafts). */
-  draftPruneMaxAgeMs?: number;
   /** YYYY-MM-DD in the business timezone */
   today: string;
   /** getDocumentBranding("html") for the live preview */
@@ -187,9 +190,25 @@ function usePreviewHidden(): boolean {
   return useSyncExternalStore(subscribePreviewHidden, readPreviewHidden, () => false);
 }
 
+/** Radix starts at a dialog's Cancel button. One without starts at its main action, the last. */
+function focusMainAction(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).querySelector<HTMLElement>("button:last-of-type")?.focus();
+}
+
 // Unsaved edits on their way from an editor that hit a conflict to the one
 // that mounts with the latest version (the edit page keys the form by version).
 const draftCarrier = createDraftCarrier<QuoteFormValues>();
+
+/** Null for a draft that does not say what it was typed into. */
+const typedOnto = ({ base, values: typed }: StoredDraft<QuoteFormValues>, latest: QuoteFormValues) =>
+  base ? ontoLatest({ base, typed, latest }) : null;
+
+const restoredOnto = (draft: StoredDraft<QuoteFormValues>, latest: QuoteFormValues) =>
+  typedOnto(draft, latest)?.values ?? draft.values;
+
+/** The others on request: each takes a good part of a phone's screen. */
+const DRAFTS_SHOWN = 2;
 
 export function QuoteForm({
   mode,
@@ -199,8 +218,6 @@ export function QuoteForm({
   status = "draft",
   initialValues,
   draftKey,
-  draftPrunePrefix,
-  draftPruneMaxAgeMs,
   today,
   branding,
   duplicatedFrom = null,
@@ -226,24 +243,32 @@ export function QuoteForm({
 
   const formRef = useRef<HTMLFormElement>(null);
   const bannersRef = useRef<HTMLDivElement>(null);
-  const cancelReturnFocus = useRef<HTMLElement | null>(null);
+  // Where the focus was before a dialog: they open by themselves, so Radix cannot know.
+  const focusBefore = useRef<HTMLElement | null>(null);
   const allowLeave = useRef(false);
   const savingRef = useRef(false);
   // The save went through: a failure reported after this (an aborted
   // request as the page navigates away) is not an expired session.
   const savedRef = useRef(false);
+  // The quote that saving changes; without an id it makes a new one.
+  const target = useRef({ id: quoteId, version });
   const sheetFocus = useRef<string | null>(null);
   const [reveal] = useState(createRevealBus);
   const [submitting] = useState(createSignal);
   const [openSections, setOpenSections] = useState(ALL_OPEN);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [allDrafts, setAllDrafts] = useState(false);
   const [bodyKey, setBodyKey] = useState(0);
   const [saved, setSaved] = useState(false);
   const [conflict, setConflict] = useState(false);
   // "Save anyway": the next save skips the version check.
   const overwriteRef = useRef(false);
-  const reloadButtonRef = useRef<HTMLButtonElement>(null);
+  // The quote was accepted while it was being edited: it can only become a new one.
+  const [locked, setLocked] = useState(false);
+  // The new quote is there already, from a save whose answer got lost, but says something else.
+  const [savedBefore, setSavedBefore] = useState<Extract<ActionFailure, { code: "SAVED_BEFORE" }> | null>(null);
+  const [askingWhich, setAskingWhich] = useState(false);
   // Edits carried over by "Reload latest" from the editor this one replaced.
   const [seed] = useState(() =>
     mode === "edit" && quoteId !== null ? draftCarrier.peek(quoteId, version) : null
@@ -261,21 +286,35 @@ export function QuoteForm({
     key: draftKey,
     subscribe,
     initialValues: defaults,
-    prunePrefix: draftPrunePrefix,
-    pruneMaxAgeMs: draftPruneMaxAgeMs,
-    seed,
+    versionsPrefix: mode === "edit" && quoteId !== null ? quoteDraftPrefix(quoteId) : undefined,
+    handedOver: seed,
+    onto: restoredOnto,
   });
+  // Below the draft, which then has it too.
+  useTypedEarly(
+    form,
+    formRef,
+    useCallback(
+      (name: FieldPath<QuoteFormValues>, value: string) => {
+        if (name !== "issuedDate") return;
+        // Valid-until moves along, as when the date is changed later (DetailsSection).
+        const validUntil = shiftValidUntil(defaults.issuedDate, value, defaults.validUntil);
+        if (validUntil) form.setValue("validUntil", validUntil, { shouldDirty: true });
+      },
+      [defaults, form]
+    )
+  );
 
   useEffect(() => {
     if (!seed) return;
-    // The draft hook has stored it under this version's key.
+    // The draft hook has stored it as one of this quote's.
     draftCarrier.release(seed);
     toast.info(t("conflictDialog.reloaded"), { id: "quote-form-conflict" });
   }, [seed, t]);
 
   // A reload restores the scroll position, which can leave the restore
   // prompt above the fold (and the user typing into stale values).
-  const offerRestore = draft.restorable !== null;
+  const offerRestore = draft.restorable.length > 0;
   useEffect(() => {
     if (!offerRestore) return;
     const banners = bannersRef.current;
@@ -297,17 +336,24 @@ export function QuoteForm({
   }, [isDirty]);
 
   const flushDraft = draft.flush;
-  const onSessionExpired = useCallback(() => {
-    if (savedRef.current) return;
-    flushDraft();
-    allowLeave.current = true;
-    toast.error(t("messages.sessionExpired"), { id: "quote-form-session" });
-    window.setTimeout(() => window.location.reload(), 1200);
-  }, [flushDraft, t]);
+  const { sessionExpired, actionThrew } = useSession(
+    useCallback(() => {
+      flushDraft();
+      allowLeave.current = true;
+    }, [flushDraft])
+  );
+  const onSessionError = useCallback(
+    (error?: unknown) => {
+      if (savedRef.current) return;
+      if (error === undefined) sessionExpired();
+      else void actionThrew(error);
+    },
+    [actionThrew, sessionExpired]
+  );
 
   const editor = useMemo<EditorContextValue>(
-    () => ({ today, reveal, onSessionExpired, submitting }),
-    [today, reveal, onSessionExpired, submitting]
+    () => ({ today, reveal, onSessionError, submitting }),
+    [today, reveal, onSessionError, submitting]
   );
 
   const scrollBehavior: ScrollBehavior = reducedMotion ? "auto" : "smooth";
@@ -413,34 +459,35 @@ export function QuoteForm({
 
   const onValid = async (data: QuoteFormData) => {
     const overwrite = overwriteRef.current;
+    const { id: editing } = target.current;
     overwriteRef.current = false;
     if (savingRef.current) return;
     if (isOffline()) return onOffline();
     savingRef.current = true;
+    toast.dismiss("session");
     let result: ActionResult;
     try {
-      const expected = expectedVersionArg(version, { overwrite });
+      const expected = expectedVersionArg(target.current.version, { overwrite });
       result =
-        mode === "edit" && quoteId !== null
-          ? expected === undefined
-            ? await updateQuote(quoteId, data)
-            : await updateQuote(quoteId, data, expected)
-          : await createQuote(data);
-    } catch {
+        editing === null
+          ? await createQuote(data, draft.send(form.getValues()))
+          : expected === undefined
+            ? await updateQuote(editing, data)
+            : await updateQuote(editing, data, expected);
+    } catch (error) {
       savingRef.current = false;
-      if (isOffline()) onOffline();
-      else onSessionExpired();
+      draft.flush();
+      onSessionError(error);
       return;
     }
     if (result.success) {
       savedRef.current = true;
       draft.clear();
-      // New quotes on this device start with it (unless Settings sets a default).
-      document.cookie = lastSalespersonCookie(data.salesperson);
+      rememberSalesperson(data.salesperson);
       allowLeave.current = true;
       setSaved(true);
-      toast.success(mode === "edit" ? t("messages.updated") : t("messages.created"));
-      const id = result.id ?? quoteId;
+      toast.success(editing === null ? t("messages.created") : t("messages.updated"));
+      const id = result.id ?? editing;
       router.push(id ? `/quotes/${id}` : "/quotes");
       router.refresh();
       return;
@@ -451,15 +498,28 @@ export function QuoteForm({
         applyServerErrors(result);
         return;
       case "UNAUTHORIZED":
-        onSessionExpired();
+        onSessionError();
         return;
       case "NOT_FOUND":
-        toast.error(t("messages.notFound"));
+        // Deleted meanwhile. What was typed can still become a new quote.
+        draft.flush();
+        toast.error(t("messages.notFound"), {
+          action: { label: t("lockedDialog.saveAsNew"), onClick: saveAsNew },
+          duration: ACTION_TOAST_DURATION_MS,
+        });
         return;
       case "CONFLICT":
         // Whatever happens next, what was typed is on this device.
         draft.flush();
         setConflict(true);
+        return;
+      case "LOCKED":
+        draft.flush();
+        setLocked(true);
+        return;
+      case "SAVED_BEFORE":
+        setSavedBefore(result);
+        setAskingWhich(true);
         return;
       case "RATE_LIMITED":
         toast.error(t("messages.rateLimited"));
@@ -482,10 +542,22 @@ export function QuoteForm({
     focusFirstError(paths);
   };
 
+  const rememberFocus = () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !active.closest('[role="alertdialog"]')) focusBefore.current = active;
+  };
+
+  const returnFocus = (event: Event) => {
+    if (!focusBefore.current?.isConnected) return;
+    event.preventDefault();
+    focusBefore.current.focus();
+  };
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     // Before validation: blank rows added with Enter are dropped, and
     // suggestion searches still in flight are cancelled.
     submitting.emit();
+    rememberFocus();
     return form.handleSubmit(onValid, onInvalid)(event);
   };
 
@@ -506,9 +578,7 @@ export function QuoteForm({
 
   const requestCancel = () => {
     if (!isDirty()) return router.push(leaveTo);
-    // The dialog has no trigger, so Radix can't restore focus by itself.
-    cancelReturnFocus.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    rememberFocus();
     setConfirmLeave(true);
   };
 
@@ -518,29 +588,37 @@ export function QuoteForm({
     router.push(leaveTo);
   };
 
-  const restoreDraft = () => {
-    const values = draft.restore();
-    if (!values) return;
+  const restoreDraft = (offered: FoundDraft<QuoteFormValues>) => {
+    const { values, isKept } = draft.restore(offered, form.getValues());
     form.reset(values, { keepDefaultValues: true });
     // Remount the sections so local UI state (description / discount
     // toggles) is re-derived from the restored values.
     setBodyKey((key) => key + 1);
-    toast.success(t("banners.restored"));
+    toast.success(t("banners.restored"), isKept ? { description: t("banners.restoredKept") } : undefined);
   };
 
   const reloadLatest = () => {
     if (isOffline()) return onOffline();
-    if (quoteId !== null) {
+    const { id, version: fromVersion } = target.current;
+    if (id !== null) {
       // The page re-renders with the latest version, which remounts this form
       // (keyed by version) with the stored values; the new form stores these
       // edits as its draft and offers to restore them.
       draftCarrier.hold({
-        quoteId,
-        fromVersion: version,
-        draft: { version: DRAFT_VERSION, savedAt: Date.now(), values: form.getValues() },
+        quoteId: id,
+        fromVersion,
+        draft: {
+          key: draft.key(),
+          version: DRAFT_VERSION,
+          savedAt: Date.now(),
+          values: form.getValues(),
+          // A new quote that turned out to be saved was typed into nothing.
+          base: id === quoteId ? defaults : undefined,
+        },
       });
     }
-    router.refresh();
+    if (id === quoteId) router.refresh();
+    else router.push(`/quotes/${id}/edit`);
   };
 
   const saveAnyway = () => {
@@ -548,11 +626,24 @@ export function QuoteForm({
     formRef.current?.requestSubmit();
   };
 
+  const saveAsNew = () => {
+    target.current = { id: null, version: null };
+    draft.startOver();
+    formRef.current?.requestSubmit();
+  };
+
+  const saveOver = ({ id, version }: { id: number; version: number }) => {
+    target.current = { id, version };
+    formRef.current?.requestSubmit();
+  };
+
   // The saved quote's state (not the live form): what the customer has seen.
   const savedStatus = mode === "edit" ? displayStatus(status, defaults.validUntil, today) : null;
 
-  const showStatusNotice =
-    savedStatus === "sent" || savedStatus === "accepted" || savedStatus === "expired";
+  const showStatusNotice = savedStatus === "sent" || savedStatus === "expired";
+
+  const offeredDrafts = allDrafts ? draft.restorable : draft.restorable.slice(0, DRAFTS_SHOWN);
+  const moreDrafts = draft.restorable.length - offeredDrafts.length;
 
   const showPane = !previewHidden;
   const previewProps: Omit<QuotePreviewProps, "fit" | "className"> = {
@@ -625,17 +716,27 @@ export function QuoteForm({
             </div>
           </header>
 
-          {(draft.restorable || duplicatedFrom || prefilledCustomer || showStatusNotice) && (
+          {(offerRestore || duplicatedFrom || prefilledCustomer || showStatusNotice) && (
             <div ref={bannersRef} className="mt-4 space-y-3">
-              {draft.restorable && (
+              {offeredDrafts.map((offered) => (
                 <DraftRestoreBanner
-                  savedAt={draft.restorable.savedAt}
-                  onRestore={restoreDraft}
+                  key={offered.key}
+                  // A quote that is there already needs no introduction.
+                  name={mode === "create" ? nameOfDraft(offered.values) : ""}
+                  savedAt={offered.savedAt}
+                  outdated={offered.outdated}
+                  both={typedOnto(offered, defaults)?.both}
+                  onRestore={() => restoreDraft(offered)}
                   onDiscard={() => {
-                    draft.discard();
+                    draft.discard(offered);
                     toast(t("banners.discarded"));
                   }}
                 />
+              ))}
+              {moreDrafts > 0 && (
+                <Button type="button" variant="ghost" onClick={() => setAllDrafts(true)} className="h-11 sm:h-9">
+                  {t("banners.moreDrafts", { count: moreDrafts })}
+                </Button>
               )}
               {duplicatedFrom && (
                 <DuplicatedBanner
@@ -646,9 +747,8 @@ export function QuoteForm({
               {prefilledCustomer && !duplicatedFrom && (
                 <CustomerPrefilledBanner company={prefilledCustomer} />
               )}
-              {showStatusNotice && quoteId !== null && savedStatus && (
+              {showStatusNotice && (
                 <StatusNoticeBanner
-                  quoteId={quoteId}
                   status={savedStatus}
                   validUntil={String(defaults.validUntil ?? "")}
                   onSetValidity={() => focusPath("validUntil")}
@@ -667,6 +767,8 @@ export function QuoteForm({
               ref={formRef}
               id={formId}
               noValidate
+              // What was typed comes back from the draft, see useTypedEarly.
+              autoComplete="off"
               aria-labelledby={titleId}
               onSubmit={submit}
               onKeyDown={onFormKeyDown}
@@ -684,6 +786,7 @@ export function QuoteForm({
                       setOpenSections((current) => ({ ...current, [id]: open }))
                     }
                     summary={<SectionSummary id={id} />}
+                    aside={id === "items" ? <CurrencySelect /> : undefined}
                   >
                     {id === "customer" ? (
                       <CustomerSection />
@@ -737,15 +840,7 @@ export function QuoteForm({
         )}
 
         <AlertDialog open={confirmLeave} onOpenChange={setConfirmLeave}>
-          <AlertDialogContent
-            onCloseAutoFocus={(event) => {
-              const target = cancelReturnFocus.current;
-              cancelReturnFocus.current = null;
-              if (!target?.isConnected) return;
-              event.preventDefault();
-              target.focus();
-            }}
-          >
+          <AlertDialogContent onCloseAutoFocus={returnFocus}>
             <AlertDialogHeader>
               <AlertDialogTitle>{t("cancelDialog.title")}</AlertDialogTitle>
               <AlertDialogDescription>{t("cancelDialog.description")}</AlertDialogDescription>
@@ -763,13 +858,7 @@ export function QuoteForm({
         </AlertDialog>
 
         <AlertDialog open={conflict} onOpenChange={setConflict}>
-          <AlertDialogContent
-            onOpenAutoFocus={(event) => {
-              // The safe choice first: nothing is overwritten, nothing is lost.
-              event.preventDefault();
-              reloadButtonRef.current?.focus();
-            }}
-          >
+          <AlertDialogContent onOpenAutoFocus={focusMainAction} onCloseAutoFocus={returnFocus}>
             <AlertDialogHeader>
               <AlertDialogTitle>{t("conflictDialog.title")}</AlertDialogTitle>
               <AlertDialogDescription>{t("conflictDialog.description")}</AlertDialogDescription>
@@ -783,8 +872,50 @@ export function QuoteForm({
               >
                 {t("conflictDialog.overwrite")}
               </AlertDialogAction>
-              <AlertDialogAction ref={reloadButtonRef} onClick={reloadLatest} className="h-11 sm:h-9">
+              <AlertDialogAction onClick={reloadLatest} className="h-11 sm:h-9">
                 {t("conflictDialog.reload")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={locked} onOpenChange={setLocked}>
+          <AlertDialogContent onOpenAutoFocus={focusMainAction} onCloseAutoFocus={returnFocus}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("lockedDialog.title")}</AlertDialogTitle>
+              <AlertDialogDescription>{t("lockedDialog.description")}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="gap-2 sm:gap-0">
+              <AlertDialogAction
+                onClick={discardAndLeave}
+                className={cn(buttonVariants({ variant: "outline" }), "h-11 text-foreground sm:h-9")}
+              >
+                {t("cancelDialog.discard")}
+              </AlertDialogAction>
+              <AlertDialogAction onClick={saveAsNew} className="h-11 sm:h-9">
+                {t("lockedDialog.saveAsNew")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={askingWhich} onOpenChange={setAskingWhich}>
+          <AlertDialogContent onOpenAutoFocus={focusMainAction} onCloseAutoFocus={returnFocus}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("savedBeforeDialog.title")}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {t("savedBeforeDialog.description", { number: savedBefore?.quotationNumber ?? "" })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="gap-2 sm:gap-0">
+              <AlertDialogAction
+                onClick={saveAsNew}
+                className={cn(buttonVariants({ variant: "outline" }), "h-11 text-foreground sm:h-9")}
+              >
+                {t("lockedDialog.saveAsNew")}
+              </AlertDialogAction>
+              <AlertDialogAction onClick={() => savedBefore && saveOver(savedBefore)} className="h-11 sm:h-9">
+                {t("savedBeforeDialog.update")}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

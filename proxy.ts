@@ -4,7 +4,8 @@ import { routing } from "./navigation";
 import { checkRequestHosts, warnUnknownHostOnce } from "./lib/auth/host-allowlist";
 import { loginPath, localeFromPath } from "./lib/auth/paths";
 import { decideProxyAction } from "./lib/auth/proxy-rules";
-import { SESSION_COOKIE, authEnabled, verifySessionToken } from "./lib/auth/session";
+import { authMode, viewerOf, type AuthMode } from "./lib/auth/accounts";
+import { SESSION_COOKIE, readUserSessionToken } from "./lib/auth/session";
 import type { AppLocale } from "./i18n/locales";
 
 const intl = createMiddleware(routing);
@@ -29,8 +30,19 @@ function hostHeaders(req: NextRequest) {
   };
 }
 
+async function signedIn(mode: AuthMode, token: string | undefined): Promise<boolean> {
+  try {
+    return (await viewerOf(mode, token)) !== null;
+  } catch {
+    // The database is away: let the page say so instead of asking a signed-in
+    // user to sign in. It checks the session again before showing anything.
+    return (await readUserSessionToken(token)) !== null;
+  }
+}
+
 export default async function proxy(req: NextRequest) {
-  const enabled = authEnabled();
+  const mode = await authMode();
+  const enabled = mode !== "off";
 
   // Sign-in off: only the network keeps strangers out (DNS rebinding, see
   // lib/auth/host-allowlist). With APP_HOSTS set, names the install is not
@@ -54,7 +66,7 @@ export default async function proxy(req: NextRequest) {
     method: req.method.toUpperCase(),
     isServerAction: req.headers.has("next-action"),
     authEnabled: enabled,
-    authenticated: enabled && (await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value)),
+    authenticated: enabled && (await signedIn(mode, req.cookies.get(SESSION_COOKIE)?.value)),
   });
 
   switch (decision.action) {

@@ -20,7 +20,8 @@ const limiter = createRateLimiter({ windowMs: 60_000, max: 30 });
 const overallLimiter = createRateLimiter({ windowMs: 60_000, max: 60, maxKeys: 1 });
 
 export async function lookupVatNumber(vat: unknown): Promise<VatLookupResult> {
-  if (await requireAuth()) return { success: false, code: "UNAUTHORIZED" };
+  const denied = await requireAuth();
+  if (denied) return { success: false, code: denied.code === "UNAUTHORIZED" ? "UNAUTHORIZED" : "ERROR" };
 
   // Defence in depth: the button is hidden when the flag is off, but never
   // trust the client.

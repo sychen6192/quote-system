@@ -57,7 +57,7 @@ export function CompanySection() {
     [values, nameIsPlaceholder]
   );
 
-  const { form, formRef, submit, saving, isDirty, discard, api } = useSettingsForm<
+  const { form, formProps, saving, isDirty, discard, api } = useSettingsForm<
     CompanyForm,
     CompanyForm
   >({
@@ -74,7 +74,7 @@ export function CompanySection() {
       <SectionHeading id={headingId} title={t("title")} />
       <SectionFormProvider api={api}>
         <Form {...form}>
-          <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">
+          <form {...formProps} className="space-y-4">
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
               <SettingsCard title={t("detailsTitle")}>
                 <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">

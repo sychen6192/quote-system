@@ -59,7 +59,7 @@ Restoring into an empty database is what makes this safe across versions: a dump
 ## Move to a new server
 
 1. On the old server, take a manual backup (above) and stop the app: `docker compose stop app`.
-2. On the new server, install as usual (`sh install.sh`). A fresh `.env` is fine; dumps contain no passwords. Copy over `APP_PASSWORD` and `RESEND_API_KEY` from the old `.env` if you want to keep them.
+2. On the new server, install as usual (`sh install.sh`). A fresh `.env` is fine. Copy over `AUTH_SECRET` from the old `.env`: without it, every customer link you have sent stops working, and the mail password saved in Settings has to be entered again (it is in the dump, encrypted with that secret). Copy `APP_PASSWORD` and any `SMTP_*` / `RESEND_API_KEY` lines too if you want to keep them.
 3. Copy the dump across and restore it on the new server with the commands under [Restore](#restore). It is fine if the new server runs a newer version than the old one.
 4. If you use Caddy's local CA, either copy the `caddy_data` volume too or trust the new server's certificate on every device.
 

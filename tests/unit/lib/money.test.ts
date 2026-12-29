@@ -1,14 +1,19 @@
 import {
   calculateQuoteFinancials,
   currencyFractionDigits,
+  currencyUnitStep,
+  formatAmounts,
   formatMoney,
+  formatPrice,
   lineAmount,
   minorUnitStep,
+  quoteMoney,
   roundToStep,
   toBasisPoints,
   toCents,
   toDecimalString,
   toPercentage,
+  withoutTax,
   type MoneyItem,
   type QuoteFinancialsOptions,
 } from "@/lib/money";
@@ -31,6 +36,19 @@ describe("currencyFractionDigits", () => {
     ["", 2],
   ])("%s → %i", (currency, digits) => {
     expect(currencyFractionDigits(currency)).toBe(digits);
+  });
+
+  it("does not leave it to the browser where they disagree", () => {
+    const { NumberFormat } = Intl;
+    const asked: string[] = [];
+    jest.spyOn(Intl, "NumberFormat").mockImplementation((locale, options) => {
+      asked.push(options?.currency ?? "");
+      return new NumberFormat(locale, options);
+    });
+    const zero = Intl.supportedValuesOf("currency").filter((currency) => currencyFractionDigits(currency) === 0);
+    jest.restoreAllMocks();
+    expect(zero).toContain("IDR");
+    expect(asked.filter((currency) => zero.includes(currency))).toEqual([]);
   });
 });
 
@@ -274,6 +292,30 @@ describe("calculateQuoteFinancials", () => {
   });
 });
 
+describe("withoutTax", () => {
+  it.each([
+    [10500, 500, 10000],
+    [12600, 500, 12000],
+    [10000, 500, 9524],
+    [1, 500, 1],
+    [0, 500, 0],
+    [-10500, 500, -10000],
+    [10000, 0, 10000],
+    [11900, 1900, 10000],
+    [10888, 888, 10000],
+  ])("%i cents with %i bp in them are %i", (cents, taxRateBp, expected) => {
+    expect(withoutTax(cents, taxRateBp)).toBe(expected);
+  });
+
+  it("comes back to the price with tax when the tax is added again", () => {
+    for (let cents = 0; cents <= 400_00; cents += 37) {
+      const net = withoutTax(cents, 500);
+      expect(Math.abs(Math.round(net * 1.05) - cents)).toBeLessThanOrEqual(1);
+    }
+    expect(withoutTax(999_999_999_99, 500)).toBe(952_380_952_37);
+  });
+});
+
 describe("toDecimalString", () => {
   it.each([
     [123456, 2, "1234.56"],
@@ -329,6 +371,25 @@ describe("formatMoney", () => {
 
   it("treats non-finite input as zero", () => {
     expect(formatMoney(NaN, { currency: "TWD", currencyLocale: "zh-TW" })).toBe("$0");
+  });
+});
+
+describe("formatPrice", () => {
+  const twd = { currency: "TWD", currencyLocale: "zh-TW", fractionDigits: 0 };
+  const jpy = { currency: "JPY", currencyLocale: "ja-JP", fractionDigits: 0 };
+  const usd = { currency: "USD", currencyLocale: "en-US", fractionDigits: 2 };
+
+  it("shows the cents of a price that its currency is usually shown without", () => {
+    expect(formatPrice(80050, twd)).toBe("$800.50");
+    expect(formatPrice(1099, twd)).toBe("$10.99");
+    expect(formatPrice(150, jpy)).toMatch(/1\.50$/);
+  });
+
+  it("shows whole prices like every other amount", () => {
+    expect(formatPrice(120000, twd)).toBe("$1,200");
+    expect(formatPrice(0, twd)).toBe("$0");
+    expect(formatPrice(120000, usd)).toBe("$1,200.00");
+    expect(formatPrice(80050, usd)).toBe("$800.50");
   });
 });
 
@@ -430,5 +491,28 @@ describe("minor-unit rounding", () => {
     expect(plain).toMatchObject({ subtotal: 100300, discount: 5015, tax: 4764, total: 100049 });
     expect(calculateQuoteFinancials(items, { ...opts, minorUnitStep: 1 })).toEqual(plain);
     expect(calculateQuoteFinancials(items, { ...opts, minorUnitStep: 7 })).toEqual(plain);
+  });
+});
+
+describe("a quote's currency", () => {
+  const TWD = { currency: "TWD", currencyLocale: "zh-TW", fractionDigits: 0 };
+
+  it.each([null, undefined, "", "TWD"])("is the configured one for %p", (currency) => {
+    expect(quoteMoney(currency, TWD)).toBe(TWD);
+  });
+
+  it("brings its own digits and keeps the configured number style", () => {
+    expect(quoteMoney("USD", TWD)).toEqual({ currency: "USD", currencyLocale: "zh-TW", fractionDigits: 2 });
+    expect(quoteMoney("JPY", TWD)).toEqual({ currency: "JPY", currencyLocale: "zh-TW", fractionDigits: 0 });
+    expect(currencyUnitStep("USD")).toBe(1);
+    expect(currencyUnitStep("JPY")).toBe(100);
+  });
+
+  it("amounts in several currencies stand side by side", () => {
+    expect(formatAmounts([{ currency: "TWD", amount: 123456700 }], TWD)).toBe("$1,234,567");
+    expect(
+      formatAmounts([{ currency: "TWD", amount: 123456700 }, { currency: "USD", amount: 1230000 }], TWD)
+    ).toBe("$1,234,567 + US$12,300.00");
+    expect(formatAmounts([], TWD)).toBe("$0");
   });
 });

@@ -1,7 +1,4 @@
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/lib/pdf/quote-pdf", () => ({
   loadQuoteForPdf: jest.fn(),
   renderQuotePdf: jest.fn(),
@@ -14,6 +11,7 @@ jest.mock("@/services/settings", () => ({
 import { NextRequest } from "next/server";
 import { GET, dynamic, runtime } from "@/app/api/quotes/[id]/pdf/route";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { clearPdfCache } from "@/lib/pdf/cache";
 import { loadQuoteForPdf, renderQuotePdf } from "@/lib/pdf/quote-pdf";
 import { getDocumentBranding, getSettings } from "@/services/settings";
@@ -46,7 +44,7 @@ function get(id: string, query = "", headers: Record<string, string> = {}) {
 
 beforeEach(() => {
   clearPdfCache();
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   mockLoad.mockResolvedValue(quote());
   mockRender.mockResolvedValue(PDF);
   mockSettings.mockResolvedValue({

@@ -1,19 +1,24 @@
-jest.mock("@/db", () => ({ db: { insert: jest.fn(), delete: jest.fn() } }));
+jest.mock("@/db", () => {
+  const db = { insert: jest.fn(), delete: jest.fn(), transaction: jest.fn() };
+  db.transaction.mockImplementation((run: (tx: typeof db) => unknown) => run(db));
+  return { db };
+});
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/services/settings", () => ({ invalidateSettingsCache: jest.fn() }));
+jest.mock("@/services/quote-currency", () => ({ recordQuoteCurrencies: jest.fn() }));
 
 import { revalidatePath } from "next/cache";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { deleteBrandingAsset, saveSettings, uploadBrandingAsset } from "@/actions/settings";
+import { deleteBrandingAsset, saveSecrets, saveSettings, uploadBrandingAsset } from "@/actions/settings";
 import { db } from "@/db";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
+import { openSecret } from "@/lib/server/secret-box";
 import { MAX_BRANDING_BYTES } from "@/lib/settings/branding";
 import type { SettingsSection } from "@/lib/settings/schema";
+import { recordQuoteCurrencies } from "@/services/quote-currency";
 import { invalidateSettingsCache } from "@/services/settings";
 
 const PNG = Buffer.from(
@@ -70,7 +75,7 @@ function form(fields: Record<string, string | Blob>): FormData {
 beforeEach(() => {
   chains = [];
   failWith = null;
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   mockInsert.mockImplementation((...args: unknown[]) => {
     const b = builder();
     chains[chains.length - 1].push({ method: "insert", args });
@@ -150,6 +155,94 @@ describe("saveSettings", () => {
     );
     expect(query.sql).toContain('"app_settings"."data"');
     expect(JSON.stringify(query.params)).not.toContain("ignored");
+  });
+
+  it("settles the currency of existing quotes before it changes, or changes nothing", async () => {
+    const record = recordQuoteCurrencies as jest.Mock;
+    await saveSettings("company", { name: "Acme" });
+    expect(record).not.toHaveBeenCalled();
+
+    record.mockImplementationOnce(async () => expect(mockInsert).toHaveBeenCalledTimes(1));
+    await expect(saveSettings("money", { currency: "USD" })).resolves.toEqual({ success: true });
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(mockInsert).toHaveBeenCalledTimes(2);
+
+    record.mockRejectedValueOnce(new Error("lock timeout"));
+    await expect(saveSettings("money", { currency: "EUR" })).resolves.toMatchObject({ success: false, code: "INTERNAL" });
+    expect(mockInsert).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("saveSecrets", () => {
+  const AUTH_SECRET = process.env.AUTH_SECRET;
+  beforeEach(() => {
+    process.env.AUTH_SECRET = "test-secret";
+  });
+  afterAll(() => {
+    if (AUTH_SECRET === undefined) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = AUTH_SECRET;
+  });
+
+  it("stores the credential encrypted, never as typed", async () => {
+    await expect(saveSecrets({ smtpPassword: " p@ss word\n" }, " smtp.acme.test ")).resolves.toEqual({ success: true });
+    const values = argOf(chains[0], "values") as { name: "smtpPassword"; value: string };
+    expect(values.name).toBe("smtpPassword");
+    expect(JSON.stringify(values)).not.toContain("p@ss");
+    expect(JSON.parse(openSecret(values.name, values.value) ?? "")).toEqual({
+      host: "smtp.acme.test",
+      password: "p@ss word",
+    });
+  });
+
+  it.each([[undefined], [""], ["not a host"]])("wants to know the server a password is for (%p)", async (host) => {
+    await expect(saveSecrets({ smtpPassword: "x" }, host)).resolves.toEqual({
+      success: false,
+      code: "VALIDATION",
+      fieldErrors: { smtpHost: ["required"] },
+    });
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, null | ""]>([["null", null], ["a blank", ""]])("forgets it on %s", async (_label, value) => {
+    await expect(saveSecrets({ resendApiKey: value })).resolves.toEqual({ success: true });
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses to store anything without AUTH_SECRET, but can still forget", async () => {
+    delete process.env.AUTH_SECRET;
+    await expect(saveSecrets({ smtpPassword: "x" })).resolves.toEqual({
+      success: false,
+      code: "VALIDATION",
+      fieldErrors: { smtpPassword: ["needsAuthSecret"] },
+    });
+    expect(mockInsert).not.toHaveBeenCalled();
+    await expect(saveSecrets({ smtpPassword: null })).resolves.toEqual({ success: true });
+  });
+
+  it.each<[string, unknown, Record<string, string[]>]>([
+    ["a number", { smtpPassword: 5 }, { smtpPassword: ["invalidText"] }],
+    ["a line break inside", { resendApiKey: "a\r\nX-Evil: 1" }, { resendApiKey: ["invalidText"] }],
+    ["too long a value", { smtpPassword: "x".repeat(501) }, { smtpPassword: ["tooLong"] }],
+    ["no object", "smtpPassword", { _form: ["invalidValue"] }],
+  ])("rejects %s", async (_label, payload, fieldErrors) => {
+    await expect(saveSecrets(payload as Parameters<typeof saveSecrets>[0])).resolves.toEqual({
+      success: false,
+      code: "VALIDATION",
+      fieldErrors,
+    });
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("ignores names it does not know", async () => {
+    await expect(saveSecrets({ authSecret: "x" } as object)).resolves.toEqual({ success: true });
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("asks for a sign-in", async () => {
+    mockAuth.mockRejectedValueOnce(new Error("UNAUTHENTICATED"));
+    await expect(saveSecrets({ smtpPassword: "x" })).resolves.toMatchObject({ code: "UNAUTHORIZED" });
+    expect(mockInsert).not.toHaveBeenCalled();
   });
 });
 

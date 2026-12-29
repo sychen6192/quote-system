@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/db";
 import { customers, quotations } from "@/db/schema";
-import { and, asc, desc, gte, lte, sql } from "drizzle-orm";
+import { and, asc, desc, gte, lte, sql, type SQL } from "drizzle-orm";
 import {
   addDaysIso,
   daysUntil,
@@ -10,19 +10,21 @@ import {
   shiftMonth,
   startOfMonthIso,
 } from "@/lib/dates";
+import type { CurrencyAmount } from "@/lib/money";
 import { displayStatus, type DisplayStatus } from "@/lib/status";
+import { quoteCurrencySql, sortAmounts } from "@/services/quote-currency";
 import { getSettings } from "@/services/settings";
 import { resolveToday, rowsOf } from "@/services/quotes";
 
 export type DashboardMetrics = {
-  /** sent and not expired (cents) */
-  openPipelineValue: number;
+  /** sent and not expired */
+  openPipeline: CurrencyAmount[];
   openCount: number;
-  /** accepted, decided (or, for legacy rows, issued) this month (cents) */
-  acceptedThisMonthValue: number;
+  /** accepted, decided (or, for legacy rows, issued) this month */
+  acceptedThisMonth: CurrencyAmount[];
   acceptedThisMonthCount: number;
-  /** every accepted quote ever (cents) */
-  acceptedTotalValue: number;
+  /** the same for the whole month before */
+  acceptedLastMonth: CurrencyAmount[];
   /** accepted / (accepted + rejected) decided in the last 90 days, 0–1; null when none */
   acceptanceRate90d: number | null;
   draftCount: number;
@@ -30,6 +32,8 @@ export type DashboardMetrics = {
   totalQuotes: number;
   /** distinct normalised company names that have at least one quote */
   totalCustomers: number;
+  /** some quotes are in another currency than the configured one */
+  otherCurrencies: boolean;
 };
 
 export type DashboardMetricsOptions = {
@@ -37,6 +41,8 @@ export type DashboardMetricsOptions = {
   today?: string;
   /** YYYY-MM-01; defaults to the month of `today` */
   monthStart?: string;
+  /** the configured currency, listed first; defaults to settings */
+  currency?: string;
   /** IANA zone for converting decided_at; defaults to settings */
   timeZone?: string;
 };
@@ -48,12 +54,14 @@ function decidedOnSql(timeZone: string) {
   return sql`coalesce((${quotations.decidedAt} at time zone 'UTC' at time zone ${timeZone})::date, ${quotations.issuedDate})`;
 }
 
-/** All KPIs in one query (FILTER aggregates). */
+/** All KPIs in one query: FILTER aggregates, one row per currency. */
 export async function getDashboardMetrics(
   options: DashboardMetricsOptions = {}
 ): Promise<DashboardMetrics> {
   const today = await resolveToday(options.today);
   const monthStart = isIsoDate(options.monthStart) ? options.monthStart : startOfMonthIso(today);
+  const lastMonthStart = `${shiftMonth(monthStart, -1)}-01`;
+  const currency = options.currency ?? (await getSettings()).money.currency;
   const zone =
     options.timeZone ?? (await getSettings()).region.timezone;
   const timeZone = isValidTimeZone(zone) ? zone : "UTC";
@@ -63,20 +71,26 @@ export async function getDashboardMetrics(
   const decidedOn = decidedOnSql(timeZone);
   const open = sql`${status} = 'sent' and ${quotations.validUntil} >= ${today}`;
   const acceptedThisMonth = sql`${status} = 'accepted' and ${decidedOn} >= ${monthStart} and ${decidedOn} <= ${today}`;
+  const acceptedLastMonth = sql`${status} = 'accepted' and ${decidedOn} >= ${lastMonthStart} and ${decidedOn} < ${monthStart}`;
   const decided90 = sql`${status} in ('accepted', 'rejected') and ${decidedOn} >= ${since90} and ${decidedOn} <= ${today}`;
+  const count = (condition: SQL) => sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
+  const amount = (condition: SQL) =>
+    sql<number>`coalesce(sum(${quotations.totalAmount}) filter (where ${condition}), 0)`.mapWith(Number);
 
-  const [row] = await db
+  const rows = await db
     .select({
-      openPipelineValue: sql<number>`coalesce(sum(${quotations.totalAmount}) filter (where ${open}), 0)`.mapWith(Number),
-      openCount: sql<number>`count(*) filter (where ${open})`.mapWith(Number),
-      acceptedThisMonthValue: sql<number>`coalesce(sum(${quotations.totalAmount}) filter (where ${acceptedThisMonth}), 0)`.mapWith(Number),
-      acceptedThisMonthCount: sql<number>`count(*) filter (where ${acceptedThisMonth})`.mapWith(Number),
-      acceptedTotalValue: sql<number>`coalesce(sum(${quotations.totalAmount}) filter (where ${status} = 'accepted'), 0)`.mapWith(Number),
-      accepted90: sql<number>`count(*) filter (where ${decided90} and ${status} = 'accepted')`.mapWith(Number),
-      decided90: sql<number>`count(*) filter (where ${decided90})`.mapWith(Number),
-      draftCount: sql<number>`count(*) filter (where ${status} = 'draft')`.mapWith(Number),
-      expiredCount: sql<number>`count(*) filter (where ${status} in ('draft', 'sent') and ${quotations.validUntil} < ${today})`.mapWith(Number),
+      currency: quoteCurrencySql(currency),
+      openPipeline: amount(open),
+      openCount: count(open),
+      acceptedThisMonth: amount(acceptedThisMonth),
+      acceptedThisMonthCount: count(acceptedThisMonth),
+      acceptedLastMonth: amount(acceptedLastMonth),
+      accepted90: count(sql`${decided90} and ${status} = 'accepted'`),
+      decided90: count(decided90),
+      draftCount: count(sql`${status} = 'draft'`),
+      expiredCount: count(sql`${status} in ('draft', 'sent') and ${quotations.validUntil} < ${today}`),
       totalQuotes: sql<number>`count(*)`.mapWith(Number),
+      // The same in every row.
       totalCustomers: sql<number>`(
         select count(distinct lower(btrim(c.company_name)))
         from ${customers} c
@@ -84,20 +98,31 @@ export async function getDashboardMetrics(
           and exists (select 1 from ${quotations} q where q.customer_id = c.id)
       )`.mapWith(Number),
     })
-    .from(quotations);
+    .from(quotations)
+    .groupBy(sql`1`);
 
-  const n = (value: number | undefined) => Number(value ?? 0);
+  type Row = (typeof rows)[number];
+  type Figure = Exclude<keyof Row, "currency">;
+  const sum = (key: Figure) => rows.reduce((total, row) => total + Number(row[key] ?? 0), 0);
+  const amounts = (key: Figure) =>
+    sortAmounts(
+      rows
+        .map((row) => ({ currency: row.currency, amount: Number(row[key] ?? 0) }))
+        .filter((entry) => entry.amount !== 0),
+      currency
+    );
   return {
-    openPipelineValue: n(row?.openPipelineValue),
-    openCount: n(row?.openCount),
-    acceptedThisMonthValue: n(row?.acceptedThisMonthValue),
-    acceptedThisMonthCount: n(row?.acceptedThisMonthCount),
-    acceptedTotalValue: n(row?.acceptedTotalValue),
-    acceptanceRate90d: n(row?.decided90) > 0 ? n(row?.accepted90) / n(row?.decided90) : null,
-    draftCount: n(row?.draftCount),
-    expiredCount: n(row?.expiredCount),
-    totalQuotes: n(row?.totalQuotes),
-    totalCustomers: n(row?.totalCustomers),
+    openPipeline: amounts("openPipeline"),
+    openCount: sum("openCount"),
+    acceptedThisMonth: amounts("acceptedThisMonth"),
+    acceptedThisMonthCount: sum("acceptedThisMonthCount"),
+    acceptedLastMonth: amounts("acceptedLastMonth"),
+    acceptanceRate90d: sum("decided90") > 0 ? sum("accepted90") / sum("decided90") : null,
+    draftCount: sum("draftCount"),
+    expiredCount: sum("expiredCount"),
+    totalQuotes: sum("totalQuotes"),
+    totalCustomers: Number(rows[0]?.totalCustomers ?? 0),
+    otherCurrencies: rows.some((row) => row.currency !== currency),
   };
 }
 
@@ -116,11 +141,13 @@ const MAX_TREND_MONTHS = 36;
  * Accepted quotes per month, oldest first: `months` entries ending with the
  * month of `today`, zero where nothing was accepted. A quote counts in the
  * month it was accepted, by the same rule as "accepted this month" above.
+ * Only quotes in the configured currency: others have no height on one scale.
  */
 export async function getAcceptedByMonth(
-  options: Pick<DashboardMetricsOptions, "today" | "timeZone"> & { months?: number } = {}
+  options: Omit<DashboardMetricsOptions, "monthStart"> & { months?: number } = {}
 ): Promise<MonthlyTotal[]> {
   const today = await resolveToday(options.today);
+  const currency = options.currency ?? (await getSettings()).money.currency;
   const zone = options.timeZone ?? (await getSettings()).region.timezone;
   const timeZone = isValidTimeZone(zone) ? zone : "UTC";
   const length = Math.min(
@@ -137,6 +164,7 @@ export async function getAcceptedByMonth(
         count(*) as count
       from ${quotations}
       where coalesce(${quotations.status}, 'draft') = 'accepted'
+        and ${quoteCurrencySql(currency)} = ${currency}
         and ${decidedOn} >= ${`${months[0]}-01`}
         and ${decidedOn} <= ${today}
       group by 1`)

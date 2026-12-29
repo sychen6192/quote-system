@@ -3,19 +3,23 @@
 import { revalidatePath } from "next/cache";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { appSettings, brandingAssets } from "@/db/schema";
+import { appSecrets, appSettings, brandingAssets } from "@/db/schema";
+import { canStoreSecrets, sealSecret } from "@/lib/server/secret-box";
 import { MAX_BRANDING_BYTES, validateBrandingImage } from "@/lib/settings/branding";
 import {
   isBrandingKind,
   isSettingsSection,
   parseSettingsPatch,
+  settingsSectionSchemas,
   type SettingsSection,
 } from "@/lib/settings/schema";
+import { MAX_SECRET_LENGTH, isSecretName, type MailPassword, type SecretName } from "@/lib/settings/secrets";
 import type { BrandingKind } from "@/lib/settings/types";
+import { recordQuoteCurrencies } from "@/services/quote-currency";
 import { invalidateSettingsCache } from "@/services/settings";
 import {
   internalError,
-  requireAuth,
+  requireAdmin,
   validationError,
   type ActionResult,
 } from "./types";
@@ -34,7 +38,7 @@ export async function saveSettings(
   section: SettingsSection,
   data: Record<string, unknown>
 ): Promise<ActionResult> {
-  const denied = await requireAuth();
+  const denied = await requireAdmin();
   if (denied) return denied;
 
   if (!isSettingsSection(section)) return validationError({ section: ["invalidValue"] });
@@ -48,24 +52,28 @@ export async function saveSettings(
     // each other's changes with a stale copy.
     const current = sql`CASE WHEN jsonb_typeof(${appSettings.data} -> ${section}::text) = 'object'
       THEN ${appSettings.data} -> ${section}::text ELSE '{}'::jsonb END`;
-    await db
-      .insert(appSettings)
-      .values({
-        id: 1,
-        data: sql`jsonb_build_object(${section}::text, ${values}::jsonb)`,
-        updatedAt: sql`now()`,
-      })
-      .onConflictDoUpdate({
-        target: appSettings.id,
-        set: {
-          data: sql`jsonb_set(
-            CASE WHEN jsonb_typeof(${appSettings.data}) = 'object' THEN ${appSettings.data} ELSE '{}'::jsonb END,
-            ARRAY[${section}::text],
-            (${current} || ${values}::jsonb) - ${removed}::text[]
-          )`,
+    await db.transaction(async (tx) => {
+      // Quotes that name no currency are in the one about to be replaced.
+      if (section === "money") await recordQuoteCurrencies(tx);
+      await tx
+        .insert(appSettings)
+        .values({
+          id: 1,
+          data: sql`jsonb_build_object(${section}::text, ${values}::jsonb)`,
           updatedAt: sql`now()`,
-        },
-      });
+        })
+        .onConflictDoUpdate({
+          target: appSettings.id,
+          set: {
+            data: sql`jsonb_set(
+              CASE WHEN jsonb_typeof(${appSettings.data}) = 'object' THEN ${appSettings.data} ELSE '{}'::jsonb END,
+              ARRAY[${section}::text],
+              (${current} || ${values}::jsonb) - ${removed}::text[]
+            )`,
+            updatedAt: sql`now()`,
+          },
+        });
+    });
   } catch (error) {
     console.error("saveSettings failed:", error);
     return internalError("Failed to save settings");
@@ -75,9 +83,69 @@ export async function saveSettings(
   return { success: true };
 }
 
+/**
+ * Saves credentials (SMTP password, Resend key), encrypted. They only ever
+ * travel this way: no action or page sends one back. null forgets a saved
+ * one, so the env var applies again.
+ *
+ * @param smtpHost the mail server the password was entered for, which is the
+ *   only one it will be sent to
+ */
+export async function saveSecrets(
+  data: Partial<Record<SecretName, string | null>>,
+  smtpHost?: string
+): Promise<ActionResult> {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
+    return validationError({ _form: ["invalidValue"] });
+  }
+  const changes: [SecretName, string | null][] = [];
+  const fieldErrors: Record<string, string[]> = {};
+  for (const [name, raw] of Object.entries(data as Record<string, unknown>)) {
+    if (!isSecretName(name) || raw === undefined) continue;
+    // A pasted password often brings a trailing line break along.
+    const value = typeof raw === "string" ? raw.trim() : raw;
+    if (value === null || value === "") changes.push([name, null]);
+    else if (typeof value !== "string" || /[\u0000-\u001f\u007f]/.test(value)) fieldErrors[name] = ["invalidText"];
+    else if (value.length > MAX_SECRET_LENGTH) fieldErrors[name] = ["tooLong"];
+    else if (!canStoreSecrets()) fieldErrors[name] = ["needsAuthSecret"];
+    else if (name === "smtpPassword") {
+      const host = settingsSectionSchemas.mail.shape.smtpHost.safeParse(smtpHost);
+      if (!host.success || host.data === "") fieldErrors.smtpHost = ["required"];
+      else changes.push([name, JSON.stringify({ host: host.data, password: value } satisfies MailPassword)]);
+    } else changes.push([name, value]);
+  }
+  if (Object.keys(fieldErrors).length > 0) return validationError(fieldErrors);
+  if (changes.length === 0) return { success: true };
+
+  try {
+    await db.transaction(async (tx) => {
+      for (const [name, value] of changes) {
+        if (value === null) {
+          await tx.delete(appSecrets).where(eq(appSecrets.name, name));
+          continue;
+        }
+        const sealed = sealSecret(name, value);
+        await tx
+          .insert(appSecrets)
+          .values({ name, value: sealed, updatedAt: sql`now()` })
+          .onConflictDoUpdate({ target: appSecrets.name, set: { value: sealed, updatedAt: sql`now()` } });
+      }
+    });
+  } catch (error) {
+    console.error("saveSecrets failed:", error);
+    return internalError("Failed to save the credentials");
+  }
+
+  afterWrite();
+  return { success: true };
+}
+
 /** FormData: `kind` (logo | stamp | icon) and `file` (PNG/JPEG, ≤ 1 MB, ≤ 2048² pixels). */
 export async function uploadBrandingAsset(formData: FormData): Promise<ActionResult> {
-  const denied = await requireAuth();
+  const denied = await requireAdmin();
   if (denied) return denied;
 
   // A hand-crafted request can send any serialisable value here.
@@ -114,7 +182,7 @@ export async function uploadBrandingAsset(formData: FormData): Promise<ActionRes
 
 /** Removes an uploaded image; the env/disk/default fallback applies again. */
 export async function deleteBrandingAsset(kind: BrandingKind): Promise<ActionResult> {
-  const denied = await requireAuth();
+  const denied = await requireAdmin();
   if (denied) return denied;
 
   if (!isBrandingKind(kind)) return validationError({ kind: ["invalidValue"] });

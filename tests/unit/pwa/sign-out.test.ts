@@ -1,11 +1,5 @@
-import { quoteDraftKey, quoteDraftPrefix } from "@/components/quote-form/form-model";
-import {
-  QUOTE_DRAFT_PREFIX,
-  SIGN_OUT_PENDING_KEY,
-  beginSignOut,
-  clearQuoteDrafts,
-  settleSignOut,
-} from "@/lib/pwa/sign-out";
+import { quoteDraftKey } from "@/components/quote-form/form-model";
+import { SIGN_OUT_PENDING_KEY, beginSignOut, settleSignOut } from "@/lib/pwa/sign-out";
 
 class MemoryStorage {
   map = new Map<string, string>();
@@ -28,53 +22,65 @@ class MemoryStorage {
 
 const DRAFT = JSON.stringify({ version: 1, savedAt: 1, values: { companyName: "Secret Customer Ltd" } });
 
+const NEW = `${quoteDraftKey()}#1a2b3c4d`;
+const LOGIN = { pathname: "/en/login", search: "" };
+
 function deviceWithDrafts() {
   const local = new MemoryStorage();
-  local.setItem("qs:draft:new", DRAFT);
-  local.setItem("qs:draft:edit:7:1700000000000", DRAFT);
+  // As stored by version 1.0, and by an open form.
+  local.setItem(quoteDraftKey({ id: 7, updatedAt: 1_700_000_000_000 }), DRAFT);
+  local.setItem(NEW, DRAFT);
   local.setItem("theme", "dark");
-  return { local, session: new MemoryStorage() };
+  return { local, session: new MemoryStorage(), drafts: () => [...local.map.keys()].filter((key) => key !== "theme").length };
 }
 
 describe("sign-out on a shared device", () => {
-  it("covers every key the quote editor autosaves under", () => {
-    expect(quoteDraftKey()).toMatch(new RegExp(`^${QUOTE_DRAFT_PREFIX}`));
-    expect(quoteDraftKey({ id: 7, updatedAt: 1 })).toMatch(new RegExp(`^${QUOTE_DRAFT_PREFIX}`));
-    expect(quoteDraftPrefix(7).startsWith(QUOTE_DRAFT_PREFIX)).toBe(true);
-  });
-
-  it("drops the quote drafts and keeps other preferences", () => {
-    const { local } = deviceWithDrafts();
-    clearQuoteDrafts(local);
+  it("drops the quote drafts at once and keeps other preferences", () => {
+    const { local, session } = deviceWithDrafts();
+    beginSignOut(local, session, false);
     expect([...local.map.keys()]).toEqual(["theme"]);
   });
 
-  it("clears drafts the open editor writes back while leaving, once the login page shows", () => {
-    const { local, session } = deviceWithDrafts();
-    beginSignOut(local, session);
-    expect(local.getItem("qs:draft:new")).toBeNull();
-    // The editor flushes its pending change on pagehide, after the logout event.
-    local.setItem("qs:draft:new", DRAFT);
-    settleSignOut("/en/login", local, session);
-    expect(local.getItem("qs:draft:new")).toBeNull();
-    expect(local.getItem("theme")).toBe("dark");
+  it("waits for the login page when the browser asks about unsaved changes first", () => {
+    const { local, session, drafts } = deviceWithDrafts();
+    beginSignOut(local, session, true);
+    expect(drafts()).toBe(2);
+    settleSignOut(LOGIN, local, session);
+    expect([...local.map.keys()]).toEqual(["theme"]);
     expect(session.getItem(SIGN_OUT_PENDING_KEY)).toBeNull();
+    // It could not know with storage blocked.
+    const blocked = deviceWithDrafts();
+    beginSignOut(blocked.local, null, true);
+    expect(blocked.drafts()).toBe(0);
   });
 
-  it("keeps drafts when the session merely expired (no sign-out from this tab)", () => {
-    const { local, session } = deviceWithDrafts();
-    settleSignOut("/zh-TW/login", local, session);
-    expect(local.getItem("qs:draft:new")).toBe(DRAFT);
+  it("clears drafts the open editor writes back while leaving, once the login page shows", () => {
+    const { local, session, drafts } = deviceWithDrafts();
+    beginSignOut(local, session, false);
+    // The editor flushes its pending change on pagehide, after the logout event.
+    local.setItem(NEW, DRAFT);
+    settleSignOut(LOGIN, local, session);
+    expect(drafts()).toBe(0);
+  });
+
+  it("keeps drafts when the session merely expired", () => {
+    const { local, session, drafts } = deviceWithDrafts();
+    // No sign-out from this tab.
+    settleSignOut({ pathname: "/zh-TW/login", search: "" }, local, session);
+    expect(drafts()).toBe(2);
+    // One that was cancelled a while ago.
+    beginSignOut(local, session, true);
+    settleSignOut({ pathname: "/en/login", search: "?next=%2Fen%2Fquotes%2Fnew" }, local, session);
+    expect(drafts()).toBe(2);
   });
 
   it("forgets a sign-out that was cancelled (stayed on the page, then moved on)", () => {
-    const { local, session } = deviceWithDrafts();
-    beginSignOut(local, session);
-    local.setItem("qs:draft:new", DRAFT); // autosave carries on
-    settleSignOut("/en/quotes", local, session);
+    const { local, session, drafts } = deviceWithDrafts();
+    beginSignOut(local, session, true);
+    settleSignOut({ pathname: "/en/quotes", search: "" }, local, session);
     expect(session.getItem(SIGN_OUT_PENDING_KEY)).toBeNull();
-    settleSignOut("/en/login", local, session);
-    expect(local.getItem("qs:draft:new")).toBe(DRAFT);
+    settleSignOut(LOGIN, local, session);
+    expect(drafts()).toBe(2);
   });
 
   it("survives blocked storage", () => {
@@ -91,9 +97,9 @@ describe("sign-out on a shared device", () => {
       },
       removeItem: () => undefined,
     };
-    expect(() => beginSignOut(blocked, blocked)).not.toThrow();
-    expect(() => settleSignOut("/en/login", blocked, blocked)).not.toThrow();
-    expect(() => beginSignOut(null, null)).not.toThrow();
-    expect(() => settleSignOut("/en/login", null, null)).not.toThrow();
+    expect(() => beginSignOut(blocked, blocked, true)).not.toThrow();
+    expect(() => settleSignOut(LOGIN, blocked, blocked)).not.toThrow();
+    expect(() => beginSignOut(null, null, false)).not.toThrow();
+    expect(() => settleSignOut(LOGIN, null, null)).not.toThrow();
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { Session } from "@/components/app-shell/session";
 import type { SettingsPageData, SettingsTab } from "./model";
 
 /** What each section form exposes to the page for the unsaved-changes guard. */
@@ -11,14 +12,13 @@ export type SectionHandle = {
   discard: () => void;
 };
 
-export type SettingsContextValue = {
+/** Its session reloads the page without the unsaved-changes prompt. */
+export type SettingsContextValue = Session & {
   data: SettingsPageData;
   register: (tab: SettingsTab, handle: SectionHandle) => () => void;
   setDirty: (tab: SettingsTab, dirty: boolean) => void;
   /** Switches section, asking first when the current one has unsaved changes. */
   goTo: (tab: SettingsTab) => void;
-  /** The session expired: reload to the sign-in page without the unsaved-changes prompt. */
-  sessionExpired: () => void;
 };
 
 export const SettingsContext = createContext<SettingsContextValue | null>(null);

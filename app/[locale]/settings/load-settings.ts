@@ -1,9 +1,12 @@
 import "server-only";
-import { assertAuthenticated } from "@/lib/auth/guard";
+import { authMode } from "@/lib/auth/accounts";
+import { assertAdmin } from "@/lib/auth/guard";
 import { todayInTimeZone } from "@/lib/dates";
+import { canStoreSecrets } from "@/lib/server/secret-box";
 import { SETTINGS_DEFAULTS } from "@/lib/settings/merge";
 import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/settings/schema";
 import { getBrandingStatus, getSettings, getSettingsProvenance } from "@/services/settings";
+import { listUsers } from "@/services/users";
 import { resolveSettingsFields, type SettingsPageData } from "@/components/settings/model";
 import pkg from "@/package.json";
 
@@ -17,14 +20,16 @@ function appVersion(): string {
  * Values and provenance (Settings page / .env / default) of every field,
  * with the same precedence as getSettings(): the env and stored layers come
  * from getSettingsProvenance(), which reads the database uncached, so the
- * page shows a save immediately. Fails closed for a signed-out request.
+ * page shows a save immediately. Fails closed for anyone but an administrator.
  */
 export async function loadSettingsPageData(): Promise<SettingsPageData> {
-  await assertAuthenticated();
-  const [settings, branding, provenance] = await Promise.all([
+  const viewer = await assertAdmin();
+  const [settings, branding, provenance, mode, users] = await Promise.all([
     getSettings(),
     getBrandingStatus(),
     getSettingsProvenance(),
+    authMode(),
+    viewer.user ? listUsers() : [],
   ]);
 
   const defaults = {} as Record<SettingsSection, Record<string, unknown>>;
@@ -43,7 +48,12 @@ export async function loadSettingsPageData(): Promise<SettingsPageData> {
     version: settings.version,
     companyName: settings.company.name,
     mailEnabled: settings.mail.enabled,
-    authEnabled: settings.auth.enabled,
+    secrets: provenance.secrets,
+    canStoreSecrets: canStoreSecrets(),
+    testRecipient: settings.mail.replyTo || settings.company.email,
+    authMode: mode,
+    users,
+    viewerId: viewer.user?.id ?? null,
     appVersion: appVersion(),
     today: todayInTimeZone(settings.region.timezone),
     storeUnavailable: provenance.storeUnavailable,

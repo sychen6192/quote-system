@@ -55,8 +55,11 @@
     "deleting": "刪除中…",
     "deleted": "已刪除報價單 {number}",
     "notFound": "這張報價單先前已被刪除。",
-    "error": "無法刪除報價單，請再試一次。"
+    "error": "無法刪除報價單，請再試一次。",
+    "accepted": "已成交的報價單不能刪除",
+    "acceptedHint": "如需刪除，請先變更 {number} 的狀態。"
   },
   "results": "{count, plural, =0 {沒有符合條件的報價單} other {符合條件的報價單共 # 張，合計 {total}}}",
-  "statusChip": "{label}（{count}）"
+  "statusChip": "{label}（{count}）",
+  "viewed": "客戶已開啟"
 }

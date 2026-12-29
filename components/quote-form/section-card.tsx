@@ -85,7 +85,7 @@ type SectionCardProps = {
   onOpenChange: (open: boolean) => void;
   /** One-line recap shown while collapsed */
   summary?: ReactNode;
-  /** Right side of the header (inside the card, outside the toggle) */
+  /** A small control in the header, before the arrow */
   aside?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -119,8 +119,8 @@ export function SectionCard({
         className
       )}
     >
-      <div className="flex items-center gap-2 px-4 py-3 md:px-6 md:py-4">
-        <h2 id={`${uid}-title`} className="min-w-0 flex-1">
+      <div className="relative px-4 py-3 md:px-6 md:py-4">
+        <h2 id={`${uid}-title`}>
           <button
             type="button"
             aria-expanded={open}
@@ -128,7 +128,7 @@ export function SectionCard({
             onClick={() => onOpenChange(!open)}
             className="group flex min-h-11 w-full items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card md:min-h-10"
           >
-            <span className="min-w-0 flex-1">
+            <span className={cn("min-w-0 flex-1", aside && "pr-24")}>
               <span className="flex items-center gap-2 text-base font-semibold leading-6 tracking-tight">
                 {title}
                 <SectionStateBadge id={id} />
@@ -145,7 +145,10 @@ export function SectionCard({
             />
           </button>
         </h2>
-        {aside}
+        {aside ? (
+          // Lies over the toggle, so the arrow stays in line with the other sections'.
+          <div className="absolute inset-y-0 right-12 flex items-center md:right-14">{aside}</div>
+        ) : null}
       </div>
       <div id={contentId} hidden={!open} className="px-4 pb-5 md:px-6 md:pb-6">
         {children}

@@ -2,7 +2,8 @@
 // facing English summary for logs; the UI picks its text from `code` (and
 // from the Validation-namespace keys in `fieldErrors`). Raw DB / Resend
 // error text never goes into a result.
-import { assertAuthenticated, isUnauthenticatedError } from "@/lib/auth/guard";
+import type { Viewer } from "@/lib/auth/accounts";
+import { assertAdmin, assertAuthenticated, isForbiddenError, isUnauthenticatedError } from "@/lib/auth/guard";
 
 export type ActionFailure =
   | {
@@ -14,8 +15,19 @@ export type ActionFailure =
   | { success: false; code: "NOT_FOUND"; message: string }
   /** The record changed since the caller loaded it: see {@link ConflictFailure}. */
   | { success: false; code: "CONFLICT"; message: string }
+  /**
+   * An earlier save of this new quote went through, but says something else:
+   * which of the two is meant? `version` is the one that save left behind.
+   */
+  | { success: false; code: "SAVED_BEFORE"; message: string; id: number; quotationNumber: string; version: number }
+  /** An accepted quote is neither edited nor deleted: its status has to change first. */
+  | { success: false; code: "LOCKED"; message: string }
+  /** The customer accepted online. A new status voids that, so it takes a confirmation. */
+  | { success: false; code: "SIGNED"; message: string; signer: string }
   | { success: false; code: "INTERNAL"; message: string }
   | { success: false; code: "UNAUTHORIZED"; message: string }
+  /** Signed in, but only administrators may do this. */
+  | { success: false; code: "FORBIDDEN"; message: string }
   | {
       success: false;
       code: "RATE_LIMITED";
@@ -82,6 +94,12 @@ export const conflict = (message: string): ConflictFailure => ({
   message,
 });
 
+export const locked = (quoteId: number): ActionFailure => ({
+  success: false,
+  code: "LOCKED",
+  message: `Quote ${quoteId} is accepted`,
+});
+
 export const internalError = (message: string): ActionFailure => ({
   success: false,
   code: "INTERNAL",
@@ -92,18 +110,42 @@ export const validationError = (
   fieldErrors: Record<string, string[] | undefined>
 ): ActionFailure => ({ success: false, code: "VALIDATION", fieldErrors });
 
+export const forbidden = (): ActionFailure => ({
+  success: false,
+  code: "FORBIDDEN",
+  message: "Administrators only",
+});
+
+type Authorized = { viewer: Viewer; denied: null } | { viewer: null; denied: ActionFailure };
+
+async function authorizeWith(check: () => Promise<Viewer>): Promise<Authorized> {
+  try {
+    return { viewer: await check(), denied: null };
+  } catch (error) {
+    if (isUnauthenticatedError(error)) return { viewer: null, denied: unauthorized() };
+    if (isForbiddenError(error)) return { viewer: null, denied: forbidden() };
+    // The database is away: nobody has to sign in again for that.
+    console.error("Could not check who is calling:", error);
+    return { viewer: null, denied: internalError("Could not check who is calling") };
+  }
+}
+
+/** First line of a server action that records who called it. Return `denied` as-is. */
+export const authorize = (): Promise<Authorized> => authorizeWith(assertAuthenticated);
+
+/** The same for what only administrators may do. */
+export const authorizeAdmin = (): Promise<Authorized> => authorizeWith(assertAdmin);
+
 /**
- * First line of every server action: null when the caller may proceed,
- * otherwise the UNAUTHORIZED result to return as-is.
+ * First line of every other server action: null when the caller may proceed,
+ * otherwise the failure to return as-is.
  */
 export async function requireAuth(): Promise<ActionFailure | null> {
-  try {
-    await assertAuthenticated();
-    return null;
-  } catch (error) {
-    if (isUnauthenticatedError(error)) return unauthorized();
-    throw error;
-  }
+  return (await authorize()).denied;
+}
+
+export async function requireAdmin(): Promise<ActionFailure | null> {
+  return (await authorizeAdmin()).denied;
 }
 
 /** Postgres SQLSTATE of an error, looking through drizzle's wrappers. */

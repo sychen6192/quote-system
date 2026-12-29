@@ -13,17 +13,20 @@
   "banners": {
     "draftTitle": "要還原尚未儲存的草稿嗎？",
     "draftBody": "{when} 的修改尚未儲存。",
+    "draftOutdated": "{when} 的修改尚未儲存。之後這張報價單有更新，還原後請核對內容。",
+    "draftAdds": "{when} 的修改尚未儲存。之後這張報價單有更新，還原時只會加上您改過的部分。",
+    "draftBoth": "{when} 的修改尚未儲存。之後這張報價單有更新，{sections}兩邊都改過，還原後請核對。",
     "restore": "還原草稿",
     "discard": "捨棄",
     "restored": "已還原草稿",
+    "restoredKept": "剛才輸入的內容已另存為草稿。",
+    "moreDrafts": "顯示另外 {count} 份草稿",
     "discarded": "已捨棄草稿",
     "duplicated": "已從 <strong>{number}</strong> 複製，日期從今天起算。",
     "viewOriginal": "查看原報價單",
     "customerPrefilled": "已帶入「<strong>{company}</strong>」的客戶資料。",
     "statusSent": "這份報價單已寄出，修改後記得重新寄送。",
-    "statusAccepted": "客戶已接受。要改條件，建議複製成新報價單。",
     "statusExpired": "已於 {date} 過期，寄出前請先更新有效期限。",
-    "duplicateInstead": "改為複製",
     "setValidity": "設定新期限"
   },
   "sections": {
@@ -67,7 +70,8 @@
     "shippingMethod": "交貨方式",
     "shippingDate": "交貨日期",
     "notes": "備註",
-    "terms": "報價條款"
+    "terms": "報價條款",
+    "currency": "幣別"
   },
   "placeholders": {
     "contactPerson": "例如：王小明",
@@ -91,16 +95,18 @@
     "recentCustomers": "最近報價的客戶",
     "noRecentCustomers": "尚無客戶，儲存過的客戶會出現在這裡。",
     "showCustomers": "顯示既有客戶",
-    "products": "過往品項",
+    "products": "品項",
     "recentProducts": "最近用過的品項",
-    "noRecentProducts": "尚無品項，用過的品項會出現在這裡。",
-    "showProducts": "顯示過往品項",
+    "noRecentProducts": "還沒有品項。價目表的產品與報價過的品項會列在這裡。",
+    "showProducts": "顯示品項",
     "searching": "搜尋中…",
     "noCustomers": "沒有符合的客戶，繼續輸入即可新增。",
     "noProducts": "沒有符合的品項，繼續輸入即可新增。",
     "results": "{count, plural, =0 {沒有建議項目} other {共 # 筆建議}}，可用上下鍵選擇。",
     "error": "目前無法取得建議。",
-    "offline": "目前離線，無法取得建議。"
+    "offline": "目前離線，無法取得建議。",
+    "priceList": "價目表",
+    "pastItems": "報價過的品項"
   },
   "customer": {
     "filled": "已帶入「{company}」的客戶資料。",
@@ -213,7 +219,34 @@
     "retry": "重試",
     "notFound": "這份報價單已不存在，可能已被刪除。",
     "rateLimited": "請求過於頻繁，請稍候再試。",
-    "sessionExpired": "登入已逾時，正在重新整理以便重新登入…",
     "offline": "目前離線，草稿已保留，連線後再儲存。"
+  },
+  "locked": {
+    "title": "已成交的報價單不能修改。",
+    "signed": "{name} 已簽署，改回草稿後簽署就會失效。",
+    "duplicate": "複製為新報價單",
+    "reopen": "改回草稿並編輯"
+  },
+  "lockedDialog": {
+    "title": "這張報價單剛成交",
+    "description": "已成交的報價單不能修改。您可以把修改內容存成新的報價單。",
+    "saveAsNew": "存成新報價單"
+  },
+  "savedBeforeDialog": {
+    "title": "這張報價單先前已儲存",
+    "description": "先前的儲存已成功，編號是 {number}，但不包含您後來的修改。",
+    "update": "更新這一張"
+  },
+  "currency": {
+    "changed": "已改用 {currency}，金額沒有換算。"
+  },
+  "priceList": {
+    "save": "存到價目表",
+    "new": "已將「{name}」加到價目表",
+    "changed": "已更新價目表的「{name}」",
+    "same": "價目表已經有「{name}」",
+    "price": "單價 {from} → {to}",
+    "invalid": "請先修正這一項的內容。",
+    "failed": "無法存到價目表，請再試一次。"
   }
 }

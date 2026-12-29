@@ -1,4 +1,5 @@
 import type { SearchResult } from "@/actions/search";
+import type { ThrownReason } from "@/components/app-shell/thrown-reason";
 import { createSearchRunner, type SearchUpdate } from "@/components/quote-form/search-runner";
 
 function deferred<T>() {
@@ -11,7 +12,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function setup(isOffline = () => false) {
+function setup({ thrown = "expired" as ThrownReason, offline = false } = {}) {
   const pending: ReturnType<typeof deferred<SearchResult<string>>>[] = [];
   const search = jest.fn(() => {
     const d = deferred<SearchResult<string>>();
@@ -20,13 +21,15 @@ function setup(isOffline = () => false) {
   });
   const updates: SearchUpdate<string>[] = [];
   const onSessionError = jest.fn();
+  const whyThrown = jest.fn(async () => thrown);
   const runner = createSearchRunner<string>({
     search,
     onUpdate: (update) => updates.push(update),
     onSessionError,
-    isOffline,
+    whyThrown,
+    isOffline: () => offline,
   });
-  return { runner, search, pending, updates, onSessionError };
+  return { runner, search, pending, updates, onSessionError, whyThrown };
 }
 
 describe("createSearchRunner", () => {
@@ -64,22 +67,41 @@ describe("createSearchRunner", () => {
   });
 
   // The proxy answers a server action with an expired session with 401, which
-  // makes the action throw: while mounted and online that still means "sign in".
-  it("still reports a thrown request while mounted and online as a session error", async () => {
-    const { runner, pending, onSessionError } = setup();
+  // makes the action throw; so does an action that an upgraded server no longer has.
+  it.each(["expired", "outdated"] as const)("has the page loaded again when the request threw because it is %s", async (thrown) => {
+    const { runner, pending, updates, onSessionError } = setup({ thrown });
     const run = runner.run("abc");
-    pending[0].reject(new Error("401"));
+    const error = new Error("An unexpected response was received from the server.");
+    pending[0].reject(error);
     await run;
-    expect(onSessionError).toHaveBeenCalledTimes(1);
+    expect(onSessionError.mock.calls).toEqual([[error]]);
+    expect(updates).toEqual([]);
   });
 
-  it("reports offline instead of a session error when the browser is offline", async () => {
-    const { runner, pending, updates, onSessionError } = setup(() => true);
+  it.each([
+    ["unreachable", true, "offline"],
+    ["unreachable", false, "error"],
+    ["failed", false, "error"],
+  ] as const)("leaves the page alone when the server is %s (offline: %s)", async (thrown, offline, status) => {
+    const { runner, pending, updates, onSessionError } = setup({ thrown, offline });
     const run = runner.run("abc");
     pending[0].reject(new TypeError("Failed to fetch"));
     await run;
     expect(onSessionError).not.toHaveBeenCalled();
-    expect(updates).toEqual([{ status: "offline" }]);
+    expect(updates).toEqual([{ status }]);
+  });
+
+  it("says nothing when it was detached while finding out why", async () => {
+    const { runner, pending, updates, onSessionError, whyThrown } = setup();
+    whyThrown.mockImplementation(async () => {
+      runner.detach();
+      return "expired";
+    });
+    const run = runner.run("abc");
+    pending[0].reject(new Error("aborted"));
+    await run;
+    expect(onSessionError).not.toHaveBeenCalled();
+    expect(updates).toEqual([]);
   });
 
   it("reports UNAUTHORIZED results as a session error and other failures as errors", async () => {

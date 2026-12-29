@@ -8,7 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
-  type BaseSyntheticEvent,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
@@ -39,6 +39,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useTypedEarly } from "@/hooks/use-typed-early";
 import { cn } from "@/lib/utils";
 import {
   changedKeys,
@@ -118,7 +119,7 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
   const t = useTranslations("Settings");
   const router = useRouter();
   const page = useSettingsPage();
-  const { sessionExpired } = page;
+  const { sessionExpired, actionThrew } = page;
   const [saving, setSaving] = useState(false);
 
   const form = useForm<TForm, unknown, TOut>({
@@ -134,6 +135,7 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
 
   const keys = useMemo(() => Object.keys(initial), [initial]);
   const formRef = useRef<HTMLFormElement>(null);
+  useTypedEarly(form, formRef);
 
   // Native focus scrolling would leave the field under the sticky tab strip
   // or save bar; centre it instead (after React has rendered the errors).
@@ -203,10 +205,8 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
       try {
         result = await saveRef.current(output, changed);
       } catch (error) {
-        // An expired session makes the proxy answer 401, so the action throws.
-        console.error(error);
         setSaving(false);
-        sessionExpired();
+        await actionThrew(error);
         return false;
       }
       setSaving(false);
@@ -220,11 +220,16 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
       router.refresh();
       return true;
     },
-    [fail, form, keys, router, sessionExpired, t]
+    [actionThrew, fail, form, keys, router, t]
   );
 
-  const submit = (event?: BaseSyntheticEvent) =>
-    form.handleSubmit(persist, revealFirstError)(event);
+  const formProps: ComponentProps<"form"> = {
+    ref: formRef,
+    onSubmit: (event) => form.handleSubmit(persist, revealFirstError)(event),
+    noValidate: true,
+    // Going back would fill text areas in again with what they had before, see useTypedEarly.
+    autoComplete: "off",
+  };
 
   const resetToFallback = useCallback(
     async (section: SettingsSection, name: string, fallback: FieldValue) => {
@@ -232,8 +237,7 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
       try {
         result = await saveSettings(section, { [name]: null });
       } catch (error) {
-        console.error(error);
-        sessionExpired();
+        await actionThrew(error);
         return;
       }
       if (!result.success) {
@@ -246,7 +250,7 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
       toast.success(t("reset.done"), { duration: 2500 });
       router.refresh();
     },
-    [fail, form, router, sessionExpired, t]
+    [actionThrew, fail, form, router, t]
   );
 
   const { isDirty: formDirty } = useFormState({ control: form.control });
@@ -285,8 +289,7 @@ export function useSettingsForm<TForm extends FieldValues, TOut>({
 
   return {
     form,
-    formRef,
-    submit,
+    formProps,
     saving,
     isDirty,
     discard,
@@ -309,10 +312,20 @@ export function SectionHeading({ title, id }: { title: string; id: string }) {
   );
 }
 
-export function SettingsCard({ title, children }: { title: ReactNode; children: ReactNode }) {
+export function SettingsCard({
+  title,
+  headingLevel: Heading = "h3",
+  children,
+}: {
+  title: ReactNode;
+  headingLevel?: "h2" | "h3";
+  children: ReactNode;
+}) {
   return (
     <section className="rounded-xl border bg-card text-card-foreground shadow-card">
-      <h3 className="px-4 pt-4 text-base font-semibold leading-6 tracking-tight md:px-6 md:pt-5">{title}</h3>
+      <Heading className="px-4 pt-4 text-base font-semibold leading-6 tracking-tight md:px-6 md:pt-5">
+        {title}
+      </Heading>
       <div className="px-4 pb-5 pt-4 md:px-6 md:pb-6">{children}</div>
     </section>
   );

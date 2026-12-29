@@ -46,7 +46,7 @@ export function PaymentSection() {
     [p]
   );
 
-  const { form, formRef, submit, saving, isDirty, discard, api } = useSettingsForm<PaymentForm, PaymentForm>({
+  const { form, formProps, saving, isDirty, discard, api } = useSettingsForm<PaymentForm, PaymentForm>({
     tab: "payment",
     schema,
     initial,
@@ -60,7 +60,7 @@ export function PaymentSection() {
       <SectionHeading id={headingId} title={t("title")} />
       <SectionFormProvider api={api}>
         <Form {...form}>
-          <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">
+          <form {...formProps} className="space-y-4">
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
               <SettingsCard title={t("accountTitle")}>
                 <div className="grid gap-x-4 gap-y-5 sm:grid-cols-[minmax(0,1fr)_9rem]">

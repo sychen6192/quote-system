@@ -2,10 +2,12 @@
 // PDF all render a QuoteView, and both constructors go through
 // calculateQuoteFinancials, so the preview always equals what gets saved.
 // Client-safe: only type imports from the DB schema.
-import type { customers, quotationItems, quotations } from "@/db/schema";
+import type { customers, quotationItems, quotations, quoteAnswers } from "@/db/schema";
 import { toIsoDate } from "@/lib/dates";
+import { lenientNumber } from "@/lib/decimal-input";
 import {
   calculateQuoteFinancials,
+  currencyUnitStep,
   lineAmount,
   toBasisPoints,
   toCents,
@@ -14,6 +16,7 @@ import {
   type QuoteFinancials,
 } from "@/lib/money";
 import type { QuoteFormData, QuoteFormValues } from "@/lib/schemas/quote";
+import type { Signature } from "@/lib/signature";
 import { displayStatus, normalizeStatus, type DisplayStatus, type QuoteStatus } from "@/lib/status";
 
 export type QuoteViewCustomer = {
@@ -37,6 +40,15 @@ export type QuoteViewItem = {
   amount: number;
 };
 
+/** Who accepted the quote on its customer page. */
+export type QuoteAcceptance = {
+  name: string;
+  /** ISO timestamp */
+  at: string;
+  /** null when they only typed their name */
+  signature: Signature | null;
+};
+
 export type QuoteView = {
   id: number | null;
   quotationNumber: string | null;
@@ -48,6 +60,8 @@ export type QuoteView = {
   validUntil: string;
   salesperson: string;
   customer: QuoteViewCustomer;
+  /** ISO 4217 */
+  currency: string;
   items: QuoteViewItem[];
   /** percent, e.g. 5 */
   taxRate: number;
@@ -63,15 +77,20 @@ export type QuoteView = {
   deliveryDate: string | null;
   notes: string | null;
   terms: string | null;
+  /** null unless the customer accepted online */
+  acceptance: QuoteAcceptance | null;
 };
 
 type QuoteRow = typeof quotations.$inferSelect;
 type CustomerRow = typeof customers.$inferSelect;
 type ItemRow = typeof quotationItems.$inferSelect;
+type AnswerRow = typeof quoteAnswers.$inferSelect;
 
 export type QuoteRecord = QuoteRow & {
   customer: CustomerRow | null;
   items: ItemRow[];
+  /** the customer's answer that stands, if loaded (services/quote-links standingAnswer) */
+  answers?: AnswerRow[];
 };
 
 function text(value: string | null | undefined): string | null {
@@ -79,31 +98,27 @@ function text(value: string | null | undefined): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
-function lenientNumber(value: unknown): number {
-  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
-  if (typeof value === "string" && value.trim() !== "") {
-    const n = Number(value.trim());
-    return Number.isFinite(n) ? n : 0;
-  }
-  return 0;
-}
-
 function sortItems(items: ItemRow[]): ItemRow[] {
   return [...items].sort((a, b) => a.position - b.position || a.id - b.id);
 }
 
-export type QuoteMoneyOptions = {
-  /**
-   * minorUnitStep(money.fractionDigits) of the configured currency, so line
-   * amounts and totals are whole displayed units (see calculateQuoteFinancials).
-   */
-  minorUnitStep?: number;
+function acceptanceOf(status: QuoteStatus, answer: AnswerRow | undefined): QuoteAcceptance | null {
+  if (status !== "accepted" || answer?.decision !== "accepted") return null;
+  return { name: answer.name ?? "", at: answer.createdAt.toISOString(), signature: answer.signature };
+}
+
+export type QuoteCurrencyOptions = {
+  /** The configured currency, for a quote that has none of its own. */
+  currency: string;
 };
 
 export function quoteViewFromRecord(
   row: QuoteRecord,
-  { today, minorUnitStep }: { today: string } & QuoteMoneyOptions
+  { today, currency: configured }: { today: string } & QuoteCurrencyOptions
 ): QuoteView {
+  const currency = row.currency || configured;
+  // Line amounts and totals are whole displayed units of the currency.
+  const minorUnitStep = currencyUnitStep(currency);
   const items: QuoteViewItem[] = sortItems(row.items).map((item) => ({
     productName: item.productName,
     description: text(item.description),
@@ -142,6 +157,7 @@ export function quoteViewFromRecord(
       address: text(row.customer?.address),
       vatNumber: text(row.customer?.vatNumber),
     },
+    currency,
     items,
     taxRate: toPercentage(taxRateBp),
     discount: {
@@ -155,6 +171,7 @@ export function quoteViewFromRecord(
     deliveryDate: toIsoDate(row.shippingDate),
     notes: text(row.notes),
     terms: text(row.terms),
+    acceptance: acceptanceOf(status, row.answers?.[0]),
   };
 }
 
@@ -166,14 +183,16 @@ export function quoteViewFromForm(
     id = null,
     quotationNumber = null,
     status = "draft",
-    minorUnitStep,
+    currency: configured,
   }: {
     today: string;
     id?: number | null;
     quotationNumber?: string | null;
     status?: QuoteStatus;
-  } & QuoteMoneyOptions
+  } & QuoteCurrencyOptions
 ): QuoteView {
+  const currency = values.currency || configured;
+  const minorUnitStep = currencyUnitStep(currency);
   const items: QuoteViewItem[] = (values.items ?? []).map((item) => {
     const quantity = lenientNumber(item?.quantity);
     const unitPrice = toCents(lenientNumber(item?.unitPrice));
@@ -222,6 +241,7 @@ export function quoteViewFromForm(
       address: text(values.address),
       vatNumber: text(values.vatNumber),
     },
+    currency,
     items,
     taxRate,
     discount: { type: discountType, value: discountValue },
@@ -231,6 +251,7 @@ export function quoteViewFromForm(
     deliveryDate: toIsoDate(values.shippingDate ?? null),
     notes: text(values.notes),
     terms: text(values.terms),
+    acceptance: null,
   };
 }
 
@@ -250,6 +271,7 @@ export function formValuesFromRecord(row: QuoteRecord): QuoteFormValues {
     paymentMethod: row.paymentMethod ?? "",
     shippingMethod: row.shippingMethod ?? "",
     shippingDate: toIsoDate(row.shippingDate) ?? "",
+    currency: row.currency ?? "",
     taxRate: toPercentage(row.taxRate ?? 0),
     discountType: row.discountType === "percent" ? "percent" : "amount",
     discountValue: row.discountValue / 100,
@@ -276,19 +298,23 @@ export type QuoteRecordValues = {
   quote: Omit<
     typeof quotations.$inferInsert,
     "id" | "quotationNumber" | "customerId" | "status" | "createdAt" | "updatedAt" | "sentAt" | "decidedAt"
-  > & { issuedDate: string; validUntil: string };
+  > & { issuedDate: string; validUntil: string; currency: string };
   items: Omit<typeof quotationItems.$inferInsert, "id" | "quotationId">[];
   totals: QuoteFinancials;
 };
 
 /**
  * Parsed form data → DB column values (cents, basis points, positions,
- * computed totals). The inverse of formValuesFromRecord.
+ * computed totals). The inverse of formValuesFromRecord. Stored totals are
+ * whole displayed units (e.g. NT$), like the document. `currency` is for data
+ * that names none.
  */
 export function quoteRecordValues(
   data: QuoteFormData,
-  { minorUnitStep }: QuoteMoneyOptions = {}
+  { currency: fallback }: { currency: string }
 ): QuoteRecordValues {
+  const currency = data.currency || fallback;
+  const minorUnitStep = currencyUnitStep(currency);
   const items = data.items.map((item, position) => ({
     position,
     productName: item.productName,
@@ -330,6 +356,7 @@ export function quoteRecordValues(
       shippingMethod: nullable(data.shippingMethod),
       notes: nullable(data.notes),
       terms: nullable(data.terms),
+      currency,
       subtotal: totals.subtotal,
       discountType: data.discountType,
       discountValue,

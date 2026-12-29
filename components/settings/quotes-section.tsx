@@ -50,6 +50,7 @@ type QuotesForm = {
   defaultTerms: string;
   showAmountInWords: boolean;
   footerText: string;
+  publicUrl: string;
 };
 
 type QuotesOutput = {
@@ -61,6 +62,7 @@ type QuotesOutput = {
   defaultTerms: string;
   showAmountInWords: boolean;
   footerText: string;
+  publicUrl: string;
 };
 
 const Field = settingsFieldFor<QuotesForm>();
@@ -91,11 +93,12 @@ export function QuotesSection() {
       defaultTerms: String(q.defaultTerms),
       showAmountInWords: Boolean(q.showAmountInWords),
       footerText: String(q.footerText),
+      publicUrl: String(q.publicUrl),
     }),
     [q]
   );
 
-  const { form, formRef, submit, saving, isDirty, discard, api } = useSettingsForm<QuotesForm, QuotesOutput>({
+  const { form, formProps, saving, isDirty, discard, api } = useSettingsForm<QuotesForm, QuotesOutput>({
     tab: "quotes",
     schema,
     initial,
@@ -109,7 +112,7 @@ export function QuotesSection() {
       <SectionHeading id={headingId} title={t("title")} />
       <SectionFormProvider api={api}>
         <Form {...form}>
-          <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">
+          <form {...formProps} className="space-y-4">
             <SettingsCard title={t("numberingTitle")}>
               <NumberPatternField today={data.today} />
             </SettingsCard>
@@ -190,6 +193,23 @@ export function QuotesSection() {
                   )}
                 </Field>
               </div>
+            </SettingsCard>
+
+            <SettingsCard title={t("linksTitle")}>
+              <Field section="quote" name="publicUrl" label={t("publicUrl")} description={t("publicUrlHint")}>
+                {(field) => (
+                  <Input
+                    {...field}
+                    type="url"
+                    inputMode="url"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="https://quote.example.com"
+                    className={fieldClass}
+                  />
+                )}
+              </Field>
             </SettingsCard>
 
             <SaveBar dirty={isDirty} saving={saving} onDiscard={discard} />

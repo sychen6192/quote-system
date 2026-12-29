@@ -1,10 +1,8 @@
 jest.mock("@/db", () => ({ db: { transaction: jest.fn() } }));
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/services/settings", () => ({ getSettings: jest.fn() }));
+jest.mock("@/services/already-saved", () => ({ alreadySaved: jest.fn() }));
 jest.mock("@/lib/quote-number", () => ({
   ...jest.requireActual("@/lib/quote-number"),
   allocateQuoteNumber: jest.fn(),
@@ -14,7 +12,9 @@ import { revalidatePath } from "next/cache";
 import { createQuote } from "@/actions/create-quote";
 import { db } from "@/db";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { allocateQuoteNumber } from "@/lib/quote-number";
+import { alreadySaved } from "@/services/already-saved";
 import { getSettings } from "@/services/settings";
 import { createTxMock, testSettings } from "./helpers";
 
@@ -62,7 +62,7 @@ function uniqueViolation(constraint = "quotations_quotation_number_unique") {
 let txMock: ReturnType<typeof createTxMock>;
 
 beforeEach(() => {
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   mockSettings.mockResolvedValue(testSettings());
   mockAllocate.mockResolvedValue("QT-20260401-001");
   txMock = createTxMock({ insert: [[{ id: 11 }], [{ id: 5 }], [], []] });
@@ -82,9 +82,10 @@ describe("createQuote", () => {
       expect(mockTransaction).not.toHaveBeenCalled();
     });
 
-    it("rethrows unexpected guard errors", async () => {
-      mockAuth.mockRejectedValueOnce(new Error("cookies() outside a request"));
-      await expect(createQuote(validInput())).rejects.toThrow("cookies()");
+    it("asks nobody to sign in again because the database is away", async () => {
+      mockAuth.mockRejectedValueOnce(new Error("connect ECONNREFUSED"));
+      await expect(createQuote(validInput())).resolves.toMatchObject({ success: false, code: "INTERNAL" });
+      expect(mockTransaction).not.toHaveBeenCalled();
     });
   });
 
@@ -120,6 +121,51 @@ describe("createQuote", () => {
 
     it("accepts an empty email", async () => {
       await expect(createQuote(validInput({ email: "" }))).resolves.toEqual({ success: true, id: 5 });
+    });
+  });
+
+  describe("saving again after the answer got lost", () => {
+    const KEY = "0123456789abcdef0123456789abcdef";
+    const taken = () => uniqueViolation("quotations_create_key_unique");
+    const saved = (rows: unknown[]) => (db as unknown as Record<string, unknown>).select = createTxMock({ select: [rows] }).tx.select;
+
+    it("answers with the quote that is there", async () => {
+      mockTransaction.mockRejectedValueOnce(taken());
+      saved([{ id: 7 }]);
+      (alreadySaved as jest.Mock).mockResolvedValueOnce(true);
+      await expect(createQuote(validInput(), KEY)).resolves.toEqual({ success: true, id: 7 });
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
+      expect(alreadySaved).toHaveBeenCalledWith(db, { id: 7 }, expect.objectContaining({ customer: expect.objectContaining({ companyName: "Acme Corp" }) }));
+    });
+
+    it("asks which one is meant when that says something else", async () => {
+      mockTransaction.mockRejectedValueOnce(taken());
+      saved([{ id: 7, quotationNumber: "QT-20260401-007", createdAt: new Date(1_000), updatedAt: new Date(2_000) }]);
+      (alreadySaved as jest.Mock).mockResolvedValueOnce(false);
+      await expect(createQuote(validInput(), KEY)).resolves.toMatchObject({
+        success: false,
+        code: "SAVED_BEFORE",
+        id: 7,
+        quotationNumber: "QT-20260401-007",
+        version: 1_000,
+      });
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
+    });
+
+    it("fails like any other save when that cannot be read", async () => {
+      mockTransaction.mockRejectedValueOnce(taken());
+      saved([]);
+      await expect(createQuote(validInput(), KEY)).resolves.toMatchObject({ code: "INTERNAL" });
+    });
+
+    it.each([undefined, null, 5, "", "short", `${KEY}0`, KEY.toUpperCase().replace("0", "g")])("ignores the key %p", async (key) => {
+      await expect(createQuote(validInput(), key)).resolves.toEqual({ success: true, id: 5 });
+      expect(txMock.argsOf("insert", "values")[1]).toMatchObject({ createKey: null });
+    });
+
+    it("stores a good one", async () => {
+      await createQuote(validInput(), KEY);
+      expect(txMock.argsOf("insert", "values")[1]).toMatchObject({ createKey: KEY });
     });
   });
 
@@ -171,7 +217,13 @@ describe("createQuote", () => {
         { position: 0, productName: "Widget", description: "Blue", unit: "個", quantity: 2, unitPrice: 10_000, isTaxable: true, quotationId: 5 },
         { position: 1, productName: "Shipping box", description: null, unit: null, quantity: 1, unitPrice: 5_000, isTaxable: true, quotationId: 5 },
       ]);
-      expect(event).toEqual({ quoteId: 5, type: "created", data: { quotationNumber: "QT-20260401-001" } });
+      expect(event).toEqual({
+        quoteId: 5,
+        type: "created",
+        data: { quotationNumber: "QT-20260401-001" },
+        userId: null,
+        actorName: null,
+      });
       expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
     });
 
@@ -266,6 +318,38 @@ describe("createQuote", () => {
       mockSettings.mockResolvedValue(testSettings({ money: { currency: "USD", currencyLocale: "en-US", fractionDigits: 2 } }));
       await expect(createQuote(input())).resolves.toMatchObject({ success: true });
       expect(storedQuote()).toMatchObject({ discountAmount: 5_015, taxAmount: 4_764, totalAmount: 100_049 });
+    });
+
+    it("follows the quote's own currency, not the configured one", async () => {
+      await expect(createQuote({ ...input(), currency: "USD" })).resolves.toMatchObject({ success: true });
+      expect(storedQuote()).toMatchObject({ currency: "USD", discountAmount: 5_015, totalAmount: 100_049 });
+    });
+  });
+
+  describe("currency", () => {
+    const storedCurrency = () =>
+      (txMock.argsOf("insert", "values").find((v) => "totalAmount" in (v as object)) as Record<string, unknown>)?.currency;
+
+    it("is written on every quote: the configured one unless the form says otherwise", async () => {
+      await createQuote(validInput());
+      expect(storedCurrency()).toBe("TWD");
+    });
+
+    it.each([
+      ["", "TWD"],
+      [" jpy ", "JPY"],
+    ])("%p is stored as %s", async (currency, expected) => {
+      await createQuote(validInput({ currency }));
+      expect(storedCurrency()).toBe(expected);
+    });
+
+    it("rejects a code that is not a currency", async () => {
+      await expect(createQuote(validInput({ currency: "ABC" }))).resolves.toMatchObject({
+        success: false,
+        code: "VALIDATION",
+        fieldErrors: { currency: ["invalidCurrency"] },
+      });
+      expect(mockTransaction).not.toHaveBeenCalled();
     });
   });
 });

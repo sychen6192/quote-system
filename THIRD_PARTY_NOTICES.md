@@ -17,6 +17,7 @@ Some code is adapted from [Invoify](https://github.com/al1abb/invoify). Each ada
 - `hooks/use-fit-scale.ts`
 - `hooks/use-form-draft.ts`
 - `hooks/use-media-query.ts`
+- `lib/form-drafts.ts`
 - `lib/pdf/cache.ts`
 - `lib/server/rate-limit.ts`
 - `tests/e2e/helpers.ts`
@@ -176,8 +177,7 @@ These npm packages run in production. `THIRD_PARTY_LICENSES.txt` (see above) nam
 | drizzle-orm | Apache-2.0 |
 | postgres (postgres.js) | Unlicense |
 | @react-pdf/renderer (and fontkit) | MIT |
-| @react-email/components, @react-email/render | MIT |
-| resend | MIT |
+| nodemailer | MIT-0 |
 | zod | MIT |
 | react-hook-form, @hookform/resolvers | MIT |
 | @radix-ui/react-* | MIT |

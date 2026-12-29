@@ -38,7 +38,9 @@
     "deliveryDate": "交貨日期",
     "items": "品項",
     "createdAt": "建立時間",
-    "updatedAt": "最後編輯"
+    "updatedAt": "最後編輯",
+    "viewedAt": "客戶開啟",
+    "notViewed": "尚未開啟"
   },
   "activity": {
     "title": "活動紀錄",
@@ -50,6 +52,19 @@
     "duplicated": "複製報價單",
     "unknown": "更新",
     "empty": "目前還沒有活動紀錄。",
-    "justNow": "剛剛"
+    "justNow": "剛剛",
+    "link_created": "建立客戶連結",
+    "link_removed": "停用客戶連結",
+    "viewed": "客戶開啟了報價單",
+    "accepted": "{name} 接受了報價",
+    "acceptedInPerson": "{name} 現場簽署接受",
+    "declined": "客戶婉拒了報價"
+  },
+  "answer": {
+    "accepted": "客戶已接受",
+    "declined": "客戶已婉拒",
+    "signatureOf": "{name} 的簽名",
+    "inPerson": "現場簽署",
+    "online": "線上回覆"
   }
 }

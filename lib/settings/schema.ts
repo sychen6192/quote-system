@@ -2,6 +2,8 @@
 // (zodResolver), saveSettings and the DB/env readers all use these schemas.
 // Every message is a KEY of the "Validation" i18n namespace.
 import { z } from "zod";
+import { isSupportedCurrency } from "@/lib/currencies";
+import { parsePublicUrl } from "@/lib/public-url";
 import { validateQuoteNumberPattern } from "@/lib/quote-number";
 import type { BrandingKind } from "./types";
 
@@ -25,6 +27,12 @@ export const MAX_EMAIL_LENGTH = 254;
 export const MAX_CC_EMAILS = 5;
 export const MIN_VALIDITY_DAYS = 1;
 export const MAX_VALIDITY_DAYS = 365;
+/** How mail leaves: not at all, through an SMTP server, or through Resend's API. */
+export const MAIL_TRANSPORTS = ["none", "smtp", "resend"] as const;
+export type MailTransport = (typeof MAIL_TRANSPORTS)[number];
+/** STARTTLS (587), TLS from the first byte (465), or no encryption (a relay on the LAN). */
+export const SMTP_SECURITIES = ["starttls", "tls", "none"] as const;
+export type SmtpSecurity = (typeof SMTP_SECURITIES)[number];
 export const BRAND_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 export function isSettingsSection(value: unknown): value is SettingsSection {
@@ -42,21 +50,6 @@ export function isEmail(value: string): boolean {
 
 export function isBrandColor(value: string): boolean {
   return BRAND_COLOR_RE.test(value);
-}
-
-/** ISO 4217 code that this runtime's Intl can format. */
-export function isSupportedCurrency(code: string): boolean {
-  if (!/^[A-Z]{3}$/.test(code)) return false;
-  try {
-    // Intl.NumberFormat accepts any well-formed code ("ABC"), so prefer the list.
-    if (typeof Intl.supportedValuesOf === "function") {
-      return Intl.supportedValuesOf("currency").includes(code);
-    }
-    new Intl.NumberFormat("en", { style: "currency", currency: code });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export function isSupportedLocale(tag: string): boolean {
@@ -143,6 +136,17 @@ export function isWebsite(value: string): boolean {
   return value.length <= 200 && WEBSITE_RE.test(value);
 }
 
+// A host name or IP address on its own: no scheme, path or port.
+const HOST_RE = /^(?:\[[0-9a-f:.]+\]|[\p{L}\p{N}](?:[\p{L}\p{N}_-]*[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}_-]*[\p{L}\p{N}])?)*\.?)$/iu;
+
+export function isHostName(value: string): boolean {
+  return value.length <= 253 && HOST_RE.test(value);
+}
+
+export function isPort(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= 65_535;
+}
+
 const website = () =>
   singleLine(200).refine((v) => v === "" || isWebsite(v), { error: "invalidUrl" });
 
@@ -211,6 +215,9 @@ export const settingsSectionSchemas = {
     defaultSalesperson: singleLine(100),
     showAmountInWords: z.boolean({ error: "invalidValue" }),
     footerText: multiLine(),
+    publicUrl: singleLine(200)
+      .refine((v) => v === "" || parsePublicUrl(v) !== null, { error: "invalidPublicUrl" })
+      .transform((v) => (v === "" ? "" : (parsePublicUrl(v) as string))),
   }),
   money: z.object({
     currency: z
@@ -237,6 +244,11 @@ export const settingsSectionSchemas = {
       .refine(isSupportedTimeZone, { error: "invalidTimezone" }),
   }),
   mail: z.object({
+    transport: z.enum(MAIL_TRANSPORTS, { error: "invalidValue" }),
+    smtpHost: singleLine(253).refine((v) => v === "" || isHostName(v), { error: "invalidHost" }),
+    smtpPort: numeric(z.number({ error: "invalidNumber" }).refine(isPort, { error: "invalidPort" })),
+    smtpSecurity: z.enum(SMTP_SECURITIES, { error: "invalidValue" }),
+    smtpUser: singleLine(MAX_EMAIL_LENGTH),
     senderName: singleLine(100),
     senderEmail: optionalEmail(),
     ccEmails: ccEmails(),

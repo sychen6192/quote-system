@@ -1,5 +1,6 @@
 "use server";
 
+import { isSupportedCurrency } from "@/lib/currencies";
 import { normalizeSearchQuery } from "@/lib/search-query";
 import {
   recentCustomerOptions,
@@ -55,12 +56,21 @@ export async function searchCustomers(q: unknown): Promise<SearchResult<Customer
   );
 }
 
-/** Item suggestions from past quote lines; with nothing typed, the ones used most recently. */
-export async function searchProducts(q: unknown): Promise<SearchResult<ProductOption>> {
+/**
+ * Item suggestions from the price list and past quotes, priced in the quote's
+ * `currency`; with nothing typed, the ones used most recently.
+ */
+export async function searchProducts(
+  q: unknown,
+  currency?: unknown
+): Promise<SearchResult<ProductOption>> {
+  const query = {
+    currency: typeof currency === "string" && isSupportedCurrency(currency) ? currency : undefined,
+  };
   return search(
     q,
-    (term) => searchProductOptions(term, LIMIT),
+    (term) => searchProductOptions(term, query),
     "searchProducts",
-    () => recentProductOptions(LIMIT)
+    () => recentProductOptions(query)
   );
 }

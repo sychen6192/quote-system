@@ -71,13 +71,16 @@ export function ActivityTimeline({
           <div className="text-sm font-medium leading-snug text-foreground">
             <EntryText entry={entry} />
           </div>
-          <time
-            dateTime={entry.at}
-            title={mounted ? absolute(entry.at) : undefined}
-            className="mt-0.5 block text-xs tabular-nums text-muted-foreground"
-          >
-            {relative(entry.at)}
-          </time>
+          <p className="mt-0.5 break-words text-xs text-muted-foreground">
+            {entry.actor ? <>{entry.actor} · </> : null}
+            <time
+              dateTime={entry.at}
+              title={mounted ? absolute(entry.at) : undefined}
+              className="tabular-nums"
+            >
+              {relative(entry.at)}
+            </time>
+          </p>
         </li>
       ))}
     </ol>
@@ -88,13 +91,17 @@ function EntryText({ entry }: { entry: ActivityEntry }) {
   const t = useTranslations("QuoteDetail.activity");
   switch (entry.kind) {
     case "created":
-      return t("created");
     case "updated":
-      return t("updated");
     case "duplicated":
-      return t("duplicated");
+    case "link_created":
+    case "link_removed":
+    case "viewed":
     case "unknown":
-      return t("unknown");
+      return t(entry.kind);
+    case "accepted":
+      return <span className="break-words">{t(entry.inPerson ? "acceptedInPerson" : "accepted", { name: entry.name })}</span>;
+    case "declined":
+      return <WithDetail text={t("declined")} detail={entry.comment} />;
     case "status":
       return (
         <span className="flex flex-wrap items-center gap-1.5">
@@ -110,14 +117,23 @@ function EntryText({ entry }: { entry: ActivityEntry }) {
       );
     case "emailed":
       return (
-        <span className="block">
-          <span className="break-words">{t("emailed", { to: entry.to })}</span>
-          {entry.cc.length ? (
-            <span className="mt-0.5 block break-words text-xs font-normal text-muted-foreground">
-              {t("emailedCc", { cc: entry.cc.join(", ") })}
-            </span>
-          ) : null}
-        </span>
+        <WithDetail
+          text={t("emailed", { to: entry.to })}
+          detail={entry.cc.length ? t("emailedCc", { cc: entry.cc.join(", ") }) : null}
+        />
       );
   }
+}
+
+function WithDetail({ text, detail }: { text: string; detail: string | null }) {
+  return (
+    <span className="block">
+      <span className="break-words">{text}</span>
+      {detail ? (
+        <span className="mt-0.5 block whitespace-pre-wrap break-words text-xs font-normal text-muted-foreground">
+          {detail}
+        </span>
+      ) : null}
+    </span>
+  );
 }

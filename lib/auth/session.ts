@@ -21,9 +21,17 @@ export function cleanEnv(raw: string | undefined): string {
   return v;
 }
 
-/** Password protection is on iff APP_PASSWORD is non-empty. */
-export function authEnabled(env: Env = process.env): boolean {
+/**
+ * A shared password is set. Whether signing in is needed at all, and how, also
+ * depends on user accounts: see authMode() in ./accounts.
+ */
+export function sharedPasswordSet(env: Env = process.env): boolean {
   return cleanEnv(env.APP_PASSWORD) !== "";
+}
+
+/** AUTH_SECRET is set: needed for user accounts and for saving credentials. */
+export function authSecretSet(env: Env = process.env): boolean {
+  return cleanEnv(env.AUTH_SECRET) !== "";
 }
 
 // One warning per process, even though proxy, route handlers and actions are
@@ -59,26 +67,39 @@ export function resolveAuthSecret(env: Env = process.env): string {
   return secret;
 }
 
-let cachedKey: { fingerprint: string; key: Promise<CryptoKey> } | null = null;
+type CachedKey = { fingerprint: string; key: Promise<CryptoKey> };
+
+function importKey(cache: CachedKey | null, fingerprint: string): CachedKey {
+  if (cache?.fingerprint === fingerprint) return cache;
+  return {
+    fingerprint,
+    key: crypto.subtle
+      .digest("SHA-256", enc.encode(fingerprint))
+      .then((raw) =>
+        crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, [
+          "sign",
+          "verify",
+        ])
+      ),
+  };
+}
+
+let cachedKey: CachedKey | null = null;
 
 function hmacKey(env: Env): Promise<CryptoKey> {
   // SHA-256(AUTH_SECRET \0 APP_PASSWORD): the secret gives the key entropy,
   // and mixing in the password means changing it signs everyone out.
-  const fingerprint = `${resolveAuthSecret(env)}\0${cleanEnv(env.APP_PASSWORD)}`;
-  if (cachedKey?.fingerprint !== fingerprint) {
-    cachedKey = {
-      fingerprint,
-      key: crypto.subtle
-        .digest("SHA-256", enc.encode(fingerprint))
-        .then((raw) =>
-          crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, [
-            "sign",
-            "verify",
-          ])
-        ),
-    };
-  }
+  cachedKey = importKey(cachedKey, `${resolveAuthSecret(env)}\0${cleanEnv(env.APP_PASSWORD)}`);
   return cachedKey.key;
+}
+
+let cachedUserKey: CachedKey | null = null;
+
+/** Account sessions depend on AUTH_SECRET alone; there is no key without it. */
+function userKey(env: Env): Promise<CryptoKey> {
+  if (!authSecretSet(env)) throw new Error("AUTH_SECRET is not set");
+  cachedUserKey = importKey(cachedUserKey, `quote-system/user-session/v2\0${resolveAuthSecret(env)}`);
+  return cachedUserKey.key;
 }
 
 function toBase64Url(buf: ArrayBuffer): string {
@@ -94,14 +115,27 @@ function fromBase64Url(s: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** `v1.<expUnixSeconds>.<base64url(HMAC-SHA256(key, "v1.<exp>"))>` */
+async function signed(key: Promise<CryptoKey>, payload: string): Promise<string> {
+  return `${payload}.${toBase64Url(await crypto.subtle.sign("HMAC", await key, enc.encode(payload)))}`;
+}
+
+async function signatureValid(key: Promise<CryptoKey>, payload: string, signature: string): Promise<boolean> {
+  const sig = fromBase64Url(signature);
+  // The last of 43 base64 chars carries 2 unused bits: accept only the
+  // canonical spelling so one token never has several valid forms.
+  if (toBase64Url(sig.buffer) !== signature) return false;
+  // subtle.verify compares in constant time.
+  return crypto.subtle.verify("HMAC", await key, sig, enc.encode(payload));
+}
+
+const expiry = (nowMs: number) => Math.floor(nowMs / 1000) + SESSION_TTL_SECONDS;
+
+/** Shared password: `v1.<expUnixSeconds>.<base64url(HMAC-SHA256(key, "v1.<exp>"))>` */
 export async function createSessionToken(
   nowMs: number = Date.now(),
   env: Env = process.env
 ): Promise<string> {
-  const payload = `v1.${Math.floor(nowMs / 1000) + SESSION_TTL_SECONDS}`;
-  const sig = await crypto.subtle.sign("HMAC", await hmacKey(env), enc.encode(payload));
-  return `${payload}.${toBase64Url(sig)}`;
+  return signed(hmacKey(env), `v1.${expiry(nowMs)}`);
 }
 
 const TOKEN_RE = /^(v1\.(\d{1,12}))\.([A-Za-z0-9_-]{43})$/;
@@ -111,15 +145,37 @@ export async function verifySessionToken(
   nowMs: number = Date.now(),
   env: Env = process.env
 ): Promise<boolean> {
-  if (!token) return false;
-  const m = TOKEN_RE.exec(token);
+  const m = TOKEN_RE.exec(token ?? "");
   if (!m || Number(m[2]) * 1000 <= nowMs) return false;
-  const sig = fromBase64Url(m[3]);
-  // The last of 43 base64 chars carries 2 unused bits: accept only the
-  // canonical spelling so one token never has several valid forms.
-  if (toBase64Url(sig.buffer) !== m[3]) return false;
-  // subtle.verify compares in constant time.
-  return crypto.subtle.verify("HMAC", await hmacKey(env), sig, enc.encode(m[1]));
+  return signatureValid(hmacKey(env), m[1], m[3]);
+}
+
+export type UserSession = { userId: number; version: number };
+
+/** Account: `v2.<expUnixSeconds>.<user id>.<session version>.<signature>` */
+export async function createUserSessionToken(
+  { userId, version }: UserSession,
+  nowMs: number = Date.now(),
+  env: Env = process.env
+): Promise<string> {
+  return signed(userKey(env), `v2.${expiry(nowMs)}.${userId}.${version}`);
+}
+
+const USER_TOKEN_RE = /^(v2\.(\d{1,12})\.([1-9]\d{0,9})\.([1-9]\d{0,9}))\.([A-Za-z0-9_-]{43})$/;
+
+/**
+ * Who the token was issued to. The caller still has to check that the account
+ * exists, is active and has this session version.
+ */
+export async function readUserSessionToken(
+  token: string | undefined | null,
+  nowMs: number = Date.now(),
+  env: Env = process.env
+): Promise<UserSession | null> {
+  const m = USER_TOKEN_RE.exec(token ?? "");
+  if (!m || Number(m[2]) * 1000 <= nowMs || !authSecretSet(env)) return null;
+  if (!(await signatureValid(userKey(env), m[1], m[5]))) return null;
+  return { userId: Number(m[3]), version: Number(m[4]) };
 }
 
 /** Constant-time password check: compares HMACs, never the raw strings. */
@@ -154,9 +210,7 @@ function randomDeviceId(): string {
 
 /** `d1.<id>.<base64url(HMAC-SHA256(key, "d1.<id>"))>`; a new id when none is given. */
 export async function createDeviceToken(id?: string, env: Env = process.env): Promise<string> {
-  const payload = `d1.${id ?? randomDeviceId()}`;
-  const sig = await crypto.subtle.sign("HMAC", await hmacKey(env), enc.encode(payload));
-  return `${payload}.${toBase64Url(sig)}`;
+  return signed(hmacKey(env), `d1.${id ?? randomDeviceId()}`);
 }
 
 /** The device id of a valid token, else null. */
@@ -164,13 +218,31 @@ export async function verifyDeviceToken(
   token: string | undefined | null,
   env: Env = process.env
 ): Promise<string | null> {
-  if (!token) return null;
-  const m = DEVICE_RE.exec(token);
+  const m = DEVICE_RE.exec(token ?? "");
   if (!m) return null;
-  const sig = fromBase64Url(m[3]);
-  if (toBase64Url(sig.buffer) !== m[3]) return null;
-  const ok = await crypto.subtle.verify("HMAC", await hmacKey(env), sig, enc.encode(m[1]));
-  return ok ? m[2] : null;
+  return (await signatureValid(hmacKey(env), m[1], m[3])) ? m[2] : null;
+}
+
+/** With accounts, a device is known for one of them: signing in as yourself does not vouch for guesses at a colleague's password. */
+export type UserDevice = { userId: number; id: string };
+
+const USER_DEVICE_RE = /^(d2\.([1-9]\d{0,9})\.([A-Za-z0-9_-]{22}))\.([A-Za-z0-9_-]{43})$/;
+
+/** `d2.<user id>.<id>.<signature>`; a new id when none is given. */
+export async function createUserDeviceToken(
+  { userId, id }: { userId: number; id?: string },
+  env: Env = process.env
+): Promise<string> {
+  return signed(userKey(env), `d2.${userId}.${id ?? randomDeviceId()}`);
+}
+
+export async function readUserDeviceToken(
+  token: string | undefined | null,
+  env: Env = process.env
+): Promise<UserDevice | null> {
+  const m = USER_DEVICE_RE.exec(token ?? "");
+  if (!m || !authSecretSet(env)) return null;
+  return (await signatureValid(userKey(env), m[1], m[4])) ? { userId: Number(m[2]), id: m[3] } : null;
 }
 
 export type DeviceCookieOptions = {

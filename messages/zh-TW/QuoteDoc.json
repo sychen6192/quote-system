@@ -46,5 +46,6 @@
   "companySignature": "公司核章",
   "signatureDate": "簽章／日期",
   "page": "第 {current} 頁／共 {total} 頁",
-  "editField": "點一下即可編輯"
+  "editField": "點一下即可編輯",
+  "signatureOf": "{name} 的簽名"
 }

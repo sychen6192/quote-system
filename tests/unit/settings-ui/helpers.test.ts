@@ -157,7 +157,7 @@ describe("brand colour", () => {
 
   it("builds preview tokens, including for the default colour", () => {
     expect(brandPreviewVars("#1D4ED8", "light")).toMatchObject({ "--primary": "224 76% 48%" });
-    expect(brandPreviewVars("#1D4ED8", "dark")).toMatchObject({ "--primary": "217 91% 62%" });
+    expect(brandPreviewVars("#1D4ED8", "dark")).toMatchObject({ "--primary": "217 91% 64%" });
     const teal = brandPreviewVars("#0F766E", "light");
     expect(teal?.["--primary"]).toMatch(/^\d+ \d+% \d+%$/);
     expect(Object.keys(teal ?? {})).toEqual(

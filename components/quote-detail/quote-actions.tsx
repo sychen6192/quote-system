@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Copy,
   Download,
+  Link2,
   MoreHorizontal,
   Pencil,
   Printer,
@@ -42,7 +43,8 @@ const duplicateHref = (id: number) => ({ pathname: "/quotes/new", query: { from:
  */
 export function QuoteToolbar({ className }: { className?: string }) {
   const t = useTranslations("QuoteActions");
-  const { quote, displayStatus, downloadHref, pdfDownloaded, openSendDialog, changeStatus } = useQuoteDetail();
+  const { quote, displayStatus, downloadHref, pdfDownloaded, openSendDialog, openLinkDialog, changeStatus } =
+    useQuoteDetail();
   const awaitingAnswer = displayStatus === "sent";
 
   return (
@@ -64,6 +66,10 @@ export function QuoteToolbar({ className }: { className?: string }) {
         <Send aria-hidden="true" />
         {t("sendEmail")}
       </Button>
+      <Button variant="outline" onClick={openLinkDialog}>
+        <Link2 aria-hidden="true" />
+        {t("customerLink")}
+      </Button>
       <StatusMenu />
       <Button asChild variant="outline">
         <Link href={editHref(quote.id)}>
@@ -80,11 +86,12 @@ function StatusMenu() {
   const t = useTranslations("QuoteActions");
   const tStatus = useTranslations("Status");
   const { status, statusPending, changeStatus } = useQuoteDetail();
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" aria-busy={statusPending || undefined}>
+        <Button ref={triggerRef} variant="outline" aria-busy={statusPending || undefined}>
           <StatusDot status={status} />
           <span className="sr-only">{t("status.change")}: </span>
           {tStatus(status)}
@@ -93,7 +100,11 @@ function StatusMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{t("status.change")}</DropdownMenuLabel>
-        <StatusMenuItems value={status} onChange={changeStatus} itemClassName="py-2" />
+        <StatusMenuItems
+          value={status}
+          onChange={(next) => changeStatus(next, triggerRef)}
+          itemClassName="py-2"
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -231,8 +242,17 @@ function MoreSheet({
 }) {
   const t = useTranslations("QuoteActions");
   const tStatus = useTranslations("Status");
-  const { quote, status, displayStatus, changeStatus, openSendDialog, share, print, openDeleteDialog } =
-    useQuoteDetail();
+  const {
+    quote,
+    status,
+    displayStatus,
+    changeStatus,
+    openSendDialog,
+    openLinkDialog,
+    share,
+    print,
+    openDeleteDialog,
+  } = useQuoteDetail();
 
   // Close first, then act: the print dialog / share sheet / confirmation
   // should not open on top of this sheet.
@@ -257,6 +277,9 @@ function MoreSheet({
               {t("sendEmail")}
             </SheetAction>
           ) : null}
+          <SheetAction icon={<Link2 aria-hidden="true" />} onClick={run(openLinkDialog)}>
+            {t("customerLink")}
+          </SheetAction>
           <Link
             href={editHref(quote.id)}
             onClick={() => onOpenChange(false)}
@@ -297,7 +320,7 @@ function MoreSheet({
                   type="button"
                   aria-pressed={current}
                   onClick={() => {
-                    if (!current) changeStatus(value);
+                    if (!current) changeStatus(value, returnFocusRef);
                     onOpenChange(false);
                   }}
                   className={cn(

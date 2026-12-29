@@ -12,13 +12,18 @@
   "status": {
     "change": "Change status",
     "changed": "Marked as {status}",
+    "changedMeanwhile": "This quote has just changed. Check it, then try again.",
     "undo": "Undo",
     "sentPrompt": "Sent {number} to the customer?",
     "markSent": "Mark as sent",
     "markAccepted": "Mark as accepted",
     "markAcceptedShort": "Mark accepted",
     "failed": "Couldn't change the status. Please try again.",
-    "notFound": "This quote no longer exists."
+    "notFound": "This quote no longer exists.",
+    "signed": {
+      "title": "{name} has signed this quote",
+      "description": "Changing the status voids the signature. This cannot be undone."
+    }
   },
   "shareSheet": {
     "title": "Quotation {number}",
@@ -31,6 +36,7 @@
   "email": {
     "title": "Send quotation",
     "description": "{number} is attached as a PDF.",
+    "rejected": "This quote was declined. Sending it puts it back to “Sent”.",
     "descriptionDisabled": "Download the PDF and send it from your own email.",
     "to": "To",
     "toPlaceholder": "name@company.com",
@@ -50,10 +56,11 @@
     "cancel": "Cancel",
     "success": "Quotation sent to {email}",
     "successDraft": "Its status is now Sent.",
+    "ccRefused": "The mail server refused the copy to {emails}.",
     "retry": "Retry",
     "errors": {
       "rateLimited": "Too many emails in a short time. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
-      "sendFailed": "The email couldn't be sent. Check the email settings, then try again.",
+      "sendFailed": "The email couldn't be sent. Please try again.",
       "noRecipient": "Add the recipient's email address.",
       "mailDisabled": "Email sending isn't set up.",
       "notFound": "This quote no longer exists.",
@@ -61,7 +68,45 @@
     },
     "disabled": {
       "title": "Email isn't set up yet",
-      "settings": "Email settings"
+      "settings": "Email settings",
+      "askAdmin": "Ask an administrator to set it up."
+    },
+    "link": "Include a link to view and sign online"
+  },
+  "customerLink": "Customer link",
+  "link": {
+    "title": "Customer link",
+    "description": "Your customer can read this quote, sign to accept it or decline. No sign-in needed.",
+    "create": "Create link",
+    "marksSent": "The quote will be marked as sent.",
+    "address": "Address",
+    "copy": "Copy",
+    "copied": "Link copied",
+    "open": "Open",
+    "share": "Share",
+    "shareTitle": "Quote {number}",
+    "shareText": "Quote {number} from {company}",
+    "notViewed": "Your customer has not opened it yet.",
+    "viewed": "{count, plural, one {Opened once by your customer, on {time}.} other {Opened # times by your customer, last on {time}.}}",
+    "privateAddress": "Only devices on your own network can open this address, so your customer may not be able to.",
+    "setPublicUrl": "Set the public address",
+    "closed": {
+      "draft": "Your customer cannot see a draft. Copying or sharing the link marks it as sent.",
+      "rejected": "This quote was declined. Copying or sharing the link puts it back to “Sent”."
+    },
+    "expired": "This quote has expired, so your customer cannot accept it.",
+    "extend": "Extend it",
+    "remove": "Turn off link",
+    "removeWarning": "The link your customer has will stop working. If you create one again, it gets a new address.",
+    "removed": "Link turned off",
+    "cancel": "Cancel",
+    "close": "Close",
+    "failed": "Something went wrong. Please try again.",
+    "notFound": "This quote no longer exists.",
+    "blocked": {
+      "signInOff": "Set up sign-in first. Without it, anyone with the link could open the whole app too.",
+      "users": "Create user accounts",
+      "noSecret": "The server has no AUTH_SECRET set, so links cannot be created."
     }
   }
 }

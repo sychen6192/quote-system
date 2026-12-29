@@ -26,14 +26,46 @@ export async function readForm(req: Request): Promise<FormData> {
   }
 }
 
+/** JSON body of at most `maxBytes`; undefined when it is missing, larger or not JSON. */
+export async function readJson(req: Request, maxBytes: number): Promise<unknown> {
+  if (!req.body) return undefined;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    // Counted while reading: a chunked request announces no length.
+    for await (const chunk of req.body as unknown as AsyncIterable<Uint8Array>) {
+      size += chunk.byteLength;
+      if (size > maxBytes) return undefined;
+      chunks.push(chunk);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
 export function formString(form: FormData, name: string): string {
   const v = form.get(name);
   return typeof v === "string" ? v : "";
 }
 
+/** The browser is on HTTPS, as reported by the reverse proxy (Next sets the header itself without one). */
+export function forwardedHttps(headers: { get(name: string): string | null }): boolean {
+  return headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() === "https";
+}
+
+/** The origin the browser used to get here, as told by the reverse proxy or the Host header. */
+export function requestOrigin(headers: { get(name: string): string | null }): string | null {
+  const host = (headers.get("x-forwarded-host") ?? headers.get("host") ?? "").split(",")[0].trim();
+  try {
+    return new URL(`${forwardedHttps(headers) ? "https" : "http"}://${host}`).origin;
+  } catch {
+    return null;
+  }
+}
+
 export function isHttpsRequest(req: NextRequest): boolean {
-  const proto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
-  return proto === "https" || req.nextUrl.protocol === "https:";
+  return forwardedHttps(req.headers) || req.nextUrl.protocol === "https:";
 }
 
 /** Form field → path of `fromPath` → language cookie (NEXT_LOCALE) → default. */

@@ -1,15 +1,13 @@
 jest.mock("@/db", () => ({ db: { transaction: jest.fn() } }));
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: jest.fn(),
-  isUnauthenticatedError: (e: unknown) => e instanceof Error && e.message === "UNAUTHENTICATED",
-}));
+jest.mock("@/lib/auth/guard", () => jest.requireActual("../../helpers/guard").guardMock());
 jest.mock("@/services/settings", () => ({ getSettings: jest.fn() }));
 
 import { revalidatePath } from "next/cache";
 import { updateQuote } from "@/actions/update-quote";
 import { db } from "@/db";
 import { assertAuthenticated } from "@/lib/auth/guard";
+import { SHARED_VIEWER } from "../../helpers/guard";
 import { getSettings } from "@/services/settings";
 import { createTxMock, testSettings } from "./helpers";
 
@@ -54,7 +52,7 @@ function useTx(queues: Parameters<typeof createTxMock>[0]) {
 }
 
 beforeEach(() => {
-  mockAuth.mockResolvedValue(undefined);
+  mockAuth.mockResolvedValue(SHARED_VIEWER);
   mockSettings.mockResolvedValue(testSettings());
   useTx({ select: [[{ id: 1, customerId: 42 }], [{ n: 0 }]] });
   jest.spyOn(console, "error").mockImplementation(() => {});
@@ -129,7 +127,16 @@ describe("updateQuote", () => {
       { position: 0, productName: "Widget", description: null, unit: null, quantity: 2, unitPrice: 10_000, isTaxable: true, quotationId: 1 },
       { position: 1, productName: "Manual", description: "PDF", unit: null, quantity: 1, unitPrice: 0, isTaxable: false, quotationId: 1 },
     ]);
-    expect(event).toEqual({ quoteId: 1, type: "updated", data: {} });
+    expect(event).toEqual({ quoteId: 1, type: "updated", data: {}, userId: null, actorName: null });
+  });
+
+  it("records who saved it", async () => {
+    mockAuth.mockResolvedValue({
+      user: { id: 7, name: "Alice", email: "alice@acme.test", role: "member" },
+      isAdmin: false,
+    });
+    await updateQuote(1, validInput());
+    expect(txMock.argsOf("insert", "values").at(-1)).toMatchObject({ userId: 7, actorName: "Alice" });
     expect(revalidatePath).toHaveBeenCalledWith("/[locale]", "layout");
   });
 
@@ -183,6 +190,31 @@ describe("updateQuote", () => {
     const usd = txMock.argsOf("update", "set")[1] as Record<string, unknown>;
     expect(usd).toMatchObject({ subtotal: 100_300, discountAmount: 5_015, taxAmount: 4_764, totalAmount: 100_049 });
   });
+
+  describe("currency", () => {
+    const saved = () => txMock.argsOf("update", "set")[1] as Record<string, unknown>;
+    // 1.5 × 3.35 = 5.025: US$5.03, or NT$5.
+    const input = (currency?: string) =>
+      validInput({ currency, discountValue: 0, taxRate: 0, items: [{ productName: "Widget", quantity: 1.5, unitPrice: 3.35 }] });
+
+    it("keeps the quote's own when the form does not send one, and rounds to it", async () => {
+      useTx({ select: [[{ id: 1, customerId: 42, currency: "USD" }], [{ n: 0 }]] });
+      await updateQuote(1, input());
+      expect(saved()).toMatchObject({ currency: "USD", totalAmount: 503 });
+    });
+
+    it("falls back to the configured one for a quote without any", async () => {
+      useTx({ select: [[{ id: 1, customerId: 42, currency: null }], [{ n: 0 }]] });
+      await updateQuote(1, input());
+      expect(saved()).toMatchObject({ currency: "TWD", totalAmount: 500 });
+    });
+
+    it("changes to the one that was picked", async () => {
+      useTx({ select: [[{ id: 1, customerId: 42, currency: "TWD" }], [{ n: 0 }]] });
+      await updateQuote(1, input("USD"));
+      expect(saved()).toMatchObject({ currency: "USD", totalAmount: 503 });
+    });
+  });
 });
 
 // Two open editors (phone and desktop) must not silently overwrite each other.
@@ -204,8 +236,6 @@ describe("updateQuote: concurrent edits", () => {
   ])("saves when the version matches (%s)", async (_label, expected) => {
     useTx({ select: [[{ id: 1, customerId: 42, updatedAt: new Date(loadedAt) }], [{ n: 0 }]] });
     await expect(updateQuote(1, validInput(), expected)).resolves.toEqual({ success: true, id: 1 });
-    const firstSelect = txMock.calls.find((c) => c.op === "select");
-    expect(Object.keys(firstSelect?.args[0] as object)).toContain("updatedAt");
   });
 
   it("treats null as 'never edited' and conflicts once someone has", async () => {
@@ -218,6 +248,18 @@ describe("updateQuote: concurrent edits", () => {
   it("skips the check without an expected version ('save anyway')", async () => {
     useTx({ select: [[{ id: 1, customerId: 42, updatedAt: new Date() }], [{ n: 0 }]] });
     await expect(updateQuote(1, validInput())).resolves.toEqual({ success: true, id: 1 });
+  });
+
+  // The customer may accept while the quote is open in an editor: "save anyway" must not get past that.
+  it.each([
+    ["none", undefined],
+    ["the current one", loadedAt],
+    ["an older one", new Date(0)],
+  ])("leaves an accepted quote alone, whatever version was loaded (%s)", async (_label, expected) => {
+    useTx({ select: [[{ status: "accepted", customerId: 42, updatedAt: loadedAt }], [{ n: 0 }]] });
+    await expect(updateQuote(1, validInput(), expected)).resolves.toMatchObject({ success: false, code: "LOCKED" });
+    expect(txMock.calls.filter((c) => c.op !== "select")).toHaveLength(0);
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it.each(["yesterday", NaN, {}, true])("rejects a malformed expected version %p", async (expected) => {

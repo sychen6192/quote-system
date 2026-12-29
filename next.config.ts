@@ -31,6 +31,7 @@ const nextConfig: NextConfig = {
       "node_modules/typescript/**", // build-time only (next.config.ts)
       "node_modules/sharp/**",
       "node_modules/@img/**",
+      "node_modules/@next/safe-image-optimization*/**",
     ],
   },
   // Read at runtime via process.cwd() paths the tracer cannot always follow:

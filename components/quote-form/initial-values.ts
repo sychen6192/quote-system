@@ -9,6 +9,8 @@ export type QuoteDefaults = {
   /** YYYY-MM-DD in the business timezone */
   today: string;
   validityDays: number;
+  /** the configured one */
+  currency: string;
   /** percent */
   taxRate: number;
   salesperson: string;
@@ -36,6 +38,7 @@ export function newQuoteValues(defaults: QuoteDefaults): QuoteFormValues {
     paymentMethod: "",
     shippingMethod: "",
     shippingDate: "",
+    currency: defaults.currency,
     taxRate: defaults.taxRate,
     discountType: "amount",
     discountValue: 0,
@@ -65,7 +68,7 @@ export function duplicateQuoteValues(
 
 /**
  * ?customer=<name>: the bill-to block from the company's newest quote, and
- * that quote's payment terms and delivery method where it had them.
+ * that quote's payment terms, delivery method and currency where it had them.
  */
 export function withCustomer(values: QuoteFormValues, customer: CustomerOption): QuoteFormValues {
   return {
@@ -78,5 +81,6 @@ export function withCustomer(values: QuoteFormValues, customer: CustomerOption):
     address: customer.address ?? "",
     paymentMethod: customer.paymentMethod || values.paymentMethod,
     shippingMethod: customer.shippingMethod || values.shippingMethod,
+    currency: customer.currency || values.currency,
   };
 }

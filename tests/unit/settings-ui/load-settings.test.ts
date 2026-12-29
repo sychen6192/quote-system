@@ -3,16 +3,18 @@
 const getSettings = jest.fn();
 const getBrandingStatus = jest.fn();
 const getSettingsProvenance = jest.fn();
-const assertAuthenticated = jest.fn();
+const assertAdmin = jest.fn();
+const authMode = jest.fn();
+const listUsers = jest.fn();
 
 jest.mock("@/services/settings", () => ({
   getSettings: (...args: unknown[]) => getSettings(...args),
   getBrandingStatus: (...args: unknown[]) => getBrandingStatus(...args),
   getSettingsProvenance: (...args: unknown[]) => getSettingsProvenance(...args),
 }));
-jest.mock("@/lib/auth/guard", () => ({
-  assertAuthenticated: (...args: unknown[]) => assertAuthenticated(...args),
-}));
+jest.mock("@/lib/auth/guard", () => ({ assertAdmin: () => assertAdmin() }));
+jest.mock("@/lib/auth/accounts", () => ({ authMode: () => authMode() }));
+jest.mock("@/services/users", () => ({ listUsers: () => listUsers() }));
 // Fails the suite if the loader still queries the database itself.
 jest.mock("@/db", () => {
   throw new Error("load-settings must not import the database");
@@ -37,7 +39,8 @@ beforeEach(() => {
     storeUnavailable: false,
     sources: {},
   });
-  assertAuthenticated.mockResolvedValue(undefined);
+  assertAdmin.mockResolvedValue({ user: null, isAdmin: true });
+  authMode.mockResolvedValue("password");
 });
 
 describe("loadSettingsPageData", () => {
@@ -67,9 +70,20 @@ describe("loadSettingsPageData", () => {
     expect(data.meta.company.name.source).toBe("env");
   });
 
-  it("loads nothing for a signed-out request", async () => {
-    assertAuthenticated.mockRejectedValueOnce(new Error("UNAUTHENTICATED"));
-    await expect(loadSettingsPageData()).rejects.toThrow("UNAUTHENTICATED");
+  it("lists the users once there are accounts", async () => {
+    expect(await loadSettingsPageData()).toMatchObject({ authMode: "password", users: [], viewerId: null });
+    expect(listUsers).not.toHaveBeenCalled();
+
+    const alice = { id: 7, name: "Alice", email: "alice@acme.test", role: "admin" };
+    assertAdmin.mockResolvedValue({ user: alice, isAdmin: true });
+    authMode.mockResolvedValue("accounts");
+    listUsers.mockResolvedValue([alice]);
+    expect(await loadSettingsPageData()).toMatchObject({ authMode: "accounts", users: [alice], viewerId: 7 });
+  });
+
+  it.each(["UNAUTHENTICATED", "FORBIDDEN"])("loads nothing when the request is %s", async (reason) => {
+    assertAdmin.mockRejectedValueOnce(new Error(reason));
+    await expect(loadSettingsPageData()).rejects.toThrow(reason);
     expect(getSettings).not.toHaveBeenCalled();
     expect(getSettingsProvenance).not.toHaveBeenCalled();
     expect(getBrandingStatus).not.toHaveBeenCalled();

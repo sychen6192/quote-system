@@ -1,5 +1,6 @@
 // Adapted from Invoify (https://github.com/al1abb/invoify), MIT License, Copyright (c) 2023 Ali Abbasov.
 import { expect, type Page } from "@playwright/test";
+import form from "../../messages/en/QuoteForm.json";
 
 export const LOCALES = ["en", "zh-TW"] as const;
 
@@ -17,9 +18,9 @@ export function collectProblems(page: Page): string[] {
     if (msg.type() !== "error") return;
     const text = msg.text();
     if (text.includes("Failed to load resource")) return;
-    problems.push(`console: ${text}`);
+    problems.push(`console on ${page.url()}: ${text}`);
   });
-  page.on("pageerror", (err) => problems.push(`pageerror: ${err.message}`));
+  page.on("pageerror", (err) => problems.push(`pageerror on ${page.url()}: ${err.message}`));
   page.on("response", (res) => {
     if (res.status() < 400) return;
     problems.push(`http ${res.status()}: ${res.request().method()} ${res.url()}`);
@@ -75,4 +76,44 @@ export async function expectNoHorizontalOverflow(page: Page, label: string): Pro
 export async function settle(page: Page, ms = 1000): Promise<void> {
   await page.waitForLoadState("load");
   await page.waitForTimeout(ms);
+}
+
+export const toast = (page: Page, text: string) => page.locator("[data-sonner-toast]").filter({ hasText: text });
+
+/** One for each draft that is offered in the quote editor. */
+export const draftBanner = (page: Page) => page.getByRole("region", { name: form.banners.draftTitle });
+
+/** Opens a new quote and fills in what it needs. */
+export async function fillQuote(page: Page, company: string): Promise<void> {
+  await page.goto("/en/quotes/new");
+  await page.locator('[name="companyName"]').fill(company);
+  const salesperson = page.locator('[name="salesperson"]');
+  if ((await salesperson.inputValue()) === "") await salesperson.fill("E2E Sales");
+  await page.locator('[name="items.0.productName"]').fill("Leak probe");
+  await page.locator('[name="items.0.unitPrice"]').fill("100");
+}
+
+/** Types into a field of the first item, which is folded up on phones. */
+export async function fillItem(page: Page, field: "unitPrice" | "quantity", value: string): Promise<void> {
+  const input = page.locator(`[name="items.0.${field}"]`);
+  const folded = page.getByRole("button", { name: /^Edit item 1/ });
+  await expect(input.or(folded).filter({ visible: true }).first()).toBeVisible();
+  // A tap before the page has hydrated does nothing: retry it.
+  await expect(async () => {
+    if (!(await input.isVisible())) await folded.click({ timeout: 1_000 });
+    await expect(input).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await input.fill(value);
+}
+
+/** Saves what is open in the editor. */
+export const save = (page: Page) =>
+  page.getByRole("button", { name: /^Save( changes| quote)?$/ }).filter({ visible: true }).first().click();
+
+/** Creates a quote through the editor and returns its id (the page ends on the quote). */
+export async function createQuote(page: Page, company: string): Promise<number> {
+  await fillQuote(page, company);
+  await save(page);
+  await page.waitForURL(/\/en\/quotes\/\d+$/, { timeout: 20_000 });
+  return Number(new URL(page.url()).pathname.split("/").pop());
 }

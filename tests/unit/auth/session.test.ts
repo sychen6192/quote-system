@@ -2,14 +2,19 @@ import {
   DEVICE_TTL_SECONDS,
   MIN_AUTH_SECRET_LENGTH,
   SESSION_TTL_SECONDS,
-  authEnabled,
+  authSecretSet,
   cleanEnv,
   createDeviceToken,
   createSessionToken,
+  createUserDeviceToken,
+  createUserSessionToken,
   deviceCookieOptions,
   passwordMatches,
+  readUserDeviceToken,
+  readUserSessionToken,
   resolveAuthSecret,
   sessionCookieOptions,
+  sharedPasswordSet,
   verifyDeviceToken,
   verifySessionToken,
 } from "@/lib/auth/session";
@@ -29,7 +34,7 @@ beforeEach(() => {
 });
 afterEach(() => warn.mockRestore());
 
-describe("cleanEnv / authEnabled", () => {
+describe("cleanEnv / sharedPasswordSet / authSecretSet", () => {
   it("strips whitespace and one layer of matching quotes", () => {
     expect(cleanEnv(undefined)).toBe("");
     expect(cleanEnv("  pw  ")).toBe("pw");
@@ -38,12 +43,13 @@ describe("cleanEnv / authEnabled", () => {
     expect(cleanEnv(`"pw'`)).toBe(`"pw'`);
   });
 
-  it("is enabled only for a non-empty APP_PASSWORD", () => {
-    expect(authEnabled({})).toBe(false);
-    expect(authEnabled({ APP_PASSWORD: "" })).toBe(false);
-    expect(authEnabled({ APP_PASSWORD: "   " })).toBe(false);
-    expect(authEnabled({ APP_PASSWORD: '""' })).toBe(false);
-    expect(authEnabled({ APP_PASSWORD: "x" })).toBe(true);
+  it("take only a non-empty value for set", () => {
+    for (const blank of [undefined, "", "   ", '""']) {
+      expect(sharedPasswordSet({ APP_PASSWORD: blank })).toBe(false);
+      expect(authSecretSet({ AUTH_SECRET: blank })).toBe(false);
+    }
+    expect(sharedPasswordSet({ APP_PASSWORD: "x" })).toBe(true);
+    expect(authSecretSet({ AUTH_SECRET: "x" })).toBe(true);
   });
 });
 
@@ -159,6 +165,78 @@ describe("sessionCookieOptions", () => {
       maxAge: 60 * 60 * 24 * 30,
     });
     expect(sessionCookieOptions(true).secure).toBe(true);
+  });
+});
+
+describe("account sessions", () => {
+  const user = { userId: 7, version: 3 };
+
+  it("round-trips who it belongs to", async () => {
+    const token = await createUserSessionToken(user, Date.now(), env());
+    expect(token).toMatch(/^v2\.\d+\.7\.3\.[A-Za-z0-9_-]{43}$/);
+    expect(await readUserSessionToken(token, Date.now(), env())).toEqual(user);
+  });
+
+  it("survives a change of the shared password, but not of AUTH_SECRET", async () => {
+    const token = await createUserSessionToken(user, Date.now(), env());
+    expect(await readUserSessionToken(token, Date.now(), env({ APP_PASSWORD: "other" }))).toEqual(user);
+    expect(await readUserSessionToken(token, Date.now(), env({ AUTH_SECRET: "f".repeat(32) }))).toBeNull();
+  });
+
+  it("expires after the session lifetime", async () => {
+    const now = Date.now();
+    const token = await createUserSessionToken(user, now, env());
+    expect(await readUserSessionToken(token, now + (SESSION_TTL_SECONDS - 5) * 1000, env())).toEqual(user);
+    expect(await readUserSessionToken(token, now + (SESSION_TTL_SECONDS + 1) * 1000, env())).toBeNull();
+  });
+
+  it("rejects a token whose user, version, expiry or signature was changed", async () => {
+    const [v, exp, id, version, sig] = (await createUserSessionToken(user, Date.now(), env())).split(".");
+    for (const bad of [
+      undefined,
+      null,
+      "",
+      `${v}.${exp}.8.${version}.${sig}`,
+      `${v}.${exp}.${id}.4.${sig}`,
+      `${v}.${Number(exp) + 1}.${id}.${version}.${sig}`,
+      `${v}.${exp}.${id}.${version}.${sig.replace(/^./, (c) => (c === "A" ? "B" : "A"))}`,
+      `${v}.${exp}.0${id}.${version}.${sig}`,
+      `v1.${exp}.${sig}`,
+    ]) {
+      expect(await readUserSessionToken(bad, Date.now(), env())).toBeNull();
+    }
+  });
+
+  it("does not exist without AUTH_SECRET: APP_PASSWORD alone must not be able to forge one", async () => {
+    const bare = { APP_PASSWORD: "s3cret" };
+    await expect(createUserSessionToken(user, Date.now(), bare)).rejects.toThrow("AUTH_SECRET");
+    const token = await createUserSessionToken(user, Date.now(), env());
+    expect(await readUserSessionToken(token, Date.now(), bare)).toBeNull();
+  });
+
+  it("is not interchangeable with the shared password's session", async () => {
+    const shared = await createSessionToken(Date.now(), env());
+    const own = await createUserSessionToken(user, Date.now(), env());
+    expect(await readUserSessionToken(shared, Date.now(), env())).toBeNull();
+    expect(await verifySessionToken(own, Date.now(), env())).toBe(false);
+  });
+});
+
+describe("account device tokens", () => {
+  it("name the account they are known for", async () => {
+    const token = await createUserDeviceToken({ userId: 7 }, env());
+    const device = await readUserDeviceToken(token, env());
+    expect(device).toEqual({ userId: 7, id: token.split(".")[2] });
+    expect(await createUserDeviceToken(device!, env())).toBe(token);
+  });
+
+  it("cannot be passed off as another account's, or as a shared-password device", async () => {
+    const token = await createUserDeviceToken({ userId: 7 }, env());
+    const [v, , id, sig] = token.split(".");
+    expect(await readUserDeviceToken(`${v}.8.${id}.${sig}`, env())).toBeNull();
+    expect(await verifyDeviceToken(token, env())).toBeNull();
+    expect(await readUserDeviceToken(await createDeviceToken(undefined, env()), env())).toBeNull();
+    expect(await readUserDeviceToken(token, { APP_PASSWORD: "s3cret" })).toBeNull();
   });
 });
 

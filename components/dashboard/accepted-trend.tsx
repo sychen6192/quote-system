@@ -18,6 +18,7 @@ export function AcceptedTrend({ model, className }: { model: TrendModel; classNa
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
 
   const { bars, ticks } = model;
+  const range = { months: bars.length, currency: model.currency ?? "none" };
   const last = bars.length - 1;
   const active = hovered ?? focused;
   const shown = active === null ? null : bars[active];
@@ -44,7 +45,7 @@ export function AcceptedTrend({ model, className }: { model: TrendModel; classNa
     <div className={cn("@container", className)}>
       <p className="flex items-baseline justify-between gap-3 text-sm">
         <span className="truncate text-muted-foreground">
-          {shown ? `${shown.name} · ${t("quotes", { count: shown.count })}` : t("range", { months: bars.length })}
+          {shown ? `${shown.name} · ${t("quotes", { count: shown.count })}` : t("range", range)}
         </span>
         <span className="money font-semibold text-foreground">{shown ? shown.amount : model.total}</span>
       </p>
@@ -82,7 +83,7 @@ export function AcceptedTrend({ model, className }: { model: TrendModel; classNa
           ) : null}
           <div
             role="group"
-            aria-label={t("chart", { months: bars.length })}
+            aria-label={t("chart", range)}
             className="absolute inset-0 grid"
             style={columns}
             onKeyDown={onKeyDown}

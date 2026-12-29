@@ -2,21 +2,18 @@ import {
   collectErrorPaths,
   emptyItem,
   formTotals,
+  hasPrices,
   isFormPath,
-  lenientNumber,
   mapServerFieldErrors,
   moneyBreakParts,
-  normalizeDecimalInput,
-  roundToDisplayed,
+  nameOfDraft,
   previewFieldToFormPath,
   quoteDraftKey,
   quoteDraftPrefix,
   sectionForPath,
   sectionStates,
   shiftValidUntil,
-  toNumberOrNaN,
   trailingBlankItemIndexes,
-  SEEDED_DRAFT_PREFIX,
 } from "@/components/quote-form/form-model";
 import { quoteRecordValues } from "@/lib/quote-view";
 import { quoteFormSchema, type QuoteFormValues } from "@/lib/schemas/quote";
@@ -44,37 +41,6 @@ const base: QuoteFormValues = {
   terms: "",
 };
 
-describe("normalizeDecimalInput", () => {
-  it.each([
-    ["１２３", "123"],
-    ["１２．５", "12.5"],
-    ["1,234,567.50", "1234567.50"],
-    ["1，234", "1234"],
-    ["1,5", "1.5"],
-    [" 42 ", "42"],
-    ["－3", "-3"],
-    ["abc", "abc"],
-    ["", ""],
-  ])("%p → %p", (input, expected) => {
-    expect(normalizeDecimalInput(input)).toBe(expected);
-  });
-});
-
-describe("toNumberOrNaN / lenientNumber", () => {
-  it("parses numbers and IME input", () => {
-    expect(toNumberOrNaN(2.5)).toBe(2.5);
-    expect(toNumberOrNaN("２.５")).toBe(2.5);
-    expect(toNumberOrNaN("1,200")).toBe(1200);
-  });
-  it("is NaN for empty or junk, which lenientNumber turns into 0", () => {
-    expect(toNumberOrNaN("")).toBeNaN();
-    expect(toNumberOrNaN(undefined)).toBeNaN();
-    expect(toNumberOrNaN("abc")).toBeNaN();
-    expect(lenientNumber("abc")).toBe(0);
-    expect(lenientNumber(null)).toBe(0);
-  });
-});
-
 describe("formTotals", () => {
   it("matches what the server stores for the same input", () => {
     const values: QuoteFormValues = {
@@ -90,7 +56,7 @@ describe("formTotals", () => {
       ],
     };
     const parsed = quoteFormSchema.parse(values);
-    expect(formTotals(values)).toEqual(quoteRecordValues(parsed).totals);
+    expect(formTotals(values)).toEqual(quoteRecordValues(parsed, { currency: "USD" }).totals);
   });
 
   it("treats half-typed values leniently", () => {
@@ -244,8 +210,7 @@ describe("draft keys", () => {
 });
 
 describe("draft keys of create forms", () => {
-  // A blank quote, a duplicate and a customer-prefilled quote must never
-  // autosave over each other's unsaved draft.
+  // Each offers what was typed into its like, not into another customer's quote.
   it("gives a blank form, a duplicate and a customer-prefilled form distinct keys", () => {
     const keys = [
       quoteDraftKey(),
@@ -265,12 +230,17 @@ describe("draft keys of create forms", () => {
     );
     expect(quoteDraftKey({ customer: "   " })).toBe(quoteDraftKey());
   });
+});
 
-  it("puts seeded drafts under their own prefix, never the blank draft or edit drafts", () => {
-    expect(quoteDraftKey({ from: 4 }).startsWith(SEEDED_DRAFT_PREFIX)).toBe(true);
-    expect(quoteDraftKey({ customer: "x" }).startsWith(SEEDED_DRAFT_PREFIX)).toBe(true);
-    expect(quoteDraftKey().startsWith(SEEDED_DRAFT_PREFIX)).toBe(false);
-    expect(quoteDraftKey({ id: 4, updatedAt: 1 }).startsWith(SEEDED_DRAFT_PREFIX)).toBe(false);
+describe("nameOfDraft", () => {
+  const values = { companyName: "", title: "", items: [emptyItem()] } as unknown as QuoteFormValues;
+  it("is the customer, else what the quote is about, else nothing", () => {
+    expect(nameOfDraft({ ...values, companyName: " Alpha Ltd ", title: "Kitchen" })).toBe("Alpha Ltd");
+    expect(nameOfDraft({ ...values, companyName: " ", title: "Kitchen" })).toBe("Kitchen");
+    expect(nameOfDraft({ ...values, items: [{ ...emptyItem(), productName: "Door" }] })).toBe("Door");
+    expect(nameOfDraft(values)).toBe("");
+    // As it was stored: nobody knows by which version.
+    expect(nameOfDraft({} as QuoteFormValues)).toBe("");
   });
 });
 
@@ -320,14 +290,23 @@ describe("emptyItem", () => {
   });
 });
 
-describe("roundToDisplayed", () => {
-  it("rounds cents to the currency's displayed precision", () => {
-    expect(roundToDisplayed(45016250, 0)).toBe(45016300);
-    expect(roundToDisplayed(45016249, 0)).toBe(45016200);
-    expect(roundToDisplayed(-150, 0)).toBe(-200);
-    expect(roundToDisplayed(12345, 2)).toBe(12345);
-    expect(roundToDisplayed(12345, 1)).toBe(12350);
-    expect(roundToDisplayed(12345, 3)).toBe(12345);
+describe("hasPrices", () => {
+  it("is false while no amount has been typed", () => {
+    expect(hasPrices({})).toBe(false);
+    expect(hasPrices({ items: [{ productName: "A", quantity: 2, unitPrice: "" }], otherFees: 0 })).toBe(false);
+    expect(hasPrices({ items: [{ productName: "A", quantity: 2, unitPrice: "abc" }] })).toBe(false);
+  });
+
+  it("does not count a percentage: it means the same in every currency", () => {
+    expect(hasPrices({ discountType: "percent", discountValue: 10 })).toBe(false);
+  });
+
+  it.each([
+    ["a unit price", { items: [{ productName: "", quantity: "", unitPrice: "12.5" }] }],
+    ["an amount discount", { discountType: "amount" as const, discountValue: "100" }],
+    ["other fees", { otherFees: "1" }],
+  ])("is true with %s", (_name, values) => {
+    expect(hasPrices(values)).toBe(true);
   });
 });
 

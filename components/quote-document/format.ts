@@ -3,14 +3,10 @@
 // the business timezone, so they are formatted in UTC: no browser or server
 // offset can move them to another day.
 import { amountInWordsEn, amountInWordsZhTW } from "@/lib/amount-in-words";
-import { isIsoDate } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { isIsoDate, isValidTimeZone, todayInTimeZone } from "@/lib/dates";
+import { formatMoney, quoteMoney, type MoneySettings } from "@/lib/money";
 
-export type DocumentMoney = {
-  currency: string;
-  currencyLocale: string;
-  fractionDigits: number;
-};
+export type DocumentMoney = MoneySettings;
 
 export function isChineseLocale(locale: string): boolean {
   return locale.toLowerCase().startsWith("zh");
@@ -39,6 +35,20 @@ export function formatDocumentDate(iso: string | null | undefined, locale: strin
     dateFormats.set(key, format);
   }
   return format.format(new Date(`${day}T00:00:00Z`));
+}
+
+/** The moment of a signature in the business timezone: "2026/10/09 14:03" or "Oct 9, 2026, 14:03"; "" when invalid. */
+export function formatDocumentTimestamp(iso: string, locale: string, timeZone: string): string {
+  const moment = new Date(iso);
+  if (Number.isNaN(moment.getTime())) return "";
+  const time = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: isValidTimeZone(timeZone) ? timeZone : "UTC",
+  }).format(moment);
+  const day = formatDocumentDate(todayInTimeZone(timeZone, moment), locale);
+  return `${day}${isChineseLocale(locale) ? "" : ","} ${time}`;
 }
 
 const numberFormats = new Map<string, Intl.NumberFormat>();
@@ -91,18 +101,23 @@ export function formatUnitPrice(cents: number, money: DocumentMoney): string {
 }
 
 type DocumentFigures = {
+  currency: string;
   items: readonly { amount: number }[];
   totals: { subtotal: number; discount: number; tax: number; otherFees: number; total: number };
 };
 
 /**
- * The money format to print `view` with. Views are computed rounded to the
- * currency's displayed unit (lib/money minorUnitStep), so this is normally
- * `money` itself. If any line amount or total still carries cents the
- * currency hides (NT$10.50), those figures would each round on their own and
- * stop adding up on paper, so the whole document shows cents instead.
+ * The money format to print `view` with: the quote's own currency in the
+ * `configured` number style. Views are computed rounded to the currency's
+ * displayed unit (lib/money currencyUnitStep), so its usual digits normally
+ * do. If any line amount or total still carries cents the currency hides
+ * (NT$10.50), those figures would each round on their own and stop adding up
+ * on paper, so the whole document shows cents instead.
  */
-export function documentMoney(view: DocumentFigures, money: DocumentMoney): DocumentMoney {
+export function documentMoney(view: DocumentFigures, configured: DocumentMoney): DocumentMoney {
+  // The branding is passed as `configured`: keep only its money fields.
+  const { currency, currencyLocale, fractionDigits } = quoteMoney(view.currency, configured);
+  const money = { currency, currencyLocale, fractionDigits };
   const digits = money.fractionDigits;
   if (digits >= 2) return money;
   const step = digits === 1 ? 10 : 100;
@@ -127,6 +142,14 @@ export function displayedCents(cents: number, fractionDigits: number): number {
   const step = fractionDigits === 1 ? 10 : 100;
   const rounded = Math.round(Math.abs(value) / step) * step;
   return value < 0 ? -rounded : rounded;
+}
+
+/**
+ * Whether the total is written out as well. Unless Settings says so either
+ * way, only in NT$: it is a custom of Taiwanese documents.
+ */
+export function showsAmountInWords(setting: boolean | null, money: { currency: string }): boolean {
+  return setting ?? money.currency === "TWD";
 }
 
 /**

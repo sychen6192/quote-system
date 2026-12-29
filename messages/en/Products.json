@@ -1,0 +1,121 @@
+{
+  "title": "Price list",
+  "count": "{count, plural, one {# product} other {# products}}",
+  "results": "{count, plural, =0 {No matching products} one {# matching product} other {# matching products}}",
+  "importAction": "Import",
+  "exportCsv": "Export CSV",
+  "more": "More actions",
+  "actions": "Actions",
+  "actionsFor": "More actions for {name}",
+  "edit": "Edit",
+  "copy": "Duplicate",
+  "remove": "Delete",
+  "removed": "Deleted “{name}”",
+  "undo": "Undo",
+  "untaxed": "Tax-exempt",
+  "fields": {
+    "name": "Name",
+    "description": "Description",
+    "unit": "Unit",
+    "unitPrice": "Unit price",
+    "currency": "Currency",
+    "isTaxable": "Taxable"
+  },
+  "addTitle": "New product",
+  "editTitle": "Edit product",
+  "add": "Add",
+  "save": "Save",
+  "added": "Added “{name}”",
+  "saved": "Saved “{name}”",
+  "gone": "This product has already been deleted.",
+  "adminsOnly": "Only administrators can change the price list.",
+  "failed": "That didn't work. Please try again.",
+  "search": {
+    "label": "Search products",
+    "placeholder": "Name or description"
+  },
+  "empty": {
+    "title": "No products yet",
+    "description": "Import the list you already have. Units and prices then fill in when you quote a product.",
+    "member": "Once an administrator adds products, you can pick them when you write a quote.",
+    "import": "Import a price list"
+  },
+  "noResults": {
+    "title": "No matching products",
+    "clear": "Clear search"
+  },
+  "clear": {
+    "action": "Delete all",
+    "title": "Delete the whole price list?",
+    "description": "Every product is deleted, and this can't be undone. Existing quotes don't change.",
+    "confirm": "Delete all",
+    "done": "All products deleted"
+  },
+  "import": {
+    "title": "Import a price list",
+    "choose": "Choose an Excel or CSV file",
+    "drop": "or drop it here",
+    "paste": "Or paste cells copied from Excel or Google Sheets",
+    "pasteExample": "Name|Description|Unit|Price\nLED bulb|10 W, white|pcs|4.50",
+    "example": "Download an example",
+    "continue": "Continue",
+    "errors": {
+      "fileTooLarge": "The file is larger than 10 MB.",
+      "legacyFile": "This file is in the old Excel format (.xls) or has a password. Save it as an .xlsx without a password and import that.",
+      "unreadableFile": "This file can't be read. Choose an .xlsx or .csv file.",
+      "emptyFile": "There is no data in this file.",
+      "emptyText": "There is no data in this text."
+    },
+    "sheet": "Sheet",
+    "withTax": "Take out the tax these prices include",
+    "taxRate": "Tax rate",
+    "taxRateRange": "Enter a tax rate from 0% to 100%.",
+    "multiply": "Multiply the prices by {scale, number}",
+    "noColumn": "None",
+    "column": "Column {n}",
+    "columnLike": "Column {n} ({sample})",
+    "fromColumn": "As in this column",
+    "allIn": "The same for all",
+    "chooseName": "Choose the column with the names.",
+    "choosePrice": "Choose the column with the price for your quotes.",
+    "choosePlaceholder": "Choose…",
+    "tooMany": "One import takes up to {max, number} products. Split the list into several.",
+    "nothing": "There is nothing to import.",
+    "checking": "Comparing with your price list…",
+    "counts": {
+      "new": "{count, number} new",
+      "changed": "{count, number} updated",
+      "same": "{count, number} unchanged",
+      "separator": ", "
+    },
+    "leftOut": "{count, plural, one {# row is} other {# rows are}} left out",
+    "lines": "Products to import",
+    "rowProblem": "Row {row}: {problem}",
+    "more": "{count, number} more",
+    "outcomes": {
+      "new": "New",
+      "changed": "Updated",
+      "same": "Unchanged"
+    },
+    "problems": {
+      "missingName": "No name",
+      "notAProduct": "A total, tax or payment, not a product",
+      "nameTooLong": "The name is longer than 200 characters",
+      "descriptionTooLong": "The description is longer than 2,000 characters",
+      "unitTooLong": "The unit “{value}” is longer than 20 characters",
+      "missingPrice": "No price",
+      "unreadablePrice": "“{value}” can't be read as a price",
+      "negativePrice": "The price “{value}” is negative",
+      "priceTooLarge": "The price “{value}” is too large",
+      "priceDecimals": "The price “{value}” has more than two decimals",
+      "unknownCurrency": "“{value}” isn't a currency",
+      "unreadableTaxable": "“{value}” doesn't say whether it is taxable",
+      "duplicate": "{value, select, none {The same as an earlier product} other {The same as row {value}}}",
+      "ambiguous": "The list has several products with this name. Add a description column"
+    },
+    "back": "Back",
+    "submit": "{count, plural, one {Import # product} other {Import # products}}",
+    "submitNone": "Import",
+    "done": "Imported: {counts}"
+  }
+}

@@ -1,7 +1,9 @@
 // Pure, client-safe helpers behind the quote editor: section bookkeeping,
-// lenient number parsing, live totals and error-path mapping. No React, so
-// they are unit-tested directly and also importable from server pages.
+// live totals and error-path mapping. No React, so they are unit-tested
+// directly and also importable from server pages.
 import { addDaysIso, daysUntil, isIsoDate } from "@/lib/dates";
+import { lenientNumber, toNumberOrNaN } from "@/lib/decimal-input";
+import { DRAFT_PREFIX } from "@/lib/form-drafts";
 import {
   calculateQuoteFinancials,
   toBasisPoints,
@@ -31,6 +33,7 @@ export const FORM_FIELDS = [
   "salesperson",
   "issuedDate",
   "validUntil",
+  "currency",
   "items",
   "taxRate",
   "discountType",
@@ -56,7 +59,7 @@ export const ITEM_FIELDS = [
 export const SECTION_FIELDS: Record<SectionId, readonly FormFieldName[]> = {
   customer: ["companyName", "contactPerson", "email", "phone", "vatNumber", "address"],
   details: ["title", "salesperson", "issuedDate", "validUntil"],
-  items: ["items"],
+  items: ["currency", "items"],
   totals: ["taxRate", "discountType", "discountValue", "otherFees"],
   terms: ["paymentMethod", "shippingMethod", "shippingDate", "notes", "terms"],
 };
@@ -161,45 +164,10 @@ export function collectErrorPaths(errors: unknown): string[] {
   return [...out];
 }
 
-const FULL_WIDTH_DIGIT = /[０-９]/g;
-const GROUPED = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/;
-
-/**
- * What people actually type into a number field → a plain decimal string:
- * full-width digits and punctuation from a CJK IME, grouping commas, and a
- * lone decimal comma. Anything else is returned trimmed, for the schema to
- * reject.
- */
-export function normalizeDecimalInput(value: string): string {
-  let text = value
-    .replace(FULL_WIDTH_DIGIT, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
-    .replace(/[．。]/g, ".")
-    .replace(/，/g, ",")
-    .replace(/[－−]/g, "-")
-    .replace(/[\s　]/g, "");
-  if (GROUPED.test(text)) text = text.replace(/,/g, "");
-  else if (/^-?\d+,\d+$/.test(text)) text = text.replace(",", ".");
-  return text;
-}
-
-/** NaN when empty or not a number. */
-export function toNumberOrNaN(value: unknown): number {
-  if (typeof value === "number") return value;
-  if (typeof value !== "string") return NaN;
-  const text = normalizeDecimalInput(value);
-  return text === "" ? NaN : Number(text);
-}
-
-/** Live-preview leniency: anything unusable counts as 0. */
-export function lenientNumber(value: unknown): number {
-  const n = toNumberOrNaN(value);
-  return Number.isFinite(n) ? n : 0;
-}
-
 /**
  * The same conversions as quoteRecordValues on the server (cents, basis
  * points), applied to whatever the form holds while typing. Pass the
- * currency's minorUnitStep so the figures are rounded as they will be saved.
+ * currency's unit step so the figures are rounded as they will be saved.
  */
 export function formTotals(
   values: Partial<
@@ -225,15 +193,15 @@ export function formTotals(
   });
 }
 
-/**
- * Cents rounded the way formatMoney displays them (half away from zero), e.g.
- * 45016250 → 45016300 for TWD (0 fraction digits).
- */
-export function roundToDisplayed(cents: number, fractionDigits: number): number {
-  const digits = Math.min(Math.max(Math.trunc(fractionDigits) || 0, 0), 2);
-  const step = 10 ** (2 - digits);
-  const rounded = Math.round(Math.abs(cents) / step) * step;
-  return cents < 0 ? -rounded : rounded;
+/** Whether any price or other amount (not just a percentage) has been typed. */
+export function hasPrices(
+  values: Partial<Pick<QuoteFormValues, "items" | "discountType" | "discountValue" | "otherFees">>
+): boolean {
+  return (
+    (values.items ?? []).some((item) => lenientNumber(item?.unitPrice) > 0) ||
+    lenientNumber(values.otherFees) > 0 ||
+    (values.discountType !== "percent" && lenientNumber(values.discountValue) > 0)
+  );
 }
 
 /**
@@ -389,11 +357,7 @@ export function mapServerFieldErrors(
   return { fields, form };
 }
 
-export const NEW_QUOTE_DRAFT_KEY = "qs:draft:new";
-/** Drafts of a create form that started from something (Duplicate, a customer). */
-export const SEEDED_DRAFT_PREFIX = `${NEW_QUOTE_DRAFT_KEY}:`;
-/** Seeded drafts are dropped after this long (they pile up one per source). */
-export const SEEDED_DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const NEW_QUOTE_DRAFT_KEY = `${DRAFT_PREFIX}new`;
 
 export type QuoteDraftSource =
   | { id: number; updatedAt: Date | string | number | null | undefined }
@@ -401,16 +365,16 @@ export type QuoteDraftSource =
   | { customer: string };
 
 /**
- * localStorage key of the autosaved draft (spec §10). A blank new quote, a
- * duplicate of quote N and a new quote for customer X each get their own key,
- * so starting one never overwrites another's unsaved draft.
+ * What autosaved drafts are stored under (spec §10); each open form adds a
+ * part of its own (lib/form-drafts.ts). A blank new quote, a duplicate of
+ * quote N and a new quote for customer X only find their own.
  */
 export function quoteDraftKey(source?: QuoteDraftSource | null): string {
   if (!source) return NEW_QUOTE_DRAFT_KEY;
-  if ("from" in source) return `${SEEDED_DRAFT_PREFIX}from:${source.from}`;
+  if ("from" in source) return `${NEW_QUOTE_DRAFT_KEY}:from:${source.from}`;
   if ("customer" in source) {
     const name = source.customer.trim().toLowerCase();
-    return name ? `${SEEDED_DRAFT_PREFIX}customer:${encodeURIComponent(name)}` : NEW_QUOTE_DRAFT_KEY;
+    return name ? `${NEW_QUOTE_DRAFT_KEY}:customer:${encodeURIComponent(name)}` : NEW_QUOTE_DRAFT_KEY;
   }
   const edit = source;
   const stamp =
@@ -424,9 +388,14 @@ export function quoteDraftKey(source?: QuoteDraftSource | null): string {
   return `${quoteDraftPrefix(edit.id)}${stamp}`;
 }
 
+/** What to call an unfinished new quote: the customer, else what it is about; "" when nothing says. */
+export function nameOfDraft({ companyName, title, items }: QuoteFormValues): string {
+  return [companyName, title, items?.[0]?.productName].map((text) => text?.trim()).find(Boolean) ?? "";
+}
+
 /** Every draft of one saved quote, whatever its updatedAt. */
 export function quoteDraftPrefix(id: number): string {
-  return `qs:draft:edit:${id}:`;
+  return `${DRAFT_PREFIX}edit:${id}:`;
 }
 
 /**

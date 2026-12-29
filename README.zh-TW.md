@@ -12,21 +12,25 @@
 
 - **專業的報價單**：邊輸入邊看 A4 即時預覽（點預覽中任何位置就能直接修改）；品項可加說明、單位與小數數量，可區分應稅與免稅品項；折扣可用金額或百分比，另有其他費用欄位；自動產生中文大寫金額（新台幣壹萬貳仟元整）。
 - **中英文 PDF**：由伺服器產生 A4 PDF 並內嵌思源黑體（Noto Sans TC），中文在任何裝置都能正確顯示與列印。可下載、列印，也能直接從手機分享。
-- **Email 寄送**：透過 [Resend](https://resend.com) 寄出報價單並附上 PDF，收件人、副本與內文都能修改。
+- **Email 寄送**：用自己的信箱（任何 SMTP 伺服器，Gmail 也可以）或 [Resend](https://resend.com) 寄出報價單並附上 PDF，收件人、副本與內文都能修改。在「設定」頁就能設定好並寄測試信。
+- **客戶線上簽回**：用 Email 或 LINE 傳一個連結，客戶在手機上就能看報價單、用手指簽名接受，或是婉拒；報價單會自動改為已成交或已拒絕，簽名也會印在 PDF 上。客戶什麼時候打開過，你都看得到；成交後內容就會鎖定，不怕事後被改。
 - **案件狀態一目了然**：儀表板以本月成交金額與近 12 個月趨勢開頭，旁邊是洽談中金額、成交率、草稿與已過期數量，以及 7 天內到期的報價單；報價單有完整狀態流程（草稿、已發送、已成交、已拒絕、已過期）與異動紀錄。已發送的報價單，主要按鈕就是「標記為已成交」；列表可直接改任何狀態，下載或分享 PDF 後一鍵標記為已發送。
-- **快速輸入**：點公司名稱或品名，就能從清單選最近用過的客戶或品項，自動帶入聯絡資料、上次的付款條件與單價（也可搜尋全部），業務人員也會記住；一鍵複製報價單、常用付款條件與有效期限一鍵套用（改報價日期時有效期限會跟著順延）、草稿自動儲存與還原，按 Ctrl/⌘+S 即可儲存。可選用統一編號查詢公司資料。
+- **價目表直接匯入**：從 Excel 複製貼上，或直接開啟檔案，含稅價會自動換算成未稅價；存檔前先預覽哪些是新增、哪些會更新。之後報價時輸入品名，單位與單價就會自動帶出。
+- **每張報價單可選幣別**：這位客戶報新台幣，下一位報美元或日圓都可以；儀表板、列表與 CSV 會依幣別分開加總。
+- **快速輸入**：點公司名稱就能選報價過的客戶，點品名就能選價目表或報價過的品項，自動帶入聯絡資料、上次的付款條件與單價，業務人員也會記住；一鍵複製報價單、常用付款條件與有效期限一鍵套用（改報價日期時有效期限會跟著順延）、草稿自動儲存與還原，按 Ctrl/⌘+S 即可儲存。可選用統一編號查詢公司資料。
 - **客戶名錄**：列出每位客戶的報價次數、成交金額，一鍵為該客戶新增報價單；點客戶就能看他所有的報價單與合計金額。
 - **在 App 內完成設定**：公司資料、Logo、公司大小章、App 圖示、品牌色、報價單編號規則（`QT-{YYYY}{MM}{DD}-{SEQ:3}`，支援民國年）、預設稅率、條款、匯款帳戶、寄件者、幣別與時區，全部都在「設定」頁面調整。
 - **可安裝的 App（PWA）**：加到手機主畫面或電腦的 Dock／工作列，以獨立視窗開啟；網路中斷時會顯示友善的離線頁面。
 - **手機、電腦都好用**：手機版有底部分頁列與固定操作列，報價項目會收合成一行一項；電腦版支援鍵盤快捷鍵；淺色／深色主題；介面支援繁體中文與英文。
-- **自架也安心**：可選擇啟用密碼登入、資料庫自動升級（migration）、CSV 匯出、排程備份；Docker 映像檔支援 amd64 與 arm64，並以非 root 使用者執行。
+- **共用密碼或個人帳號**：一開始大家共用一組密碼即可；人多了再改用個人帳號（分管理員與成員），報價單的活動紀錄會寫明是誰做的。
+- **自架也安心**：資料庫自動升級（migration）、CSV 匯出、排程備份；Docker 映像檔支援 amd64 與 arm64，並以非 root 使用者執行。
 
 <p align="center">
-  <img src="docs/images/quote-editor.zh-TW.png" alt="報價單編輯畫面，右側即時顯示 A4 預覽" width="860">
+  <img src="docs/images/quote-editor.zh-TW.png" alt="報價單編輯畫面：從價目表挑選品項，右側即時顯示 A4 預覽" width="860">
 </p>
 
 <p align="center">
-  <img src="docs/images/mobile.png" alt="手機畫面：儀表板、深色主題的報價單列表，以及附 PDF 預覽的報價單" width="860">
+  <img src="docs/images/mobile.zh-TW.png" alt="手機畫面：儀表板、深色主題的報價單列表，以及客戶在線上簽名接受報價" width="860">
 </p>
 
 ## 5 分鐘完成安裝
@@ -50,7 +54,7 @@ sh install.sh
 
 用瀏覽器開啟畫面上顯示的網址（例如 `http://192.168.1.20:3000`），輸入密碼即可登入。
 
-選項以環境變數指定，例如 `QUOTE_DIR=/opt/quote-system QUOTE_VERSION=1.0.0 APP_PORT=8080 sh install.sh`。設定 `APP_PASSWORD=`（空值）則不啟用登入；加上 `COMPOSE_PROFILES=https` 會一併啟動提供 HTTPS 的 Caddy（見下文）。之後再執行一次安裝程式就會升級到最新版，`.env` 與資料都會保留。只要 `https` profile 已啟用（寫在 `COMPOSE_PROFILES`，或曾手動啟動 Caddy），而 `APP_BIND` 是空值，安裝程式就會設為 `APP_BIND=127.0.0.1`，讓其他電腦只能透過 Caddy 連線；你自己設定過的 `APP_BIND` 則會保留。
+選項以環境變數指定，例如 `QUOTE_DIR=/opt/quote-system QUOTE_VERSION=1.1.0 APP_PORT=8080 sh install.sh`。設定 `APP_PASSWORD=`（空值）則不啟用登入；加上 `COMPOSE_PROFILES=https` 會一併啟動提供 HTTPS 的 Caddy（見下文）。之後再執行一次安裝程式就會升級到最新版，`.env` 與資料都會保留。只要 `https` profile 已啟用（寫在 `COMPOSE_PROFILES`，或曾手動啟動 Caddy），而 `APP_BIND` 是空值，安裝程式就會設為 `APP_BIND=127.0.0.1`，讓其他電腦只能透過 Caddy 連線；你自己設定過的 `APP_BIND` 則會保留。
 
 ### 手動以 Docker Compose 安裝
 
@@ -88,8 +92,9 @@ App 預設使用 3000 埠（`APP_PORT`），資料庫不會對外開放任何連
 | 品牌形象 | Logo 與公司大小章（PNG 或 JPEG，1 MB 以內）、App 圖示、品牌色 |
 | 報價單 | 編號規則、有效天數、預設稅率、預設備註與條款、業務人員、中文大寫金額、PDF 頁尾 |
 | 付款資訊 | 銀行名稱、銀行代碼、戶名與帳號（會印在報價單上） |
-| 電子郵件 | 寄件者名稱與地址、副本、回覆地址（Resend API 金鑰本身仍設定在 `.env`） |
+| 電子郵件 | 寄信方式（用自己的信箱，或 Resend）、寄件者名稱與地址、副本、回覆地址，並可寄測試信（[設定說明](docs/deploy/email.zh-TW.md)） |
 | 地區與幣別 | 幣別、金額格式、時區、統一編號查詢 |
+| 使用者 | 選用：每個人用自己的帳號登入，取代共用密碼（[說明](docs/deploy/users.zh-TW.md)） |
 | 關於 | 版本、郵件寄送與登入保護狀態、安裝 App、CSV 匯出 |
 
 這裡儲存的設定都存在資料庫中，優先於 `.env`，也會一併包含在資料庫備份裡。
@@ -101,6 +106,8 @@ App 預設使用 3000 埠（`APP_PORT`），資料庫不會對外開放任何連
 1. **使用 Caddy 自有憑證（公司或家中區網）**：在 `.env` 將 `SITE_ADDRESS` 設為伺服器 IP 或 `quote.local` 這類名稱，並設定 `APP_BIND=127.0.0.1`，接著執行 `docker compose --profile https up -d`，再開啟 `https://<SITE_ADDRESS>`。每台裝置都要先信任一次 Caddy 的根憑證（iPhone、iPad、Android、Windows 與 macOS 的步驟請見〈[HTTPS 設定指南](docs/deploy/https.zh-TW.md)〉）。
 2. **使用自己的網域**：將 `quote.example.com` 之類的 DNS 記錄指向伺服器，並讓 80 與 443 埠可從網際網路連入，設定 `SITE_ADDRESS=quote.example.com` 與 `APP_BIND=127.0.0.1` 後執行 `docker compose --profile https up -d`。Caddy 會自動申請並更新免費憑證。請務必設定 `APP_PASSWORD`。
 3. **使用 Tailscale 或 Cloudflare Tunnel（不必開放連接埠）**：執行 `tailscale serve --bg 3000`，tailnet 內的每台裝置都能透過 `https://<主機名稱>.<tailnet>.ts.net` 以有效憑證連線；Cloudflare Tunnel 則可把 App 發布到你的網域，並可搭配 Cloudflare Access 在前面再加一道登入。
+
+如果已經有自己的網頁伺服器處理 HTTPS，請看[自己的反向代理](docs/deploy/https.zh-TW.md#自己的反向代理)。
 
 接著安裝 App：
 
@@ -120,13 +127,14 @@ App 預設使用 3000 埠（`APP_PORT`），資料庫不會對外開放任何連
 |---|---|---|
 | `DATABASE_URL` | 由 `docker-compose.yml` 設定 | PostgreSQL 連線字串（不使用發行套件時必填） |
 | `POSTGRES_PASSWORD` | 無，必填 | 內建 PostgreSQL 的資料庫密碼（限英文字母與數字），只在資料庫首次建立時套用 |
-| `APP_PASSWORD` | 空值（不需登入） | 共用登入密碼；修改後所有人都會被登出 |
-| `AUTH_SECRET` | 由 `APP_PASSWORD` 推導，並記錄警告 | 簽署 Session Cookie 的隨機字串，至少 32 個字元 |
+| `APP_PASSWORD` | 空值（不需登入） | 共用登入密碼；修改後所有人都會被登出。改用個人帳號後不再有作用 |
+| `AUTH_SECRET` | 由 `APP_PASSWORD` 推導，並記錄警告 | 簽署 Session Cookie 的隨機字串，至少 32 個字元。使用個人帳號、客戶連結，或要在 App 裡儲存寄信密碼時必須設定 |
 | `APP_HOSTS` | 空值（接受任何主機名稱） | 只在不需登入時使用。空值時，App 接受任何主機名稱；第一次以非區網名稱連入時，會記錄一則警告（每次啟動只記一次）。設定為你實際使用的名稱（以逗號分隔，例如 `quote.example.com`、`*.example.com`）後，其他名稱一律回應「Unknown host」（HTTP 421），藉此防範 DNS rebinding 攻擊。IP 位址、`localhost`、不含點的名稱、以 `.local`、`.lan`、`.home`、`.home.arpa`、`.internal`、`.localdomain` 或 `.localhost` 結尾的名稱，以及 `SITE_ADDRESS` 一律可用；設為 `*` 則接受所有名稱，也不再警告 |
 | `TRUST_PROXY_HOPS` | `1` | App 前方會在 `X-Forwarded-For` 附加位址的反向代理數量，只用來區分登入、寄信與統編查詢頻率限制的來源；例如 Cloudflare 後面再接 NAS 反向代理時請設為 `2` |
 | `APP_NAME` | 公司名稱，其次為「Quote System」 | 安裝後 App 顯示的名稱 |
 | `APP_TIMEZONE` | `TZ`，其次為 `Asia/Taipei` | IANA 時區，決定報價日期、編號與到期判斷所用的「今天」 |
-| `RESEND_API_KEY` | 空值（不寄信） | [Resend](https://resend.com) API 金鑰，只從環境變數讀取 |
+| `SMTP_PASSWORD` | 空值 | `SMTP_USER` 的密碼，只用於 `SMTP_HOST` 那台伺服器，不會傳到瀏覽器。若在設定頁存了密碼則以設定頁為準；存在設定頁的密碼會用 `AUTH_SECRET` 加密 |
+| `RESEND_API_KEY` | 空值 | [Resend](https://resend.com) API 金鑰，處理方式同上 |
 | `DB_POOL_MAX` | `10` | 每個 App 實例的資料庫連線數（1–100） |
 | `SKIP_DB_MIGRATIONS` | `false` | 設為 `true` 則啟動時不自動升級資料庫（請自行執行 `npm run db:migrate`） |
 | `PWA_DISABLE_SW` | `false` | 緊急開關：設為 `true` 時，Service Worker 會在每台裝置上清除快取並自行移除 |
@@ -145,11 +153,16 @@ App 預設使用 3000 埠（`APP_PORT`），資料庫不會對外開放任何連
 | `QUOTE_VALIDITY_DAYS` | `30` | 新報價單的有效天數（1–365） |
 | `DEFAULT_TAX_RATE` | `5` | 新報價單的稅率（%，0–100） |
 | `DEFAULT_NOTES`、`DEFAULT_TERMS` | 空值 | 新報價單的備註與條款（以 `\n` 換行） |
-| `CURRENCY` | `TWD` | ISO 4217 幣別代碼 |
+| `CURRENCY` | `TWD` | 新報價單預設的幣別（ISO 4217 代碼） |
 | `CURRENCY_LOCALE` | `zh-TW` | 金額格式所用的語系，與介面語言無關 |
+| `APP_URL` | 你開啟 App 的網址 | 客戶連得到的網址，用在傳給客戶的連結，例如 `https://quote.example.com` |
 | `BRAND_COLOR` | `#1D4ED8` | 品牌色（`#RRGGBB`），用於按鈕、PDF 強調色與安裝後的 App |
 | `MAIL_SENDER_NAME` | 公司名稱 | 寄件者名稱 |
-| `MAIL_SENDER_EMAIL` | `onboarding@resend.dev`（僅供測試） | 寄件地址，網域須先在 Resend 完成驗證 |
+| `SMTP_HOST` | 空值 | 寄件伺服器，例如 `smtp.gmail.com`。填了就改用 SMTP 寄信 |
+| `SMTP_PORT` | `587` | 連接埠。填 `465` 等同 `tls`，填 `25` 等同 `none` |
+| `SMTP_SECURITY` | `starttls` | `starttls`、`tls` 或 `none`（僅限區域網路） |
+| `SMTP_USER` | 空值（不登入） | 寄件伺服器的帳號 |
+| `MAIL_SENDER_EMAIL` | SMTP：`SMTP_USER`，其次為公司信箱；Resend：`onboarding@resend.dev`（僅供測試） | 寄件地址。用 Resend 時網域須先完成驗證 |
 | `MAIL_CC_EMAILS` | 無 | 副本收件人，以逗號分隔 |
 | `MAIL_REPLY_TO` | 寄件地址 | 回覆地址 |
 | `TW_VAT_LOOKUP` | `false` | 設為 `true` 顯示統一編號查詢按鈕（使用經濟部商工登記公示資料） |
@@ -158,7 +171,7 @@ App 預設使用 3000 埠（`APP_PORT`），資料庫不會對外開放任何連
 
 | 變數 | 預設值 | 用途 |
 |---|---|---|
-| `QUOTE_VERSION` | 安裝時的版本 | 映像檔標籤：`1.0.0`、`1.0`、`1` 或 `latest` |
+| `QUOTE_VERSION` | 安裝時的版本 | 映像檔標籤：`1.1.0`、`1.1`、`1` 或 `latest` |
 | `QUOTE_IMAGE` | `ghcr.io/sychen6192/quote-system` | 映像檔來源（使用鏡像站或自行建置時） |
 | `APP_PORT`／`APP_BIND` | `3000`／`0.0.0.0`（空值） | App 在主機上的連接埠與位址；搭配 Caddy 時請用 `APP_BIND=127.0.0.1`（`APP_BIND` 為空值時，安裝程式會自動設定） |
 | `SITE_ADDRESS` | `localhost` | Caddy 對外提供服務的網域、IP 或區網名稱（https profile） |
@@ -171,19 +184,22 @@ App 預設使用 3000 埠（`APP_PORT`），資料庫不會對外開放任何連
 
 請以 `KEY=value` 格式填寫，不要加引號；唯一的例外是含有英文字母、數字與 `. _ ~ ! @ % ^ * + = : , -` 以外字元的 `APP_PASSWORD`，需以單引號括起來（見〈[手動以 Docker Compose 安裝](#手動以-docker-compose-安裝)〉）。品牌圖片也可以沿用舊做法：在 `docker-compose.yml` 旁的 `branding/` 資料夾放入 `logo.png`、`stamp.png`、`icon.png`；在設定頁面上傳的圖片會優先使用。
 
-## 密碼保護
+## 登入
 
 設定 `APP_PASSWORD` 後即啟用登入（安裝程式會自動產生隨機密碼）。所有人共用同一組密碼，登入狀態維持 30 天。
 
-- 修改 `.env` 中的密碼並執行 `docker compose up -d`，所有人都會被登出。密碼請使用英文字母、數字與 `. _ ~ ! @ % ^ * + = : , -`，或用單引號把整組密碼括起來。
+使用的人多了，請到「設定 → 使用者」改用**個人帳號**：每個人有自己的電子郵件與密碼，成員不能更改設定，有人離職時也能只停用他一個人。改用後，共用密碼就不能再登入。詳見〈[使用者帳號](docs/deploy/users.zh-TW.md)〉，包括沒有任何管理員能登入時的處理方式。
+
+- 修改 `.env` 中的共用密碼並執行 `docker compose up -d`，所有人都會被登出。密碼請使用英文字母、數字與 `. _ ~ ! @ % ^ * + = : , -`，或用單引號把整組密碼括起來。
 - 輸錯密碼有次數限制。次數記在記憶體中（App 重新啟動就歸零）；登入成功會把該瀏覽器或該來源位址的次數歸零，也不會計入共用上限。
   - 曾在這裡登入成功的瀏覽器會保存一個裝置 Cookie（`qs_device`，效期 400 天，只會送往登入 API），並單獨計算：輸錯 5 次後最多要等 15 分鐘。下面兩項限制都不適用於它，所以別處的人亂猜密碼，也無法把它擋在門外。修改 `APP_PASSWORD` 或 `AUTH_SECRET` 後，所有裝置 Cookie 都會失效。
   - 其他瀏覽器：同一個來源位址輸錯 5 次後，該位址最多暫停登入 15 分鐘。此外，因為直接連到 App 的用戶端可以自行捏造位址，這類瀏覽器合計每分鐘最多只能失敗 30 次；達到這個共用上限時，從未在此登入過的瀏覽器最多要等 1 分鐘，登入過的瀏覽器與目前已登入的使用者則不受影響。
+  - 使用個人帳號時，瀏覽器只有對自己登入過的帳號才算「登入過」；其他瀏覽器對同一個帳號，15 分鐘內合計最多輸錯 10 次。
   - 來源位址取自 `X-Forwarded-For` 中由最近一層代理寫入的項目（內建的 Caddy 會設定）。如果 App 前面有好幾層代理都會附加這個標頭，請把 `TRUST_PROXY_HOPS` 設為代理的層數。
 - Session Cookie 設有 `HttpOnly` 與 `SameSite=Lax`；透過 HTTPS 連線時（由 Caddy 告知 App）也會加上 `Secure`。
-- `/api/health` 以及 App 圖示與 manifest 維持公開，讓健康檢查與安裝 App 正常運作。
+- `/api/health` 以及 App 圖示與 manifest 維持公開，讓健康檢查與安裝 App 正常運作；你建立的每個[客戶連結](docs/deploy/customer-links.zh-TW.md)也不需登入就能打開。
 
-未設定密碼時，任何能連到該連接埠的人都能查看與修改你的報價單，所以請保留安裝程式設定的密碼。沒有設定 `APP_PASSWORD` 的系統絕對不要對外公開；需要對外時也請盡量使用 HTTPS。若在可信任的區網內關閉登入，又透過網域名稱連線（NAS 反向代理、Tailscale 的 `*.ts.net`、Tunnel），請把這些名稱寫進 `APP_HOSTS`：其他名稱會一律回應「Unknown host」，網頁就無法透過 DNS rebinding 連到 App。沒有設定 `APP_HOSTS` 時，App 接受任何名稱，只會在第一次以 IP 位址、`localhost`、不含點或 `.local` 這類區網名稱及 `SITE_ADDRESS` 以外的名稱連入時，記錄一則警告。Docker 對外開放的連接埠會繞過 ufw 等主機防火牆，若只想讓 Caddy 對外，請設定 `APP_BIND=127.0.0.1`。
+未啟用登入時，任何能連到該連接埠的人都能查看與修改你的報價單，所以請保留安裝程式設定的密碼。沒有設定 `APP_PASSWORD`、也沒有使用個人帳號的系統絕對不要對外公開；需要對外時也請盡量使用 HTTPS。若在可信任的區網內關閉登入，又透過網域名稱連線（NAS 反向代理、Tailscale 的 `*.ts.net`、Tunnel），請把這些名稱寫進 `APP_HOSTS`：其他名稱會一律回應「Unknown host」，網頁就無法透過 DNS rebinding 連到 App。沒有設定 `APP_HOSTS` 時，App 接受任何名稱，只會在第一次以 IP 位址、`localhost`、不含點或 `.local` 這類區網名稱及 `SITE_ADDRESS` 以外的名稱連入時，記錄一則警告。Docker 對外開放的連接埠會繞過 ufw 等主機防火牆，若只想讓 Caddy 對外，請設定 `APP_BIND=127.0.0.1`。
 
 ## 備份與還原
 
@@ -221,7 +237,7 @@ sh install.sh
 
 它會下載新的發行套件，把 `.env` 中的 `QUOTE_VERSION` 更新為最新版，保留 `.env` 與資料，並備份你改過的 `docker-compose.yml`（自訂設定請寫在 `docker-compose.override.yml`）。
 
-手動升級：`.env` 會固定在安裝時的版本（`QUOTE_VERSION=1.0.0`），所以只執行 `docker compose pull` 不會有任何變化。請先把 `QUOTE_VERSION` 改成新版本（或設為 `1`，跟著所有 1.x 版本更新），再執行：
+手動升級：`.env` 會固定在安裝時的版本（`QUOTE_VERSION=1.1.0`），所以只執行 `docker compose pull` 不會有任何變化。請先把 `QUOTE_VERSION` 改成新版本（或設為 `1`，跟著所有 1.x 版本更新），再執行：
 
 ```sh
 cd ~/quote-system
@@ -299,10 +315,11 @@ flowchart TB
   end
   Caddy --> Proxy
   Browser -->|"HTTP（區網）"| Proxy
-  Resend["Resend API<br/>（寄信）"]
-  DB[("PostgreSQL 16<br/>報價單、設定、圖片")]
+  Customer["客戶的瀏覽器<br/>（用連結開啟，不必有帳號）"] -->|HTTPS| Caddy
+  Mail["自己的寄件伺服器（SMTP）<br/>或 Resend"]
+  DB[("PostgreSQL 16<br/>報價單、價目表、設定、圖片")]
   PDF["A4 PDF<br/>（react-pdf、思源黑體）"]
-  Pages -.-> Resend
+  Pages -.-> Mail
   Services -->|Drizzle ORM| DB
   Routes -.-> PDF
 ```
@@ -315,7 +332,7 @@ flowchart TB
 - **Docker**：standalone 輸出在建置機器的原生架構上完成，再複製到 amd64 與 arm64 的 `node:22-alpine` 映像檔；以 `node` 使用者執行，並以 `/api/health` 做健康檢查。
 
 ```
-actions/       Server Actions（報價單、狀態、寄信、設定）
+actions/       Server Actions（報價單、狀態、寄信、客戶連結、價目表、使用者、設定）
 app/           頁面、route handlers、PWA 路由
 components/    介面元件（shadcn/ui 基礎元件在 components/ui）
 db/            Drizzle schema 與連線
@@ -330,11 +347,7 @@ tests/         Jest 單元測試（tests/unit）與 Playwright 冒煙測試（te
 
 ## 未來規劃
 
-- 公開分享連結，讓客戶線上檢視並回簽報價單
 - 已成交的報價單一鍵轉成發票／請款單
-- 每張報價單可使用不同幣別
-- 多使用者與角色權限
-- 除了 Resend，也支援 SMTP 寄信
 - 離線時也能新增、編輯報價單
 - 更多語言
 

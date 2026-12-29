@@ -16,7 +16,7 @@ import { QuotesTable } from "@/components/quotes/quotes-table";
 import { QuoteCards } from "@/components/quotes/quote-cards";
 import { toQuoteRowView } from "@/components/quotes/quote-row";
 import { todayInTimeZone } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { formatAmounts } from "@/lib/money";
 import { getQuotesList, normalizeQuoteListParams } from "@/services/quotes";
 import { getSettings } from "@/services/settings";
 
@@ -79,7 +79,7 @@ export default async function QuotesListPage({
           filtered
             ? t("results", {
                 count: metadata.total,
-                total: formatMoney(statusAmounts[filters.status ?? "all"], settings.money),
+                total: formatAmounts(statusAmounts[filters.status ?? "all"], settings.money),
               })
             : t("count", { count: metadata.total })
         }

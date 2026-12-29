@@ -15,21 +15,39 @@ import {
 } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { copyText } from "@/components/app-shell/copy-text";
 import { downloadFile } from "@/components/app-shell/download";
-import { reloadForSignIn } from "@/components/app-shell/session";
+import { useSession } from "@/components/app-shell/session";
 import { DeleteQuoteDialog } from "@/components/delete-quote-button";
 import { useOfferMarkSent, useSaveQuoteStatus } from "@/components/quotes/use-quote-status";
 import { ACTION_TOAST_DURATION_MS } from "@/components/ui/toast-layer";
 import type { AppLocale } from "@/i18n/locales";
+import type { SharingBlock } from "@/lib/server/customer-link";
 import { displayStatus as toDisplayStatus, type DisplayStatus, type QuoteStatus } from "@/lib/status";
 import { useRouter } from "@/navigation";
+import { LinkDialog } from "./link-dialog";
 import { SendEmailDialog } from "./send-email-dialog";
+
+/** The quote's customer page, as the link dialog shows it. */
+export type SharingInfo = {
+  /** why there can be no links */
+  block: SharingBlock | null;
+  /** null until somebody makes the link */
+  url: string | null;
+  views: number;
+  /** formatted time */
+  lastViewed: string | null;
+  /** only the local network can open it, as far as the address tells */
+  privateAddress: boolean;
+};
 
 export type QuoteDetailInfo = {
   id: number;
   quotationNumber: string;
   title: string | null;
   status: QuoteStatus;
+  /** the customer accepted it online */
+  signed: boolean;
   /** YYYY-MM-DD */
   validUntil: string;
   /** YYYY-MM-DD in the business timezone */
@@ -39,8 +57,9 @@ export type QuoteDetailInfo = {
   /** the sender, for the share text */
   companyName: string;
   mailEnabled: boolean;
-  /** APP_PASSWORD is set: only signed-in people can open a shared link */
+  /** people sign in: only they can open this page's own address */
   authEnabled: boolean;
+  sharing: SharingInfo;
   locale: AppLocale;
   /** localized PDF file name, e.g. 報價單-QT-20261009-001.pdf */
   pdfFilename: string;
@@ -52,12 +71,14 @@ type QuoteDetailContextValue = {
   status: QuoteStatus;
   displayStatus: DisplayStatus;
   statusPending: boolean;
-  changeStatus: (next: QuoteStatus) => void;
+  /** `returnFocus`: where the focus goes if this has to ask first. */
+  changeStatus: (next: QuoteStatus, returnFocus?: RefObject<HTMLElement | null>) => void;
   /** /api/quotes/<id>/pdf?download=1&lang=… */
   downloadHref: string;
   /** The PDF was downloaded: a draft offers to be marked as sent. */
   pdfDownloaded: () => void;
   openSendDialog: () => void;
+  openLinkDialog: () => void;
   openDeleteDialog: (returnFocus?: RefObject<HTMLElement | null>) => void;
   /** Starts fetching the PDF so a later share() can hand it over within the tap. */
   prepareShare: () => void;
@@ -80,34 +101,6 @@ function canShareFiles(): boolean {
     typeof navigator.canShare === "function" &&
     typeof File === "function"
   );
-}
-
-/**
- * navigator.clipboard only exists in secure contexts; self-hosted installs
- * are often opened over plain http on the LAN, where execCommand still works.
- */
-async function copyText(text: string): Promise<void> {
-  if (window.isSecureContext && navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-  const field = document.createElement("textarea");
-  field.value = text;
-  field.setAttribute("readonly", "");
-  field.style.position = "fixed";
-  field.style.opacity = "0";
-  const focused = document.activeElement as HTMLElement | null;
-  // Inside the open menu / sheet: its focus trap would pull focus back from the body.
-  const host = focused?.closest<HTMLElement>('[role="menu"], [role="dialog"]') ?? document.body;
-  host.appendChild(field);
-  field.focus({ preventScroll: true });
-  field.select();
-  try {
-    if (!document.execCommand("copy")) throw new Error("copy command refused");
-  } finally {
-    field.remove();
-    focused?.focus?.();
-  }
 }
 
 /** Shows a "Preparing the PDF…" toast only if the file takes a moment. */
@@ -133,8 +126,13 @@ function errorName(error: unknown): string {
 export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInfo; children: ReactNode }) {
   const t = useTranslations("QuoteActions");
   const tCommon = useTranslations("Common");
+  const { sessionExpired } = useSession();
   const router = useRouter();
-  const saveStatus = useSaveQuoteStatus(useCallback(() => router.push("/quotes"), [router]));
+  const statusReturnFocus = useRef<HTMLElement | null>(null);
+  const { saveStatus, signedDialog } = useSaveQuoteStatus(
+    useCallback(() => router.push("/quotes"), [router]),
+    statusReturnFocus
+  );
   const offerMarkSent = useOfferMarkSent();
 
   const [status, setOptimisticStatus] = useOptimistic(quote.status);
@@ -142,6 +140,7 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
   const [sendOpen, setSendOpen] = useState(false);
   // Remounts the dialog on every open: a fresh form with the current customer email.
   const [sendKey, setSendKey] = useState(0);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const deleteReturnFocus = useRef<HTMLElement | null>(null);
   const pdfFile = useRef<Promise<File> | null>(null);
@@ -153,15 +152,14 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
       const previous = status;
       if (next === previous) return;
       startStatusTransition(async () => {
-        setOptimisticStatus(next);
-        await saveStatus(
-          quote.id,
-          next,
-          undoable ? () => changeStatusRef.current(previous, false) : undefined
-        );
+        // Not shown before the user confirms that the signature goes.
+        if (!quote.signed) setOptimisticStatus(next);
+        await saveStatus(quote.id, previous, next, {
+          undo: undoable ? () => changeStatusRef.current(previous, false) : undefined,
+        });
       });
     },
-    [quote.id, saveStatus, setOptimisticStatus, status]
+    [quote.id, quote.signed, saveStatus, setOptimisticStatus, status]
   );
   // Read when a download or share finishes, after the click's render.
   const statusRef = useRef(status);
@@ -199,22 +197,28 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
     return pdfFile.current;
   }, [pdfUrl, quote.pdfFilename]);
 
+  // Always a new one: the quote may have been edited since, also in another tab.
   const prepareShare = useCallback(() => {
+    pdfFile.current = null;
     if (canShareFiles()) loadPdfFile().catch(() => {});
   }, [loadPdfFile]);
 
-  const copyLink = useCallback(async () => {
+  // Where files cannot be shared: the customer's link, else this page's address for colleagues.
+  const shareLink = useCallback(async () => {
+    if (!quote.sharing.block) {
+      setLinkOpen(true);
+      return;
+    }
     const url = window.location.href.split("#")[0];
-    try {
-      await copyText(url);
+    if (await copyText(url)) {
       toast.success(t("shareSheet.copied"), {
         description: t(quote.authEnabled ? "shareSheet.copiedHint" : "shareSheet.copiedHintOpen"),
       });
-    } catch {
+    } else {
       // Nothing on this page to select: show the link so it can be copied by hand.
       toast.error(tCommon("copyFailed"), { description: url, duration: 10_000 });
     }
-  }, [quote.authEnabled, t, tCommon]);
+  }, [quote.authEnabled, quote.sharing.block, t, tCommon]);
 
   const share = useCallback(
     async function shareQuote(): Promise<void> {
@@ -224,7 +228,7 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
           file = await withSlowToast(loadPdfFile(), t("shareSheet.preparing"));
         } catch (error) {
           if (errorName(error) === SESSION_EXPIRED) {
-            reloadForSignIn(tCommon("sessionExpired"));
+            sessionExpired();
             return;
           }
           console.error(error);
@@ -254,9 +258,9 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
           }
         }
       }
-      await copyLink();
+      await shareLink();
     },
-    [copyLink, loadPdfFile, pdfSent, quote.companyName, quote.quotationNumber, t, tCommon]
+    [shareLink, loadPdfFile, pdfSent, quote.companyName, quote.quotationNumber, sessionExpired, t]
   );
 
   const value = useMemo<QuoteDetailContextValue>(
@@ -265,13 +269,17 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
       status,
       displayStatus: toDisplayStatus(status, quote.validUntil, quote.today),
       statusPending,
-      changeStatus: (next) => changeStatus(next),
+      changeStatus: (next, returnFocus) => {
+        statusReturnFocus.current = returnFocus?.current ?? null;
+        changeStatus(next);
+      },
       downloadHref: `${pdfUrl}&download=1`,
       pdfDownloaded: pdfSent,
       openSendDialog: () => {
         setSendKey((key) => key + 1);
         setSendOpen(true);
       },
+      openLinkDialog: () => setLinkOpen(true),
       openDeleteDialog: (returnFocus) => {
         deleteReturnFocus.current = returnFocus?.current ?? null;
         setDeleteOpen(true);
@@ -287,9 +295,12 @@ export function QuoteDetailProvider({ quote, children }: { quote: QuoteDetailInf
     <QuoteDetailContext.Provider value={value}>
       {children}
       <SendEmailDialog key={sendKey} open={sendOpen} onOpenChange={setSendOpen} />
+      <LinkDialog open={linkOpen} onOpenChange={setLinkOpen} />
+      {signedDialog}
       <DeleteQuoteDialog
         id={quote.id}
         quotationNumber={quote.quotationNumber}
+        accepted={status === "accepted"}
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         redirectTo="/quotes"

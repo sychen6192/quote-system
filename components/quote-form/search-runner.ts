@@ -2,6 +2,7 @@
 // directly: a per-term cache, stale answers dropped, and nothing reported
 // once the combobox is gone.
 import type { SearchResult } from "@/actions/search";
+import { thrownReason } from "@/components/app-shell/thrown-reason";
 
 export type SearchUpdate<T> =
   | { status: "done"; term: string; results: T[] }
@@ -11,8 +12,9 @@ export type SearchUpdate<T> =
 export type SearchRunnerOptions<T> = {
   search: (term: string) => Promise<SearchResult<T>>;
   onUpdate: (update: SearchUpdate<T>) => void;
-  /** UNAUTHORIZED, or the request threw while online (the proxy's 401). */
-  onSessionError: () => void;
+  /** The page has to be loaded again: UNAUTHORIZED, or (with the error) the request threw for such a reason. */
+  onSessionError: (error?: unknown) => void;
+  whyThrown?: typeof thrownReason;
   isOffline?: () => boolean;
 };
 
@@ -69,10 +71,12 @@ export function createSearchRunner<T>(initial: SearchRunnerOptions<T>): SearchRu
         } else {
           options.onUpdate({ status: "error" });
         }
-      } catch {
+      } catch (error) {
         if (!isCurrent(mine)) return;
-        if ((options.isOffline ?? browserIsOffline)()) options.onUpdate({ status: "offline" });
-        else options.onSessionError();
+        const reason = await (options.whyThrown ?? thrownReason)(error);
+        if (!isCurrent(mine)) return;
+        if (reason === "expired" || reason === "outdated") options.onSessionError(error);
+        else options.onUpdate({ status: (options.isOffline ?? browserIsOffline)() ? "offline" : "error" });
       }
     },
     cancel() {

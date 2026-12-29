@@ -16,7 +16,7 @@ import {
   CustomerTable,
   type CustomerRowView,
 } from "@/components/customers/customer-directory";
-import { formatMoney } from "@/lib/money";
+import { formatAmounts } from "@/lib/money";
 import { getCustomerDirectory } from "@/services/customers";
 import { getSettings } from "@/services/settings";
 
@@ -63,7 +63,7 @@ export default async function CustomersPage({
     email: c.email?.trim() || null,
     phone: c.phone?.trim() || null,
     quoteCount: c.quoteCount,
-    acceptedTotal: c.acceptedTotal > 0 ? formatMoney(c.acceptedTotal, settings.money) : null,
+    acceptedTotal: c.acceptedTotals.length > 0 ? formatAmounts(c.acceptedTotals, settings.money) : null,
     lastQuoteLabel: formatIsoDate(c.lastIssuedDate, locale),
     lastQuoteId: c.lastQuoteId,
   }));

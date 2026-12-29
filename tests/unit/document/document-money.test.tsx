@@ -8,7 +8,6 @@ import {
 } from "@/components/quote-document/format";
 import { QuoteDocument } from "@/components/quote-document/quote-document";
 import { formTotals } from "@/components/quote-form/form-model";
-import { minorUnitStep } from "@/lib/money";
 import { pdfDocumentLabels } from "@/lib/pdf/labels";
 import { quoteViewFromForm, type QuoteView } from "@/lib/quote-view";
 import type { QuoteFormValues } from "@/lib/schemas/quote";
@@ -76,30 +75,35 @@ function expectAddsUp(view: QuoteView, money: DocumentMoney) {
 
 describe("printed figures add up for a currency without cents (TWD)", () => {
   it.each(CASES)("$name: rounded to whole NT$ like the saved quote", ({ values }) => {
-    const view = quoteViewFromForm(values, { today: "2026-10-09", minorUnitStep: minorUnitStep(0) });
+    const view = quoteViewFromForm(values, { today: "2026-10-09", currency: "TWD" });
     const money = documentMoney(view, TWD);
     expect(money.fractionDigits).toBe(0);
     expectAddsUp(view, money);
   });
 
-  // A view computed without the currency's step (an older caller) still
-  // prints consistent figures: with cents, rather than each rounded alone.
+  // Figures that were not rounded to the currency still print consistently:
+  // with cents, rather than each rounded alone.
   it.each(CASES)("$name: unrounded figures switch the whole document to cents", ({ values }) => {
-    const view = quoteViewFromForm(values, { today: "2026-10-09" });
+    const view = { ...quoteViewFromForm(values, { today: "2026-10-09", currency: "USD" }), currency: "TWD" };
     const money = documentMoney(view, TWD);
     expectAddsUp(view, money);
   });
 
   it("keeps the currency's digits when nothing is hidden", () => {
-    const view = quoteViewFromForm({ ...base, items: [item(2, 100)] }, { today: "2026-10-09" });
-    expect(documentMoney(view, TWD)).toBe(TWD);
-    const usd = { currency: "USD", currencyLocale: "en-US", fractionDigits: 2 };
-    expect(documentMoney(view, usd)).toBe(usd);
+    const view = quoteViewFromForm({ ...base, items: [item(2, 100)] }, { today: "2026-10-09", currency: "TWD" });
+    expect(documentMoney(view, TWD)).toEqual(TWD);
+  });
+
+  it("prints a quote in its own currency, in the configured number style", () => {
+    const view = quoteViewFromForm({ ...base, items: [item(2, 100)], currency: "USD" }, { today: "2026-10-09", currency: "TWD" });
+    const money = documentMoney(view, TWD);
+    expect(money).toEqual({ currency: "USD", currencyLocale: TWD.currencyLocale, fractionDigits: 2 });
+    expect(formatTotal(view.totals.total, money)).toMatch(/^US\$\d+\.\d\d$/);
   });
 
   it("the editor's live totals match the document's", () => {
     for (const { values } of CASES) {
-      const view = quoteViewFromForm(values, { today: "2026-10-09", minorUnitStep: 100 });
+      const view = quoteViewFromForm(values, { today: "2026-10-09", currency: "TWD" });
       expect(formTotals(values, { minorUnitStep: 100 })).toEqual(view.totals);
     }
   });
@@ -121,7 +125,7 @@ describe("QuoteDocument", () => {
   };
 
   it("prints 3 × NT$10.50 as figures that add up", () => {
-    const view = quoteViewFromForm(CASES[0].values, { today: "2026-10-09", minorUnitStep: 100 });
+    const view = quoteViewFromForm(CASES[0].values, { today: "2026-10-09", currency: "TWD" });
     const out = renderToStaticMarkup(
       <QuoteDocument view={view} branding={branding} labels={pdfDocumentLabels("en")} locale="en" />
     );

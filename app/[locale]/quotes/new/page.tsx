@@ -4,11 +4,7 @@ import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { pagePath, requireSession } from "@/components/app-shell/require-session";
-import {
-  SEEDED_DRAFT_MAX_AGE_MS,
-  SEEDED_DRAFT_PREFIX,
-  quoteDraftKey,
-} from "@/components/quote-form/form-model";
+import { quoteDraftKey } from "@/components/quote-form/form-model";
 import {
   duplicateQuoteValues,
   newQuoteValues,
@@ -57,7 +53,7 @@ export default async function NewQuotePage({
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
   const query = await searchParams;
-  await requireSession(locale, pagePath(locale, "/quotes/new", query));
+  const { user } = await requireSession(locale, pagePath(locale, "/quotes/new", query));
   setRequestLocale(locale);
 
   const [settings, branding, cookieStore] = await Promise.all([
@@ -69,9 +65,12 @@ export default async function NewQuotePage({
   const defaults = {
     today,
     validityDays: settings.quote.validityDays,
+    currency: settings.money.currency,
     taxRate: settings.quote.defaultTaxRate,
-    // Settings' default salesperson, else whoever saved the last quote on this device.
+    // Whoever is signed in; without accounts Settings' default salesperson,
+    // else the one on the last quote saved on this device.
     salesperson:
+      user?.name ||
       settings.quote.defaultSalesperson ||
       readLastSalesperson(cookieStore.get(LAST_SALESPERSON_COOKIE)?.value),
     notes: settings.quote.defaultNotes,
@@ -102,21 +101,21 @@ export default async function NewQuotePage({
     }
   }
 
+  // Per source: Duplicate offers the unfinished copies of that quote only, "New quote for X" those for X.
+  const draftKey = quoteDraftKey(
+    duplicatedFrom
+      ? { from: duplicatedFrom.id }
+      : customerName
+        ? { customer: prefilledCustomer ?? customerName }
+        : null
+  );
+
   return (
     <QuoteForm
+      key={draftKey}
       mode="create"
       initialValues={initialValues}
-      // Its own draft per source: opening Duplicate or "New quote for X"
-      // never overwrites a half-finished blank quote, or the reverse.
-      draftKey={quoteDraftKey(
-        duplicatedFrom
-          ? { from: duplicatedFrom.id }
-          : customerName
-            ? { customer: prefilledCustomer ?? customerName }
-            : null
-      )}
-      draftPrunePrefix={SEEDED_DRAFT_PREFIX}
-      draftPruneMaxAgeMs={SEEDED_DRAFT_MAX_AGE_MS}
+      draftKey={draftKey}
       today={today}
       branding={branding}
       duplicatedFrom={duplicatedFrom}

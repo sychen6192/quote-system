@@ -20,6 +20,11 @@ describe("niceCeil", () => {
 });
 
 describe("buildTrend", () => {
+  it("names its currency only when there are quotes in others too", () => {
+    expect(buildTrend(months, { locale: "en", money }).currency).toBeNull();
+    expect(buildTrend(months, { locale: "en", money, otherCurrencies: true }).currency).toBe("TWD");
+  });
+
   const money = { currency: "TWD", currencyLocale: "zh-TW" };
   const months = [
     { month: "2025-12", value: 0, count: 0 },

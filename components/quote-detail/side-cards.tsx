@@ -1,7 +1,9 @@
 // Detail page side panels. No client state: rendered on the server.
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
+import { SignatureDrawing } from "@/components/quote-document/quote-document";
 import type { QuoteViewCustomer } from "@/lib/quote-view";
+import type { Signature } from "@/lib/signature";
 import { cn } from "@/lib/utils";
 import { Link } from "@/navigation";
 
@@ -94,6 +96,39 @@ export function CustomerCard({ customer }: { customer: QuoteViewCustomer }) {
           </Link>
         </div>
       ) : null}
+    </SideCard>
+  );
+}
+
+export type CustomerAnswer = {
+  decision: "accepted" | "declined";
+  name: string | null;
+  comment: string | null;
+  signature: Signature | null;
+  /** signed on a device of the business */
+  inPerson: boolean;
+  ip: string | null;
+  /** formatted */
+  answeredAt: string;
+};
+
+/** What the customer answered on their page. */
+export function AnswerCard({ answer, className }: { answer: CustomerAnswer; className?: string }) {
+  const t = useTranslations("QuoteDetail.answer");
+  const { decision, name, comment, signature, inPerson, ip, answeredAt } = answer;
+  return (
+    <SideCard title={t(decision)} titleId="quote-answer-title" className={className}>
+      {signature ? (
+        <div className="mb-3 rounded-lg bg-paper p-3 text-paper-foreground ring-1 ring-border">
+          <SignatureDrawing signature={signature} label={t("signatureOf", { name: name ?? "" })} className="h-20 w-full" />
+        </div>
+      ) : null}
+      {name ? <p className="font-semibold leading-snug [overflow-wrap:anywhere]">{name}</p> : null}
+      {comment ? <p className="whitespace-pre-wrap break-words text-sm">{comment}</p> : null}
+      <p className="mt-1 text-sm tabular-nums text-muted-foreground">
+        {answeredAt} · {inPerson ? t("inPerson") : t("online")}
+        {ip && !inPerson ? <> · {ip}</> : null}
+      </p>
     </SideCard>
   );
 }

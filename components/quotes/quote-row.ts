@@ -2,7 +2,7 @@
 // money, dates and urgency come from the business settings and timezone.
 
 import { daysUntil, isIsoDate, toIsoDate } from "@/lib/dates";
-import { formatMoney, type MoneyFormat } from "@/lib/money";
+import { formatMoney, quoteMoney, type MoneySettings } from "@/lib/money";
 import { normalizeStatus, type DisplayStatus, type QuoteStatus } from "@/lib/status";
 import { formatIsoDate } from "@/components/app-shell/format";
 
@@ -19,6 +19,8 @@ export type QuoteRowView = {
   issuedLabel: string;
   validUntilLabel: string;
   status: DisplayStatus;
+  /** waits for an answer from a customer who has opened it */
+  viewed: boolean;
   /** the saved status; `status` reads "expired" instead for open quotes past valid-until */
   savedStatus: QuoteStatus;
   total: string;
@@ -36,9 +38,11 @@ type QuoteRowSource = {
   salesperson?: string | null;
   issuedDate?: string | Date | null;
   validUntil: string | Date;
+  currency: string | null;
   totalAmount: number;
   status: string | null;
   displayStatus: DisplayStatus;
+  viewedAt?: Date | null;
   customer?: { companyName?: string | null; contactPerson?: string | null } | null;
 };
 
@@ -52,7 +56,7 @@ export function urgencyOf(status: DisplayStatus, daysLeft: number | null): Urgen
 
 export function toQuoteRowView(
   row: QuoteRowSource,
-  { today, money, locale }: { today: string; money: MoneyFormat; locale: string }
+  { today, money, locale }: { today: string; money: MoneySettings; locale: string }
 ): QuoteRowView {
   const validUntil = toIsoDate(row.validUntil);
   const open = row.displayStatus === "draft" || row.displayStatus === "sent" || row.displayStatus === "expired";
@@ -67,8 +71,9 @@ export function toQuoteRowView(
     issuedLabel: formatIsoDate(toIsoDate(row.issuedDate ?? null), locale),
     validUntilLabel: formatIsoDate(validUntil, locale),
     status: row.displayStatus,
+    viewed: normalizeStatus(row.status) === "sent" && Boolean(row.viewedAt),
     savedStatus: normalizeStatus(row.status),
-    total: formatMoney(row.totalAmount, money),
+    total: formatMoney(row.totalAmount, quoteMoney(row.currency, money)),
     daysLeft,
     urgency: urgencyOf(row.displayStatus, daysLeft),
   };

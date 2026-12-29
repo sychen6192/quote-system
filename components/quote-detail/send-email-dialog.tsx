@@ -5,9 +5,10 @@ import { Loader2, MailWarning } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { sendQuoteEmail, type SendEmailResult } from "@/actions/send-email";
-import { reloadForSignIn } from "@/components/app-shell/session";
+import { useSession } from "@/components/app-shell/session";
 import { DownloadLink } from "@/components/app-shell/download-link";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +25,9 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { LOCALES, type AppLocale } from "@/i18n/locales";
 import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/navigation";
+import { useViewer } from "@/components/providers/viewer-provider";
 import { useQuoteDetail } from "./detail-context";
+import { ExpiredNotice, Notice } from "./link-dialog";
 import { MAX_CC, looksLikeEmail, splitEmailList } from "./model";
 
 const MAX_MESSAGE = 2000;
@@ -54,8 +57,10 @@ export function SendEmailDialog({
   const t = useTranslations("QuoteActions.email");
   const tActions = useTranslations("QuoteActions");
   const tv = useTranslations("Validation");
-  const tCommon = useTranslations("Common");
+  const { sessionExpired, actionThrew } = useSession();
+  const tMail = useTranslations("Errors.mail");
   const router = useRouter();
+  const { isAdmin } = useViewer();
   const { quote, status, downloadHref } = useQuoteDetail();
   const ids = useId();
   const id = (name: string) => `${ids}-${name}`;
@@ -64,6 +69,9 @@ export function SendEmailDialog({
   const [cc, setCc] = useState("");
   const [message, setMessage] = useState("");
   const [lang, setLang] = useState<AppLocale>(quote.locale);
+  // No button in the email that the customer could not open.
+  const canLink = !quote.sharing.block && !quote.sharing.privateAddress;
+  const [withLink, setWithLink] = useState(canLink);
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
   const toRef = useRef<HTMLInputElement>(null);
@@ -99,9 +107,14 @@ export function SendEmailDialog({
     // Long enough to reach the Retry button (sonner's default is 4 s).
     const actionable = { action: retry, duration: 10_000 };
     if (result.success) {
-      toast.success(t("success", { email: recipient }), {
-        description: status === "draft" ? t("successDraft") : undefined,
-      });
+      const sent = t("success", { email: recipient });
+      if (result.refused.length > 0) {
+        toast.warning(sent, { description: t("ccRefused", { emails: result.refused.join(", ") }), duration: 10_000 });
+      } else {
+        toast.success(sent, {
+          description: status === "draft" || status === "rejected" ? t("successDraft") : undefined,
+        });
+      }
       setMessage("");
       setCc("");
       onOpenChange(false);
@@ -125,11 +138,17 @@ export function SendEmailDialog({
         );
         return;
       case "SEND_FAILED":
+        toast.error(tMail(result.reason), actionable);
+        return;
       case "INTERNAL":
         toast.error(t("errors.sendFailed"), actionable);
         return;
       case "MAIL_DISABLED":
         toast.error(t("errors.mailDisabled"));
+        return;
+      case "CONFLICT":
+        // The answer brought the page up to date, and this window with it.
+        toast.error(tActions("status.changedMeanwhile"));
         return;
       case "NOT_FOUND":
         toast.error(t("errors.notFound"));
@@ -137,8 +156,10 @@ export function SendEmailDialog({
         router.push("/quotes");
         return;
       case "UNAUTHORIZED":
-        reloadForSignIn(tCommon("sessionExpired"));
+        sessionExpired();
         return;
+      default:
+        toast.error(t("errors.sendFailed"));
     }
   };
 
@@ -160,11 +181,12 @@ export function SendEmailDialog({
         cc: splitEmailList(cc),
         message: message.trim(),
         locale: lang,
+        link: withLink,
+        from: status,
       });
     } catch (error) {
-      console.error(error);
       setPending(false);
-      reloadForSignIn(tCommon("sessionExpired"));
+      await actionThrew(error);
       return;
     }
     setPending(false);
@@ -215,18 +237,24 @@ export function SendEmailDialog({
                 <MailWarning aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-warning" />
                 <div className="space-y-1">
                   <p className="font-semibold">{t("disabled.title")}</p>
-                  <Link
-                    href="/settings"
-                    className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline sm:min-h-0 sm:pt-1"
-                  >
-                    {t("disabled.settings")}
-                  </Link>
+                  {isAdmin ? (
+                    <Link
+                      href="/settings#email"
+                      className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline sm:min-h-0 sm:pt-1"
+                    >
+                      {t("disabled.settings")}
+                    </Link>
+                  ) : (
+                    <p>{t("disabled.askAdmin")}</p>
+                  )}
                 </div>
               </div>
             ) : null}
 
             {disabled ? null : (
               <fieldset disabled={pending} className="space-y-5">
+                {status === "rejected" ? <Notice>{t("rejected")}</Notice> : null}
+                <ExpiredNotice />
                 <div className="space-y-2">
                   <Label htmlFor={id("to")}>{t("to")}</Label>
                   <Input
@@ -326,6 +354,17 @@ export function SendEmailDialog({
                     ))}
                   </ToggleGroup>
                 </div>
+
+                {canLink ? (
+                  <Label className="flex min-h-11 items-center gap-3 font-normal md:min-h-6">
+                    <Checkbox
+                      checked={withLink}
+                      disabled={pending}
+                      onCheckedChange={(checked) => setWithLink(checked === true)}
+                    />
+                    {t("link")}
+                  </Label>
+                ) : null}
               </fieldset>
             )}
           </div>

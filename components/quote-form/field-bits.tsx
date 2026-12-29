@@ -10,8 +10,9 @@ import {
   type ReactNode,
 } from "react";
 import type { ControllerRenderProps, FieldPath, FieldValues } from "react-hook-form";
+import { normalizeDecimalInput } from "@/lib/decimal-input";
 import { cn } from "@/lib/utils";
-import { moneyBreakParts, normalizeDecimalInput } from "./form-model";
+import { moneyBreakParts } from "./form-model";
 
 /** 44px tall on phones (touch), the compact 36px from md up. */
 export const fieldClass = "h-11 md:h-9";

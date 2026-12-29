@@ -38,7 +38,9 @@
     "deliveryDate": "Delivery date",
     "items": "Items",
     "createdAt": "Created",
-    "updatedAt": "Last edited"
+    "updatedAt": "Last edited",
+    "viewedAt": "Opened by customer",
+    "notViewed": "Not yet"
   },
   "activity": {
     "title": "Activity",
@@ -50,6 +52,19 @@
     "duplicated": "Duplicated",
     "unknown": "Updated",
     "empty": "No activity yet.",
-    "justNow": "just now"
+    "justNow": "just now",
+    "link_created": "Customer link created",
+    "link_removed": "Customer link turned off",
+    "viewed": "Opened by the customer",
+    "accepted": "Accepted by {name}",
+    "acceptedInPerson": "Accepted in person by {name}",
+    "declined": "Declined by the customer"
+  },
+  "answer": {
+    "accepted": "Accepted by the customer",
+    "declined": "Declined by the customer",
+    "signatureOf": "Signature of {name}",
+    "inPerson": "Signed in person",
+    "online": "Online"
   }
 }

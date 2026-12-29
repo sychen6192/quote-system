@@ -1,12 +1,13 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatIsoDate } from "@/components/app-shell/format";
 import { Link } from "@/navigation";
 import { Button } from "@/components/ui/button";
 import type { DisplayStatus } from "@/lib/status";
 import { cn } from "@/lib/utils";
+import type { SectionId } from "./form-model";
 
 /** A notice above the form; "warning" ones (the customer has seen this quote) carry a stripe. */
 function Banner({
@@ -42,16 +43,27 @@ function Banner({
 }
 
 export function DraftRestoreBanner({
+  name = "",
   savedAt,
+  outdated = false,
+  both = null,
   onRestore,
   onDiscard,
 }: {
+  /** Which one, as there may be several. */
+  name?: string;
   savedAt: number;
+  /** The quote has been changed since. */
+  outdated?: boolean;
+  /** Where that and the draft changed the same; null when that is not known. */
+  both?: SectionId[] | null;
   onRestore: () => void;
   onDiscard: () => void;
 }) {
   const t = useTranslations("QuoteForm.banners");
+  const ts = useTranslations("QuoteForm.sections");
   const locale = useLocale();
+  const about = useId();
   // The device's own clock and zone: "when did I type this".
   const when = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
@@ -63,16 +75,30 @@ export function DraftRestoreBanner({
         title={t("draftTitle")}
         actions={
           <>
-            <Button type="button" variant="ghost" onClick={onDiscard} className="h-11 flex-1 sm:h-9 sm:flex-none">
+            <Button type="button" variant="ghost" onClick={onDiscard} aria-describedby={about} className="h-11 flex-1 sm:h-9 sm:flex-none">
               {t("discard")}
             </Button>
-            <Button type="button" onClick={onRestore} className="h-11 flex-1 sm:h-9 sm:flex-none">
+            <Button type="button" onClick={onRestore} aria-describedby={about} className="h-11 flex-1 sm:h-9 sm:flex-none">
               {t("restore")}
             </Button>
           </>
         }
       >
-        {t("draftBody", { when })}
+        <p id={about} className="break-words">
+          {name && (
+            <>
+              <strong className="font-semibold text-foreground">{name}</strong>
+              {" · "}
+            </>
+          )}
+          {!outdated
+            ? t("draftBody", { when })
+            : both === null
+              ? t("draftOutdated", { when })
+              : both.length === 0
+                ? t("draftAdds", { when })
+                : t("draftBoth", { when, sections: new Intl.ListFormat(locale).format(both.map((id) => ts(id))) })}
+        </p>
       </Banner>
     </section>
   );
@@ -110,15 +136,13 @@ export function CustomerPrefilledBanner({ company }: { company: string }) {
 
 /**
  * Editing a quote the customer has already seen: say what saving will do,
- * and offer the safer path (a new validity date, or a duplicate).
+ * and that an expired one needs a new validity date.
  */
 export function StatusNoticeBanner({
-  quoteId,
   status,
   validUntil,
   onSetValidity,
 }: {
-  quoteId: number;
   status: DisplayStatus;
   validUntil: string;
   onSetValidity: () => void;
@@ -138,19 +162,6 @@ export function StatusNoticeBanner({
           }
         >
           {t("statusExpired", { date: formatIsoDate(validUntil, locale) })}
-        </Banner>
-      );
-    case "accepted":
-      return (
-        <Banner
-          warning
-          actions={
-            <Button asChild variant="outline" className={action}>
-              <Link href={`/quotes/new?from=${quoteId}`}>{t("duplicateInstead")}</Link>
-            </Button>
-          }
-        >
-          {t("statusAccepted")}
         </Banner>
       );
     case "sent":

@@ -49,6 +49,7 @@ export const QUOTE_DOC_LABEL_KEYS = [
   "customerSignature",
   "companySignature",
   "signatureDate",
+  "signatureOf",
   "page",
   "editField",
 ] as const;

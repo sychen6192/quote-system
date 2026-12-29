@@ -7,11 +7,14 @@ import * as path from "node:path";
 import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { appSettings, brandingAssets } from "@/db/schema";
+import { appSecrets, appSettings, brandingAssets } from "@/db/schema";
 import { brandingCandidates, getAppNameOverride, getEnvSettings } from "@/lib/config";
+import { authMode } from "@/lib/auth/accounts";
+import { openSecret } from "@/lib/server/secret-box";
 import { sniffImageMime } from "@/lib/settings/branding";
 import {
   SETTINGS_DEFAULTS,
+  envMailPassword,
   hashString,
   mergeSettings,
   settingSource,
@@ -23,6 +26,7 @@ import {
   type SettingsLayer,
   type SettingsSection,
 } from "@/lib/settings/schema";
+import { passwordFor, type MailPassword, type SecretName, type SecretState } from "@/lib/settings/secrets";
 import type {
   BrandingAsset,
   BrandingKind,
@@ -99,13 +103,37 @@ type StoredSettings = {
   data: unknown;
   updatedAt: Date | null;
   stamps: Record<string, string>;
+  /** Saved credentials; null for one that can no longer be read. */
+  secrets: { smtpPassword?: MailPassword | null; resendApiKey?: string | null };
 };
+
+function openSecrets(rows: { name: string; value: string }[]): StoredSettings["secrets"] {
+  const open = (name: SecretName) => {
+    const row = rows.find((candidate) => candidate.name === name);
+    return row ? openSecret(name, row.value) : undefined;
+  };
+  const smtpPassword = open("smtpPassword");
+  return {
+    smtpPassword: typeof smtpPassword === "string" ? readMailPassword(smtpPassword) : smtpPassword,
+    resendApiKey: open("resendApiKey"),
+  };
+}
+
+/** As saveSecrets() stores it. */
+function readMailPassword(text: string): MailPassword | null {
+  try {
+    const { host, password } = JSON.parse(text) as MailPassword;
+    return typeof host === "string" && typeof password === "string" ? { host, password } : null;
+  } catch {
+    return null;
+  }
+}
 
 /** null when the database could not be read. */
 async function readStoredSettings(): Promise<StoredSettings | null> {
-  if (isBuildPhase()) return { data: {}, updatedAt: null, stamps: {} };
+  if (isBuildPhase()) return { data: {}, updatedAt: null, stamps: {}, secrets: {} };
   try {
-    const [rows, assets] = await Promise.all([
+    const [rows, assets, secrets] = await Promise.all([
       db
         .select({ data: appSettings.data, updatedAt: appSettings.updatedAt })
         .from(appSettings)
@@ -114,10 +142,16 @@ async function readStoredSettings(): Promise<StoredSettings | null> {
       db
         .select({ kind: brandingAssets.kind, updatedAt: brandingAssets.updatedAt })
         .from(brandingAssets),
+      db.select({ name: appSecrets.name, value: appSecrets.value }).from(appSecrets),
     ]);
     const stamps: Record<string, string> = {};
     for (const asset of assets) stamps[`db:${asset.kind}`] = isoOf(asset.updatedAt);
-    return { data: rows[0]?.data ?? {}, updatedAt: rows[0]?.updatedAt ?? null, stamps };
+    return {
+      data: rows[0]?.data ?? {},
+      updatedAt: rows[0]?.updatedAt ?? null,
+      stamps,
+      secrets: openSecrets(secrets),
+    };
   } catch (error) {
     warnDbUnavailable("app_settings", error);
     return null;
@@ -156,6 +190,10 @@ async function loadSettings(previous: EffectiveSettings | null): Promise<Effecti
   return mergeSettings(SETTINGS_DEFAULTS, getEnvSettings(), stored?.data ?? {}, {
     updatedAt: stored?.updatedAt ?? null,
     brandingStamps: { ...files, ...stored?.stamps },
+    secrets: {
+      smtpPassword: stored?.secrets.smtpPassword ?? undefined,
+      resendApiKey: stored?.secrets.resendApiKey ?? undefined,
+    },
   });
 }
 
@@ -190,6 +228,8 @@ export type SettingsProvenance = {
   storeUnavailable: boolean;
   /** Where each field's effective value comes from, as getSettings() resolves it. */
   sources: { [S in SettingsSection]: Record<string, SettingSource> };
+  /** Where each credential comes from (never the credential itself). */
+  secrets: Record<SecretName, SecretState>;
 };
 
 /**
@@ -199,7 +239,8 @@ export type SettingsProvenance = {
  */
 export async function getSettingsProvenance(): Promise<SettingsProvenance> {
   const stored = await readStoredSettings();
-  const env = getEnvSettings().layer;
+  const envSettings = getEnvSettings();
+  const env = envSettings.layer;
   const db = parseSettingsLayer(stored?.data ?? {});
   const sources = {} as SettingsProvenance["sources"];
   for (const section of SETTINGS_SECTIONS) {
@@ -208,11 +249,23 @@ export async function getSettingsProvenance(): Promise<SettingsProvenance> {
     if (section === "quote") keys.push("showAmountInWords");
     sources[section] = Object.fromEntries(keys.map((key) => [key, settingSource(section, key, env, db)]));
   }
-  return { env, stored: db, storeUnavailable: stored === null, sources };
+  const host = db.mail?.smtpHost || env.mail?.smtpHost || "";
+  const stateOf = (saved: unknown, inDb: boolean, inEnv: boolean): SecretState =>
+    inDb ? "db" : inEnv ? "env" : saved === null ? "unreadable" : "none";
+  const { smtpPassword, resendApiKey } = stored?.secrets ?? {};
+  const secrets: Record<SecretName, SecretState> = {
+    smtpPassword: stateOf(
+      smtpPassword,
+      passwordFor(host, smtpPassword) !== "",
+      passwordFor(host, envMailPassword(envSettings)) !== ""
+    ),
+    resendApiKey: stateOf(resendApiKey, Boolean(resendApiKey), envSettings.secrets.resendApiKey !== ""),
+  };
+  return { env, stored: db, storeUnavailable: stored === null, sources, secrets };
 }
 
 export async function getPublicConfig(): Promise<PublicAppConfig> {
-  const s = await getSettings();
+  const [s, mode] = await Promise.all([getSettings(), authMode()]);
   return {
     appName:
       getAppNameOverride() ||
@@ -232,7 +285,7 @@ export async function getPublicConfig(): Promise<PublicAppConfig> {
     brandColor: s.appearance.brandColor,
     twVatLookup: s.features.twVatLookup,
     mailEnabled: s.mail.enabled,
-    authEnabled: s.auth.enabled,
+    authEnabled: mode !== "off",
     logoUrl: `/api/branding/logo?v=${s.version}`,
     iconUrl: `/api/branding/icon?v=${s.version}`,
     version: s.version,

@@ -22,6 +22,11 @@ export function lastSalespersonCookie(name: string): string {
     : `${LAST_SALESPERSON_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
+/** New quotes on this device start with `name` (unless Settings sets a default). */
+export function rememberSalesperson(name: string): void {
+  document.cookie = lastSalespersonCookie(name);
+}
+
 /** The remembered name from the cookie value as Next reads it (already decoded); "" if unusable. */
 export function readLastSalesperson(value: string | undefined): string {
   return value ? usable(value) : "";

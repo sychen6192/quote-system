@@ -116,6 +116,18 @@ describe("useServiceWorker", () => {
     expect(toast).toHaveBeenCalledWith("title", expect.objectContaining({ id: "pwa-update" }));
   });
 
+  it("takes no first visit for a new version, whatever the order of the events", async () => {
+    const { registration, container } = await mount();
+    const first = container.controller;
+    registration.active = null;
+    container.controller = null as never;
+    registration.found().become("installed");
+    // Firefox: the page is taken over before it hears of the worker.
+    container.controller = first;
+    registration.found().become("installed");
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   it("keeps the Reload toast up as long as the other action toasts", async () => {
     const { ACTION_TOAST_DURATION_MS } = jest.requireActual<typeof import("@/components/ui/toast-layer")>(
       "@/components/ui/toast-layer"

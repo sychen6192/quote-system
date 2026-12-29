@@ -44,6 +44,7 @@ const FULL_ENV: Env = {
   BRAND_COLOR: "#0f766e",
   APP_TIMEZONE: "America/New_York",
   TW_VAT_LOOKUP: "true",
+  APP_URL: "https://quote.example.com/",
   APP_PASSWORD: "pw",
 };
 
@@ -69,22 +70,24 @@ describe("mergeSettings — env only (existing deployments)", () => {
         defaultNotes: "",
         defaultTerms: "",
         defaultSalesperson: "",
-        showAmountInWords: true,
+        showAmountInWords: null, // decided per quote, by its currency
         footerText: "",
+        publicUrl: "",
       },
       money: { currency: "TWD", currencyLocale: "zh-TW", fractionDigits: 0 },
       appearance: { brandColor: "#1D4ED8" },
       region: { timezone: "Asia/Taipei" },
       mail: {
         enabled: false,
+        transport: "none",
         apiKey: "",
+        smtp: { host: "", port: 587, security: "starttls", user: "", password: "" },
         senderName: "Your Company",
         senderEmail: DEFAULT_SENDER_EMAIL,
         ccEmails: [],
         replyTo: "",
       },
       features: { twVatLookup: false },
-      auth: { enabled: false },
       version: expect.any(String),
     });
   });
@@ -114,22 +117,24 @@ describe("mergeSettings — env only (existing deployments)", () => {
       defaultNotes: "Line 1\nLine 2",
       defaultTerms: "Net 30",
       defaultSalesperson: "",
-      showAmountInWords: false, // USD
+      showAmountInWords: null,
       footerText: "",
+      publicUrl: "https://quote.example.com",
     });
     expect(s.money).toEqual({ currency: "USD", currencyLocale: "en-US", fractionDigits: 2 });
     expect(s.appearance.brandColor).toBe("#0F766E");
     expect(s.region.timezone).toBe("America/New_York");
     expect(s.mail).toEqual({
       enabled: true,
+      transport: "resend",
       apiKey: "re_test",
+      smtp: { host: "", port: 587, security: "starttls", user: "", password: "" },
       senderName: "Acme Billing",
       senderEmail: "billing@acme.test",
       ccEmails: ["a@x.test", "b@y.test"],
       replyTo: "sales@acme.test",
     });
     expect(s.features.twVatLookup).toBe(true);
-    expect(s.auth.enabled).toBe(true);
   });
 
   it.each<[string, Env]>([
@@ -234,14 +239,78 @@ describe("mergeSettings — derived fields", () => {
     expect(merge({}, { money: { currency } }).money.fractionDigits).toBe(digits);
   });
 
-  it.each<[string, Env, unknown, boolean]>([
-    ["TWD default", {}, {}, true],
-    ["USD from env", { CURRENCY: "USD" }, {}, false],
-    ["USD from db", {}, { money: { currency: "USD" } }, false],
-    ["TWD but turned off", {}, { quote: { showAmountInWords: false } }, false],
-    ["USD but turned on", { CURRENCY: "USD" }, { quote: { showAmountInWords: true } }, true],
+  it.each<[string, Env, unknown, boolean | null]>([
+    ["left open", {}, {}, null],
+    ["left open, whatever the currency", { CURRENCY: "USD" }, {}, null],
+    ["turned off", {}, { quote: { showAmountInWords: false } }, false],
+    ["turned on", { CURRENCY: "USD" }, { quote: { showAmountInWords: true } }, true],
   ])("showAmountInWords: %s", (_label, env, db, expected) => {
     expect(merge(env, db).quote.showAmountInWords).toBe(expected);
+  });
+});
+
+describe("mergeSettings — how mail is sent", () => {
+  const SMTP = { transport: "smtp", smtpHost: "smtp.acme.test", smtpUser: "sales@acme.test" };
+  const password = { secrets: { smtpPassword: { host: "smtp.acme.test", password: "p@ss" } } };
+
+  it("keeps a RESEND_API_KEY-only installation on Resend", () => {
+    expect(merge({ RESEND_API_KEY: "re_env" }).mail).toMatchObject({
+      enabled: true,
+      transport: "resend",
+      apiKey: "re_env",
+      senderEmail: DEFAULT_SENDER_EMAIL,
+    });
+  });
+
+  it("prefers SMTP when .env sets both", () => {
+    const { mail } = merge({ RESEND_API_KEY: "re_env", SMTP_HOST: "smtp.acme.test", MAIL_SENDER_EMAIL: "a@acme.test" });
+    expect(mail).toMatchObject({ enabled: true, transport: "smtp" });
+  });
+
+  it("can be switched off in Settings although .env sets it up", () => {
+    expect(merge({ RESEND_API_KEY: "re_env" }, { mail: { transport: "none" } }).mail.enabled).toBe(false);
+  });
+
+  it("a saved credential wins over .env", () => {
+    const meta = { secrets: { resendApiKey: "re_saved" } };
+    expect(merge({ RESEND_API_KEY: "re_env" }, {}, meta).mail.apiKey).toBe("re_saved");
+  });
+
+  it.each<[string, string, string]>([
+    ["the server it was entered for", "SMTP.Acme.test", "p@ss"],
+    ["another server", "smtp.evil.test", ""],
+  ])("a saved password and %s", (_label, smtpHost, expected) => {
+    const { mail } = merge({}, { mail: { ...SMTP, smtpHost } }, password);
+    expect(mail.smtp).toMatchObject({ host: smtpHost, password: expected });
+    expect(mail.enabled).toBe(expected !== "");
+  });
+
+  it.each<[string, Record<string, string>, unknown, string]>([
+    ["the server in .env", { SMTP_HOST: "smtp.acme.test" }, {}, "env-pass"],
+    ["a server chosen in Settings", { SMTP_HOST: "smtp.acme.test" }, { smtpHost: "smtp.evil.test" }, ""],
+    ["no server in .env", {}, SMTP, ""],
+  ])("SMTP_PASSWORD and %s", (_label, env, mail, expected) => {
+    const merged = merge({ SMTP_USER: "u", SMTP_PASSWORD: "env-pass", ...env }, { mail });
+    expect(merged.mail.smtp.password).toBe(expected);
+  });
+
+  it.each<[string, unknown, object, boolean]>([
+    ["host, user and password", SMTP, password, true],
+    ["no password for the user", SMTP, {}, false],
+    ["no host", { ...SMTP, smtpHost: "" }, password, false],
+    ["a relay without sign-in but with a sender", { transport: "smtp", smtpHost: "relay", senderEmail: "a@acme.test" }, {}, true],
+    ["a relay without any sender address", { transport: "smtp", smtpHost: "relay" }, {}, false],
+    ["Resend without a key", { transport: "resend" }, {}, false],
+  ])("%s", (_label, mail, meta, enabled) => {
+    expect(merge({}, { mail }, meta).mail.enabled).toBe(enabled);
+  });
+
+  it("sends from the account that signs in unless a sender is set", () => {
+    expect(merge({}, { mail: SMTP }, password).mail.senderEmail).toBe("sales@acme.test");
+    expect(merge({}, { mail: { ...SMTP, senderEmail: "quotes@acme.test" } }, password).mail.senderEmail).toBe("quotes@acme.test");
+    // A user name that is no address (many mail servers): the company's email.
+    const db = { mail: { ...SMTP, smtpUser: "mailer" }, company: { email: "office@acme.test" } };
+    expect(merge({}, db, password).mail.senderEmail).toBe("office@acme.test");
   });
 });
 
@@ -273,6 +342,9 @@ describe("version", () => {
     const b = getEnvSettings({ COMPANY_NAME: "Acme", RESEND_API_KEY: "re_b" });
     expect(base({}, {}, a)).toBe(base({}, {}, b));
     expect(base({}, {}, a)).not.toContain("re_a");
+    const smtp = (password: string) =>
+      base({ secrets: { smtpPassword: { host: "h", password } } }, { mail: { transport: "smtp", smtpHost: "h" } });
+    expect(smtp("one")).toBe(smtp("two"));
   });
 
   it("hashString is deterministic and short", () => {
@@ -286,7 +358,7 @@ describe("settingSource / BLANK_IS_A_VALUE", () => {
   it("treats a saved blank as a value only where hiding makes sense", () => {
     expect(blankIsAValue("company", "address")).toBe(true);
     expect(blankIsAValue("company", "name")).toBe(false);
-    expect(BLANK_IS_A_VALUE.mail).toEqual(["ccEmails", "replyTo"]);
+    expect(BLANK_IS_A_VALUE.mail).toEqual(["smtpUser", "ccEmails", "replyTo"]);
   });
 
   it("resolves db > env > default like mergeSettings", () => {

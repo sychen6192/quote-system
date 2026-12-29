@@ -1,5 +1,4 @@
 import * as path from "node:path";
-import { authEnabled } from "@/lib/auth/session";
 import {
   SETTINGS_DEFAULTS,
   mergeSettings,
@@ -7,13 +6,19 @@ import {
 } from "@/lib/settings/merge";
 import {
   isBrandColor,
+  isHostName,
+  isPort,
   isSupportedLocale,
   isSupportedTimeZone,
   isWebsite,
   MAX_VALIDITY_DAYS,
   MIN_VALIDITY_DAYS,
+  SMTP_SECURITIES,
   type SettingsLayer,
+  type SmtpSecurity,
 } from "@/lib/settings/schema";
+import { CURRENCY_NICKNAMES } from "@/lib/currencies";
+import { parsePublicUrl } from "@/lib/public-url";
 import { validateQuoteNumberPattern } from "@/lib/quote-number";
 import type { BrandingKind } from "@/lib/settings/types";
 
@@ -110,6 +115,22 @@ function parseBrandColor(raw: string | undefined): string | undefined {
   return isBrandColor(color) ? color.toUpperCase() : undefined;
 }
 
+const SMTP_PORT_SECURITY: Record<number, SmtpSecurity> = { 465: "tls", 25: "none" };
+
+/** SMTP_*: the port and the encryption follow from each other when only one is given. */
+function parseSmtp(env: Env) {
+  const port = Number(clean(env.SMTP_PORT) || NaN);
+  const security = clean(env.SMTP_SECURITY).toLowerCase();
+  const smtpPort = isPort(port) ? port : undefined;
+  const smtpSecurity = (SMTP_SECURITIES as readonly string[]).includes(security)
+    ? (security as SmtpSecurity)
+    : undefined;
+  return {
+    smtpPort: smtpPort ?? (smtpSecurity === "tls" ? 465 : smtpSecurity === "none" ? 25 : undefined),
+    smtpSecurity: smtpSecurity ?? (smtpPort ? SMTP_PORT_SECURITY[smtpPort] : undefined),
+  };
+}
+
 function parseTimeZone(...candidates: (string | undefined)[]): string | undefined {
   for (const raw of candidates) {
     const zone = clean(raw);
@@ -139,9 +160,12 @@ function compact<T extends Record<string, unknown>>(fields: T): Partial<T> | und
 
 /** The env-var layer of the settings (only variables that are set and valid). */
 export function getEnvSettings(env: Env = process.env): EnvSettings {
-  const currency = clean(env.CURRENCY).toUpperCase();
+  const code = clean(env.CURRENCY).toUpperCase();
+  const currency = CURRENCY_NICKNAMES[code] ?? code;
   const currencyLocale = clean(env.CURRENCY_LOCALE);
   const pattern = clean(env.QUOTE_NUMBER_PATTERN);
+  const smtpHost = isHostName(clean(env.SMTP_HOST)) ? clean(env.SMTP_HOST) : "";
+  const resendApiKey = clean(env.RESEND_API_KEY);
 
   const layer: SettingsLayer = {
     company: compact({
@@ -165,6 +189,7 @@ export function getEnvSettings(env: Env = process.env): EnvSettings {
       defaultTaxRate: parseTaxRate(env.DEFAULT_TAX_RATE),
       defaultNotes: cleanMultiline(env.DEFAULT_NOTES),
       defaultTerms: cleanMultiline(env.DEFAULT_TERMS),
+      publicUrl: parsePublicUrl(clean(env.APP_URL)) ?? undefined,
     }),
     money: compact({
       // Kept lenient (any 3 letters) like before: Intl formats unknown codes.
@@ -174,6 +199,10 @@ export function getEnvSettings(env: Env = process.env): EnvSettings {
     appearance: compact({ brandColor: parseBrandColor(env.BRAND_COLOR) }),
     region: compact({ timezone: parseTimeZone(env.APP_TIMEZONE, env.TZ) }),
     mail: compact({
+      transport: smtpHost ? ("smtp" as const) : resendApiKey ? ("resend" as const) : undefined,
+      smtpHost,
+      ...parseSmtp(env),
+      smtpUser: clean(env.SMTP_USER),
       senderName: clean(env.MAIL_SENDER_NAME),
       senderEmail: clean(env.MAIL_SENDER_EMAIL),
       ccEmails: clean(env.MAIL_CC_EMAILS)
@@ -187,8 +216,7 @@ export function getEnvSettings(env: Env = process.env): EnvSettings {
 
   return {
     layer,
-    apiKey: clean(env.RESEND_API_KEY),
-    authEnabled: authEnabled(env),
+    secrets: { resendApiKey, smtpPassword: clean(env.SMTP_PASSWORD) },
   };
 }
 

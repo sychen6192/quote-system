@@ -49,7 +49,7 @@ export function BrandingSection() {
     [data.values.appearance.brandColor]
   );
 
-  const { form, formRef, submit, saving, isDirty, discard, api } = useSettingsForm<ColorForm, ColorForm>({
+  const { form, formProps, saving, isDirty, discard, api } = useSettingsForm<ColorForm, ColorForm>({
     tab: "branding",
     schema,
     initial,
@@ -72,7 +72,7 @@ export function BrandingSection() {
 
       <SectionFormProvider api={api}>
         <Form {...form}>
-          <form ref={formRef} onSubmit={submit} noValidate className="space-y-4">
+          <form {...formProps} className="space-y-4">
             <SettingsCard title={t("colorTitle")}>
               <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,17rem)]">
                 <ColorField />
