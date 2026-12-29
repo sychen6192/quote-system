@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-29
+
+Fixes for the PDF, and dependency updates. Upgrading needs no change to `.env` and no manual step: there are no database migrations in this release.
+
 ### Fixed
 
 - **The PDF prints names in other languages.** Names in simplified Chinese, Japanese or Korean, and letters such as the Polish "Ł" or the Turkish "ş", came out as other letters or not at all, although the quote was right on screen. So did ☑, ☐, ⌀ and emoji. The PDF now has the letters for simplified Chinese, Japanese and Korean, for every language written in Latin, Greek or Cyrillic letters, and for common signs. Other scripts, such as Thai or Arabic, still cannot be printed: they show as "�" instead of as wrong letters.
@@ -225,7 +229,8 @@ The first release meant for other businesses to install. It adds an installable 
 4. If you mount `branding/`, make sure the files are readable by uid 1000 (the image no longer runs as uid 1001).
 5. Links to the old PDF URL need to point to `/api/quotes/<id>/pdf`.
 
-[Unreleased]: https://github.com/sychen6192/quote-system/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/sychen6192/quote-system/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/sychen6192/quote-system/releases/tag/v1.1.1
 [1.1.0]: https://github.com/sychen6192/quote-system/releases/tag/v1.1.0
 [1.0.2]: https://github.com/sychen6192/quote-system/releases/tag/v1.0.2
 [1.0.1]: https://github.com/sychen6192/quote-system/compare/v1.0.0...v1.0.1
