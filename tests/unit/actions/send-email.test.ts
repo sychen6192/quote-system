@@ -7,7 +7,7 @@ jest.mock("@/services/settings", () => ({
   getDocumentBranding: jest.fn(),
 }));
 jest.mock("@/services/quotes", () => ({ getQuoteById: jest.fn() }));
-jest.mock("@/lib/pdf/fonts", () => ({ registerPdfFonts: jest.fn() }));
+jest.mock("@/lib/pdf/fonts", () => ({ registerPdfFonts: jest.fn(), loadPdfGlyphs: jest.fn(async () => () => true) }));
 jest.mock("@react-pdf/renderer", () => ({ renderToBuffer: jest.fn() }));
 jest.mock("@/components/pdf/QuotePDFDocument", () => ({ QuotePDFDocument: () => null }));
 jest.mock("@/lib/email/send", () => ({ sendMail: jest.fn() }));

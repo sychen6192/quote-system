@@ -121,7 +121,9 @@ test("an administrator invites a colleague, whose work carries their name", asyn
   await signIn(colleague, MEMBER);
   await expect(colleague.getByText(auth.errors.invalidAccount)).toBeVisible();
 
-  // The administrator signs in like everybody else on another device.
+  // The administrator signs in like everybody else on another device, once the
+  // page has filled in the address of the last try.
+  await expect(colleague.getByLabel(auth.emailLabel)).toHaveValue(MEMBER.email);
   await signIn(colleague, ADMIN);
   await expect(colleague).toHaveURL(/\/en\/quotes$/);
 

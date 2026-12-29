@@ -68,6 +68,8 @@ test.describe("customer link", () => {
 
     const dialog = customer.getByRole("dialog");
     const accept = async () => {
+      // The dialog of the first try closes with an animation, and has the same button.
+      await expect(dialog).toBeHidden();
       await button(customer, customerPage.accept.open).click();
       await dialog.getByLabel(customerPage.accept.name).fill("Lin Chia-jung");
       const pad = (await dialog.getByRole("img").boundingBox())!;
@@ -99,6 +101,7 @@ test.describe("customer link", () => {
 
     // From here on it takes a decision to touch it.
     const setDraft = async () => {
+      await expect(page.getByRole("alertdialog")).toBeHidden();
       if (testInfo.project.name === "mobile") {
         await page.getByRole("button", { name: actions.more, exact: true }).last().click();
         await page.getByRole("dialog").getByRole("button", { name: "Draft", exact: true }).click();

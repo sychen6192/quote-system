@@ -62,6 +62,16 @@ The components in `components/ui` started from [shadcn/ui](https://ui.shadcn.com
 
 Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
 
+### Noto Sans SC, Noto Sans KR, Noto Sans, Noto Sans Thai, Noto Sans Symbols, Noto Sans Symbols 2 and Noto Emoji
+
+The characters that Noto Sans TC lacks were taken from these fonts and put together in `assets/fonts/Supplement-Regular.ttf`, `assets/fonts/Supplement-Bold.ttf` and `assets/fonts/Symbols-Regular.ttf` (modified versions, made with `scripts/pdf-fonts.py`), which are embedded in generated PDFs that need them.
+
+- Noto Sans SC and Noto Sans KR: Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+- Noto Sans: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
+- Noto Sans Thai: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/thai)
+- Noto Sans Symbols and Noto Sans Symbols 2: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/symbols)
+- Noto Emoji: Copyright 2013-2026 Google LLC
+
 ### Inter
 
 `app/fonts/InterVariable-latin.woff2` (the latin subset of Inter, from `@fontsource-variable/inter` 5.3.0) is bundled with the app and served by `next/font/local`, so builds never need to reach Google Fonts.
@@ -70,7 +80,7 @@ Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter).
 
 ### SIL Open Font License
 
-Both fonts are licensed under the SIL Open Font License, Version 1.1:
+All these fonts are licensed under the SIL Open Font License, Version 1.1:
 
 ```
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

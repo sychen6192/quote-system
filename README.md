@@ -11,7 +11,7 @@
 ## Features
 
 - **Quotes that look professional.** Live A4 preview while you type (click any part to edit it), line items with descriptions, units and decimal quantities, taxable and tax-exempt lines, discount as amount or percentage, other fees, amount in words (新台幣壹萬貳仟元整).
-- **PDF in two languages.** Server-rendered A4 PDF with embedded Noto Sans TC, so Chinese prints correctly everywhere. Download, print, or share it from your phone.
+- **PDF in two languages.** Server-rendered A4 PDF with its fonts embedded, so Chinese prints correctly everywhere. Names in simplified Chinese, Japanese, Korean or any Latin, Greek or Cyrillic letters print too; other scripts, such as Thai or Arabic, do not. Download, print, or share it from your phone.
 - **Email it.** Send the quote with its PDF attached from your own mailbox (any SMTP server, Gmail included) or through [Resend](https://resend.com), with editable recipient, CC and message. Set it up and send a test from the Settings page.
 - **Let customers accept online.** Send a link, by email or chat: your customer reads the quote on their phone, signs with a finger or declines, and the quote is marked accepted or rejected with their signature in the PDF. You see when they opened it, and an accepted quote is locked, so it stays what was agreed.
 - **Know where you stand.** The dashboard leads with what was accepted this month over a 12-month trend, with open pipeline, acceptance rate, drafts and expired quotes beside it and the quotes expiring in the next 7 days; status lifecycle (draft, sent, accepted, rejected, expired) with an activity log. A sent quote's main button marks it accepted, the quote list changes any status, and a quote is marked sent in one tap after downloading or sharing its PDF.
@@ -318,7 +318,7 @@ flowchart TB
   Customer["Your customer's browser<br/>(a customer link, no account)"] -->|HTTPS| Caddy
   Mail["Your mail server (SMTP)<br/>or Resend"]
   DB[("PostgreSQL 16<br/>quotes, price list, settings, images")]
-  PDF["A4 PDF<br/>(react-pdf, Noto Sans TC)"]
+  PDF["A4 PDF<br/>(react-pdf, Noto fonts)"]
   Pages -.-> Mail
   Services -->|Drizzle ORM| DB
   Routes -.-> PDF
@@ -357,7 +357,7 @@ Ideas and pull requests are welcome: open an issue first for larger changes, and
 
 - [Invoify](https://github.com/al1abb/invoify) by Ali Abbasov (MIT): the live preview with fit-to-width scaling, draft autosave, item reordering, payment-term presets, the form's section index, the PDF cache, rate limiting and the Playwright smoke-test helpers are adapted from it. Files carry a header comment; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - Feature ideas from Invoice Ninja, Crater and InvoicePlane (no code taken).
-- [shadcn/ui](https://ui.shadcn.com), [Radix UI](https://www.radix-ui.com), [Lucide](https://lucide.dev) icons, [Noto Sans TC](https://fonts.google.com/noto/specimen/Noto+Sans+TC) and [Inter](https://rsms.me/inter/) fonts.
+- [shadcn/ui](https://ui.shadcn.com), [Radix UI](https://www.radix-ui.com), [Lucide](https://lucide.dev) icons, [Noto](https://fonts.google.com/noto) and [Inter](https://rsms.me/inter/) fonts.
 
 ## License
 

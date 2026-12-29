@@ -2,12 +2,21 @@
 import "server-only";
 import * as path from "node:path";
 import { Font } from "@react-pdf/renderer";
-import { pdfLineBreakSyllables } from "./line-break";
+import { pdfTextParts } from "./line-break";
 
-export const PDF_FONT_FAMILY = "Noto Sans TC";
+/**
+ * Regular and bold of each font family. Each one draws the characters that
+ * those before it lack; scripts/pdf-fonts.py builds the last two.
+ */
+export const PDF_FONTS = {
+  "Noto Sans TC": ["NotoSansTC-Regular.ttf", "NotoSansTC-Bold.ttf"],
+  "PDF Supplement": ["Supplement-Regular.ttf", "Supplement-Bold.ttf"],
+  "PDF Symbols": ["Symbols-Regular.ttf"],
+} as const;
+export const PDF_FONT_FAMILIES = Object.keys(PDF_FONTS);
 
-/** Outside public/ so the 14 MB of TTFs are not web-served; traced via next.config. */
-export function pdfFontPath(file: "NotoSansTC-Regular.ttf" | "NotoSansTC-Bold.ttf"): string {
+/** Outside public/ so the 21 MB of TTFs are not web-served; traced via next.config. */
+export function pdfFontPath(file: (typeof PDF_FONTS)[keyof typeof PDF_FONTS][number]): string {
   return path.join(process.cwd(), "assets", "fonts", file);
 }
 
@@ -21,14 +30,21 @@ export function registerPdfFonts(): void {
   const g = globalThis as { [REGISTERED]?: WeakSet<object> };
   const registered = (g[REGISTERED] ??= new WeakSet());
   if (registered.has(Font)) return;
-  Font.register({
-    family: PDF_FONT_FAMILY,
-    fonts: [
-      { src: pdfFontPath("NotoSansTC-Regular.ttf"), fontWeight: 400 },
-      // Without it every fontWeight: "bold" silently renders as Regular.
-      { src: pdfFontPath("NotoSansTC-Bold.ttf"), fontWeight: 700 },
-    ],
-  });
-  Font.registerHyphenationCallback(pdfLineBreakSyllables);
+  for (const [family, files] of Object.entries(PDF_FONTS)) {
+    // Without a bold one every fontWeight: "bold" silently renders as Regular.
+    Font.register({ family, fonts: files.map((file, i) => ({ src: pdfFontPath(file), fontWeight: i ? 700 : 400 })) });
+  }
+  Font.registerHyphenationCallback(pdfTextParts);
   registered.add(Font);
+}
+
+/** Whether any of the fonts draws a character. Call registerPdfFonts() first. */
+export async function loadPdfGlyphs(): Promise<(codePoint: number) => boolean> {
+  const fonts = await Promise.all(
+    PDF_FONT_FAMILIES.map(async (fontFamily) => {
+      await Font.load({ fontFamily });
+      return Font.getFont({ fontFamily }).data;
+    })
+  );
+  return (codePoint) => fonts.some((font) => font?.hasGlyphForCodePoint(codePoint));
 }

@@ -27,7 +27,7 @@ COPY . .
 #   architecture, so refuse to ship one.
 # - drizzle/, assets/ and branding-defaults/ are traced into the standalone
 #   output too; drop those copies so the explicit COPYs below are the only
-#   ones (otherwise the 14 MB of fonts would be stored twice).
+#   ones (otherwise the 21 MB of fonts would be stored twice).
 # - The license texts of the npm packages the app ships are collected from
 #   the full install and the build output (scripts/third-party-licenses.mjs).
 # - Empty directories become the only paths the runtime user may write to.

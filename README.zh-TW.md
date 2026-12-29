@@ -11,7 +11,7 @@
 ## 功能特色
 
 - **專業的報價單**：邊輸入邊看 A4 即時預覽（點預覽中任何位置就能直接修改）；品項可加說明、單位與小數數量，可區分應稅與免稅品項；折扣可用金額或百分比，另有其他費用欄位；自動產生中文大寫金額（新台幣壹萬貳仟元整）。
-- **中英文 PDF**：由伺服器產生 A4 PDF 並內嵌思源黑體（Noto Sans TC），中文在任何裝置都能正確顯示與列印。可下載、列印，也能直接從手機分享。
+- **中英文 PDF**：由伺服器產生 A4 PDF 並內嵌字型，中文在任何裝置都能正確顯示與列印。客戶名稱是簡體中文、日文、韓文，或是拉丁、希臘、西里爾字母也都能印；泰文、阿拉伯文等其他文字則無法列印。可下載、列印，也能直接從手機分享。
 - **Email 寄送**：用自己的信箱（任何 SMTP 伺服器，Gmail 也可以）或 [Resend](https://resend.com) 寄出報價單並附上 PDF，收件人、副本與內文都能修改。在「設定」頁就能設定好並寄測試信。
 - **客戶線上簽回**：用 Email 或 LINE 傳一個連結，客戶在手機上就能看報價單、用手指簽名接受，或是婉拒；報價單會自動改為已成交或已拒絕，簽名也會印在 PDF 上。客戶什麼時候打開過，你都看得到；成交後內容就會鎖定，不怕事後被改。
 - **案件狀態一目了然**：儀表板以本月成交金額與近 12 個月趨勢開頭，旁邊是洽談中金額、成交率、草稿與已過期數量，以及 7 天內到期的報價單；報價單有完整狀態流程（草稿、已發送、已成交、已拒絕、已過期）與異動紀錄。已發送的報價單，主要按鈕就是「標記為已成交」；列表可直接改任何狀態，下載或分享 PDF 後一鍵標記為已發送。
@@ -318,7 +318,7 @@ flowchart TB
   Customer["客戶的瀏覽器<br/>（用連結開啟，不必有帳號）"] -->|HTTPS| Caddy
   Mail["自己的寄件伺服器（SMTP）<br/>或 Resend"]
   DB[("PostgreSQL 16<br/>報價單、價目表、設定、圖片")]
-  PDF["A4 PDF<br/>（react-pdf、思源黑體）"]
+  PDF["A4 PDF<br/>（react-pdf、Noto 字型）"]
   Pages -.-> Mail
   Services -->|Drizzle ORM| DB
   Routes -.-> PDF
@@ -357,7 +357,7 @@ tests/         Jest 單元測試（tests/unit）與 Playwright 冒煙測試（te
 
 - [Invoify](https://github.com/al1abb/invoify)（Ali Abbasov，MIT 授權）：即時預覽與自動縮放、草稿自動儲存、品項排序、付款條件快捷選項、表單區段索引、PDF 快取、請求頻率限制，以及 Playwright 冒煙測試的輔助函式，皆改寫自該專案。相關檔案開頭附有註明，詳見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - 部分功能構想參考 Invoice Ninja、Crater 與 InvoicePlane（未使用其程式碼）。
-- [shadcn/ui](https://ui.shadcn.com)、[Radix UI](https://www.radix-ui.com)、[Lucide](https://lucide.dev) 圖示，以及 [Noto Sans TC](https://fonts.google.com/noto/specimen/Noto+Sans+TC) 與 [Inter](https://rsms.me/inter/) 字型。
+- [shadcn/ui](https://ui.shadcn.com)、[Radix UI](https://www.radix-ui.com)、[Lucide](https://lucide.dev) 圖示，以及 [Noto](https://fonts.google.com/noto) 與 [Inter](https://rsms.me/inter/) 字型。
 
 ## 授權
 
