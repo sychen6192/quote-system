@@ -21,12 +21,12 @@ import {
 import { fillLabel, type QuoteDocumentLabels } from "@/components/quote-document/label-keys";
 import { metaRows, paymentRows, totalRows } from "@/components/quote-document/rows";
 import { pickCompanyName } from "@/lib/company-name";
-import { PDF_FONT_FAMILY } from "@/lib/pdf/fonts";
+import { PDF_FONT_FAMILIES } from "@/lib/pdf/fonts";
+import { PDF_LINE_BREAKS } from "@/lib/pdf/line-break";
+import { withoutInvisible } from "@/lib/pdf/printable";
 import type { QuoteView } from "@/lib/quote-view";
 import type { DocumentBranding } from "@/lib/settings/types";
 import { signaturePath, signatureViewBox } from "@/lib/signature";
-import { pdfWrapSyllables } from "./line-wrap";
-import { pdfMoneyText } from "./money-text";
 import { numberColumnWidths } from "./table-layout";
 import { estimateLineCount } from "./text-metrics";
 
@@ -61,12 +61,12 @@ const FOOTER_WIDTH_EM = (595.28 - 2 * PAGE_PADDING_X) / FOOTER_FONT_SIZE;
 // row over (a row taller than a page must be allowed to break).
 const KEEP_ROW_TOGETHER_MAX_CHARS = 600;
 
-// On every <Text> that holds user content: long codes and URLs wrap instead of overprinting.
-const WRAP = { hyphenationCallback: pdfWrapSyllables };
-
+// react-pdf breaks a text into lines once, for the first width it hears of. In a
+// row that is all of the row's, so a text beside something else needs `flex: 1`:
+// with `flexShrink` it keeps those lines and runs over what is next to it.
 const s = StyleSheet.create({
   page: {
-    fontFamily: PDF_FONT_FAMILY,
+    fontFamily: PDF_FONT_FAMILIES,
     fontSize: 9,
     color: SLATE[900],
     paddingTop: 34,
@@ -78,7 +78,7 @@ const s = StyleSheet.create({
   body: { fontSize: 9, lineHeight: 1.45 },
 
   header: { flexDirection: "row", justifyContent: "space-between" },
-  brand: { flexDirection: "row", flexShrink: 1, paddingRight: 16 },
+  brand: { flexDirection: "row", flex: 1, paddingRight: 16 },
   logo: { height: 42, maxWidth: 110, objectFit: "contain", marginRight: 12 },
   companyName: { fontSize: 12.5, fontWeight: 700, lineHeight: 1.3 },
   companyAlt: { fontSize: 8.5, color: SLATE[600], marginTop: 1 },
@@ -117,7 +117,7 @@ const s = StyleSheet.create({
 
   subject: { flexDirection: "row", marginTop: 16, fontSize: 10 },
   subjectLabel: { color: SLATE[500], marginRight: 8 },
-  subjectValue: { fontWeight: 700, flexShrink: 1 },
+  subjectValue: { fontWeight: 700, flex: 1 },
 
   table: { marginTop: 10 },
   thead: {
@@ -192,7 +192,7 @@ const s = StyleSheet.create({
   paymentGrid: { marginTop: 4 },
   paymentRow: { flexDirection: "row", paddingVertical: 1.5, fontSize: 8.5 },
   paymentLabel: { width: 70, flexShrink: 0, color: SLATE[500] },
-  paymentValue: { fontWeight: 700, flexShrink: 1 },
+  paymentValue: { fontWeight: 700, flex: 1 },
 
   signatures: { flex: 1, flexDirection: "row", alignSelf: "flex-end" },
   signature: { flex: 1 },
@@ -255,7 +255,7 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
   const number = view.quotationNumber ?? "";
   // Unit price and amount columns grow with their longest figure, so very
   // large values never run into each other (the item column absorbs it).
-  const figure = (text: string) => pdfMoneyText(text, money.currency);
+  const figure = withoutInvisible; // he-IL and others write numbers with direction marks
   const prices = view.items.map((item) => figure(formatUnitPrice(item.unitPrice, money)));
   const amounts = view.items.map((item) => figure(formatAmount(item.amount, money)));
   const numberCols = numberColumnWidths(prices, amounts, {
@@ -283,14 +283,14 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
         <View fixed style={[s.accentBar, { backgroundColor: accent.color }]} />
         {footer ? (
           <Text
-            {...WRAP}
+            {...PDF_LINE_BREAKS}
             fixed
             style={[s.footerText, { height: footerLines * FOOTER_LINE }]}
             render={({ pageNumber, totalPages }) => (pageNumber === totalPages ? footer : "")}
           />
         ) : null}
         <View fixed style={s.pageFooter}>
-          <Text {...WRAP} style={{ flexShrink: 1, paddingRight: 12 }}>
+          <Text {...PDF_LINE_BREAKS} style={{ flex: 1, marginRight: 12 }}>
             {[companyName, number].filter(Boolean).join("  ·  ")}
           </Text>
           <Text
@@ -305,15 +305,15 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
         <View style={s.header}>
           <View style={s.brand}>
             {branding.logoSrc ? <Image src={branding.logoSrc} style={s.logo} /> : null}
-            <View style={{ flexShrink: 1 }}>
-              <Text {...WRAP} style={s.companyName}>{companyName}</Text>
-              {companyAltName ? <Text {...WRAP} style={s.companyAlt}>{companyAltName}</Text> : null}
+            <View style={{ flex: 1 }}>
+              <Text {...PDF_LINE_BREAKS} style={s.companyName}>{companyName}</Text>
+              {companyAltName ? <Text {...PDF_LINE_BREAKS} style={s.companyAlt}>{companyAltName}</Text> : null}
               {companyLines.length ? (
                 <View style={s.companyLines}>
                   {companyLines.map((parts) => (
                     <View key={parts.join("|")} style={s.lineParts}>
                       {parts.map((part) => (
-                        <Text {...WRAP} key={part} style={s.linePart}>
+                        <Text {...PDF_LINE_BREAKS} key={part} style={s.linePart}>
                           {part}
                         </Text>
                       ))}
@@ -328,7 +328,7 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
             {labels.titleAlt ? <Text style={s.titleAlt}>{labels.titleAlt}</Text> : null}
             <View style={s.numberRow}>
               <Text style={s.numberLabel}>{labels.number}</Text>
-              <Text {...WRAP} style={s.numberValue}>{number || labels.numberPending}</Text>
+              <Text {...PDF_LINE_BREAKS} style={s.numberValue}>{number || labels.numberPending}</Text>
             </View>
           </View>
         </View>
@@ -339,17 +339,17 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
         <View style={s.parties} wrap={false}>
           <View style={s.billTo}>
             <Text style={[s.sectionLabel, { color: accent.text }]}>{labels.billTo}</Text>
-            <Text {...WRAP} style={s.customerName}>{customer.companyName ?? labels.customerPlaceholder}</Text>
+            <Text {...PDF_LINE_BREAKS} style={s.customerName}>{customer.companyName ?? labels.customerPlaceholder}</Text>
             {customer.contactPerson ? (
-              <Text {...WRAP} style={s.customerLine}>
+              <Text {...PDF_LINE_BREAKS} style={s.customerLine}>
                 <Text style={s.muted}>{labels.attn} </Text>
                 {customer.contactPerson}
               </Text>
             ) : null}
             {customer.address ? <Lines text={customer.address} style={s.customerLine} /> : null}
-            {contact.length ? <Text {...WRAP} style={s.customerLine}>{contact.join("    ")}</Text> : null}
+            {contact.length ? <Text {...PDF_LINE_BREAKS} style={s.customerLine}>{contact.join("    ")}</Text> : null}
             {customer.vatNumber ? (
-              <Text {...WRAP} style={s.customerLine}>
+              <Text {...PDF_LINE_BREAKS} style={s.customerLine}>
                 <Text style={s.muted}>{labels.vatNumber} </Text>
                 {customer.vatNumber}
               </Text>
@@ -359,7 +359,7 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
             {metaRows(view, money, labels, lang).map((row) => (
               <View key={row.field} style={s.metaCell}>
                 <Text style={s.metaLabel}>{row.label}</Text>
-                <Text {...WRAP} style={s.metaValue}>{row.value}</Text>
+                <Text {...PDF_LINE_BREAKS} style={s.metaValue}>{row.value}</Text>
               </View>
             ))}
           </View>
@@ -368,7 +368,7 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
         {view.title ? (
           <View style={s.subject} wrap={false}>
             <Text style={s.subjectLabel}>{labels.subject}</Text>
-            <Text {...WRAP} style={s.subjectValue}>{view.title}</Text>
+            <Text {...PDF_LINE_BREAKS} style={s.subjectValue}>{view.title}</Text>
           </View>
         ) : null}
 
@@ -398,12 +398,12 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
                 <Text style={[s.td, s.colIndex, s.muted]}>{index + 1}</Text>
                 <View style={[s.td, s.colItem]}>
                   <View style={s.itemHead}>
-                    <Text {...WRAP} style={s.itemName}>{item.productName || labels.itemPlaceholder}</Text>
+                    <Text {...PDF_LINE_BREAKS} style={s.itemName}>{item.productName || labels.itemPlaceholder}</Text>
                     {item.isTaxable ? null : <Text style={s.taxExempt}>{labels.taxExempt}</Text>}
                   </View>
                   {item.description ? <Lines text={item.description} style={s.description} /> : null}
                 </View>
-                <Text style={[s.td, s.colQty]}>
+                <Text {...PDF_LINE_BREAKS} style={[s.td, s.colQty]}>
                   {figure(formatQuantity(item.quantity, money.currencyLocale))}
                   {item.unit ? <Text style={s.unit}> {item.unit}</Text> : null}
                 </Text>
@@ -428,7 +428,7 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
                   {payment.map((row) => (
                     <View key={row.field} style={s.paymentRow}>
                       <Text style={s.paymentLabel}>{row.label}</Text>
-                      <Text {...WRAP} style={s.paymentValue}>{row.value}</Text>
+                      <Text {...PDF_LINE_BREAKS} style={s.paymentValue}>{row.value}</Text>
                     </View>
                   ))}
                 </View>
@@ -483,10 +483,10 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
                         />
                       </Svg>
                     ) : (
-                      <Text {...WRAP} style={s.signatureName}>{acceptance.name}</Text>
+                      <Text {...PDF_LINE_BREAKS} style={s.signatureName}>{acceptance.name}</Text>
                     )}
                   </View>
-                  {acceptance.signature ? <Text {...WRAP} style={s.signatureHint}>{acceptance.name}</Text> : null}
+                  {acceptance.signature ? <Text {...PDF_LINE_BREAKS} style={s.signatureHint}>{acceptance.name}</Text> : null}
                   <Text style={acceptance.signature ? s.signatureTime : s.signatureHint}>
                     {formatDocumentTimestamp(acceptance.at, lang, branding.timezone)}
                   </Text>
@@ -504,7 +504,7 @@ export function QuotePDFDocument({ view, branding, labels, lang }: QuotePDFDocum
               <View style={s.signatureBox}>
                 {branding.stampSrc ? <Image src={branding.stampSrc} style={s.stamp} /> : null}
               </View>
-              <Text {...WRAP} style={s.signatureHint}>{companyName}</Text>
+              <Text {...PDF_LINE_BREAKS} style={s.signatureHint}>{companyName}</Text>
             </View>
           </View>
         </View>
@@ -553,7 +553,7 @@ function Lines({ text, style }: { text: string; style: ComponentProps<typeof Vie
   return (
     <View style={style}>
       {text.split(/\r?\n/).map((line, index) => (
-        <Text {...WRAP} key={index}>{line === "" ? " " : line}</Text>
+        <Text {...PDF_LINE_BREAKS} key={index}>{line === "" ? " " : line}</Text>
       ))}
     </View>
   );

@@ -85,7 +85,7 @@ It records who accepted what, when and from where. It is not a certified signatu
 - Nothing is converted. Sums are lists of `{ currency, amount }`, the configured one first, shown as "$1,234,567 + US$12,300.00". The trend chart shows the configured currency.
 - A customer's next quote starts in the currency of their last one. An item is suggested with its price only in a currency it was quoted in.
 - Unit prices keep up to two decimals also where the currency is shown without them; totals are rounded to the shown unit.
-- The PDF font lacks a few signs (₹ ₱ ฿ ₪): those amounts carry the code.
+- The PDF shows the same signs as the screen. Its first font lacks a few (₹ ₱ ฿ ₪), as it lacks the letters of many customers' names; `scripts/pdf-fonts.py` builds the two fonts that draw them.
 
 ## 7. Price list (`services/price-list.ts`, `lib/spreadsheet.ts`, `lib/product-import.ts`)
 

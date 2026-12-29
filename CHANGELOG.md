@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- **The PDF prints names in other languages.** Names in simplified Chinese, Japanese or Korean, and letters such as the Polish "Ł" or the Turkish "ş", came out as other letters or not at all, although the quote was right on screen. So did ☑, ☐, ⌀ and emoji. The PDF now has the letters for simplified Chinese, Japanese and Korean, for every language written in Latin, Greek or Cyrillic letters, and for common signs. Other scripts, such as Thai or Arabic, still cannot be printed: they show as "�" instead of as wrong letters.
+- **Long texts stay in their place in the PDF.** A long subject, company name or account name ran past the edge of its box instead of going on in the next line.
+- **No more stray hyphens in the PDF.** A line that ended next to a bracket or between Chinese and Latin letters could get a "-" that nobody had typed, which looked like part of a model number.
+- Words copied from two cells of a spreadsheet are no longer glued together in the PDF.
+- Curly quotes in English texts no longer leave a gap in the PDF ("the customer’ s").
+- Amounts in Indian rupees, Philippine pesos, baht and shekels carry their sign in the PDF, as they do on screen, instead of the currency's code.
+
+### Changed
+
+- **Dependencies updated** (the open Dependabot updates), among them React 19.3.1, Radix UI, @react-pdf/renderer 4.9.2, next-intl 4.17 and Playwright 1.66.
+- The Docker image is about 7 MB larger: the fonts for the languages above.
+
 ## [1.1.0] - 2026-12-28
 
 Email from your own mailbox, user accounts, customers who sign online, a currency per quote and a price list. Upgrading from 1.0 needs no manual step and no change to `.env`: seven migrations run on start, existing quotes keep their numbers and amounts, and email, accounts and customer links stay as they were until you set them up. One thing changes at once: an accepted quote has to be put back to "Draft" before it can be edited or deleted. User accounts, customer links and a mail password saved in Settings need `AUTH_SECRET`, which the installer has always written. Take a backup first; 1.0.2 also runs on the upgraded database if you have to go back.
